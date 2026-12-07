@@ -55,6 +55,13 @@ $Items = @(
     [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; Name = '16.png'; Id = '1kHcSH3_BT0Ang-OD-PfAU502Uy7tbiWP' },
     [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; Name = '17.png'; Id = '1YxN8vXJ6k_Gt0l5fgQBpp7vOohA7NXFy' },
 
+    # --- TITRES (noms d'artistes pré-rendus) -------------------------------
+    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = '16KILLA.png'; Id = '1Id9yb_8vIYyNUdh2V98V02ZeveqCxi_9' },
+    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = 'ARSN.png';    Id = '1G3ZPQb7sVek5elBB3wOZBNuy64YAbCnt' },
+    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = 'CORLA.png';   Id = '17AHcmqMlUyli9YhOkxVsrNe0TasMlcxf' },
+    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = 'FIRENZI.png'; Id = '1oqR4v7qF_KbZUVo0OX6Cw1WgfJiR6Fsa' },
+    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = 'K1NRA.png';   Id = '1Ou-Taici4A440cvYsPnZ7Ze4uHrlkr57' },
+
     # --- TEXTURES ----------------------------------------------------------
     [pscustomobject]@{ Type = 'texture'; Dir = 'textures'; Name = 'TEXTURE_1.png'; Id = '18j6m-IfbZmSnsmds5lf1Ta7KmENraGU1' },
     [pscustomobject]@{ Type = 'texture'; Dir = 'textures'; Name = 'TEXTURE_2.png'; Id = '14tmmBuSqxgOV95rhykilU6eY2NHpK7bV' },
@@ -83,6 +90,9 @@ function Get-AssetKey {
         }
         'texture' {
             return 'tex-' + ($Item.Name -replace '^TEXTURE_', '' -replace '\.png$', '')
+        }
+        'titre' {
+            return 'titre-' + [IO.Path]::GetFileNameWithoutExtension($Item.Name).ToLower()
         }
         'police' {
             return 'police-' + ($Item.Name -replace '^Gotham-', '' -replace '\.otf$', '').ToLower()
