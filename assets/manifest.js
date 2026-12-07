@@ -1,0 +1,38 @@
+window.GOTHAM_ASSETS = {
+  "generated": "2026-12-07 03:29",
+  "assets": [
+    { "id": "logo-no-text", "type": "logo", "name": "GTHM_LOGO NO_TEXT.png", "file": "assets/logos/GTHM_LOGO NO_TEXT.png", "alpha": true, "dark": true },
+    { "id": "logo-text", "type": "logo", "name": "GTHM_LOGO TEXT.png", "file": "assets/logos/GTHM_LOGO TEXT.png", "alpha": true, "dark": true },
+    { "id": "logo-soundsystem", "type": "logo", "name": "GTHM_SOUNDSYSTEM.png", "file": "assets/logos/GTHM_SOUNDSYSTEM.png", "alpha": true, "dark": true },
+    { "id": "logo-antifa-1", "type": "logo", "name": "GTHM_ANTIFA_1.png", "file": "assets/logos/GTHM_ANTIFA_1.png", "alpha": true, "dark": true },
+    { "id": "logo-antifa-2", "type": "logo", "name": "GTHM_ANTIFA_2.png", "file": "assets/logos/GTHM_ANTIFA_2.png", "alpha": true, "dark": true },
+    { "id": "logo-pp-insta-rose", "type": "logo", "name": "GTHM_PP_INSTA_ROSE.png", "file": "assets/logos/GTHM_PP_INSTA_ROSE.png", "alpha": false, "dark": true },
+    { "id": "sym-01", "type": "symbole", "name": "1.png", "file": "assets/symboles/1.png", "alpha": false, "dark": true },
+    { "id": "sym-02", "type": "symbole", "name": "2.png", "file": "assets/symboles/2.png", "alpha": false, "dark": true },
+    { "id": "sym-03", "type": "symbole", "name": "3.png", "file": "assets/symboles/3.png", "alpha": false, "dark": true },
+    { "id": "sym-04", "type": "symbole", "name": "4.png", "file": "assets/symboles/4.png", "alpha": false, "dark": true },
+    { "id": "sym-05", "type": "symbole", "name": "5.png", "file": "assets/symboles/5.png", "alpha": false, "dark": true },
+    { "id": "sym-06", "type": "symbole", "name": "6.png", "file": "assets/symboles/6.png", "alpha": false, "dark": true },
+    { "id": "sym-07", "type": "symbole", "name": "7.png", "file": "assets/symboles/7.png", "alpha": false, "dark": true },
+    { "id": "sym-08", "type": "symbole", "name": "8.png", "file": "assets/symboles/8.png", "alpha": false, "dark": true },
+    { "id": "sym-09", "type": "symbole", "name": "9.png", "file": "assets/symboles/9.png", "alpha": false, "dark": true },
+    { "id": "sym-10", "type": "symbole", "name": "10.png", "file": "assets/symboles/10.png", "alpha": false, "dark": true },
+    { "id": "sym-11", "type": "symbole", "name": "11.png", "file": "assets/symboles/11.png", "alpha": false, "dark": true },
+    { "id": "sym-12", "type": "symbole", "name": "12.png", "file": "assets/symboles/12.png", "alpha": false, "dark": true },
+    { "id": "sym-13", "type": "symbole", "name": "13.png", "file": "assets/symboles/13.png", "alpha": false, "dark": true },
+    { "id": "sym-14", "type": "symbole", "name": "14.png", "file": "assets/symboles/14.png", "alpha": false, "dark": true },
+    { "id": "sym-15", "type": "symbole", "name": "15.png", "file": "assets/symboles/15.png", "alpha": false, "dark": true },
+    { "id": "sym-16", "type": "symbole", "name": "16.png", "file": "assets/symboles/16.png", "alpha": false, "dark": true },
+    { "id": "sym-17", "type": "symbole", "name": "17.png", "file": "assets/symboles/17.png", "alpha": false, "dark": true },
+    { "id": "tex-1", "type": "texture", "name": "TEXTURE_1.png", "file": "assets/textures/TEXTURE_1.png", "alpha": true, "dark": false },
+    { "id": "tex-2", "type": "texture", "name": "TEXTURE_2.png", "file": "assets/textures/TEXTURE_2.png", "alpha": true, "dark": false },
+    { "id": "tex-3", "type": "texture", "name": "TEXTURE_3.png", "file": "assets/textures/TEXTURE_3.png", "alpha": false, "dark": false },
+    { "id": "police-medium", "type": "police", "name": "Gotham-Medium.otf", "file": "assets/polices/Gotham-Medium.otf" },
+    { "id": "police-black", "type": "police", "name": "Gotham-Black.otf", "file": "assets/polices/Gotham-Black.otf" },
+    { "id": "police-bold", "type": "police", "name": "Gotham-Bold.otf", "file": "assets/polices/Gotham-Bold.otf" },
+    { "id": "police-book", "type": "police", "name": "Gotham-Book.otf", "file": "assets/polices/Gotham-Book.otf" },
+    { "id": "police-light", "type": "police", "name": "Gotham-Light.otf", "file": "assets/polices/Gotham-Light.otf" },
+    { "id": "police-ultra", "type": "police", "name": "Gotham-Ultra.otf", "file": "assets/polices/Gotham-Ultra.otf" }
+  ]
+}
+;

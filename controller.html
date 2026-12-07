@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GOTHAM VJ · Contrôleur</title>
+<style>
+  :root {
+    --pink: #FF1AAC;
+    --black: #141414;
+    --panel: #1b1b1b;
+    --panel-2: #232323;
+    --line: #2e2e2e;
+    --text: #EDEDED;
+    --muted: #8a8a8a;
+    --red: #E02424;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--black);
+    color: var(--text);
+    font-family: "Gotham", "Helvetica Neue", Arial, sans-serif;
+    font-size: 12px;
+    letter-spacing: 0.045em;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    background: #101010;
+  }
+  .mark {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: var(--pink);
+    text-transform: uppercase;
+  }
+  .mark small {
+    display: block;
+    font-size: 9px;
+    letter-spacing: 0.3em;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .status-group { margin-left: auto; display: flex; gap: 10px; }
+  .status {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    color: #b9b9b9;
+    white-space: nowrap;
+  }
+  .status.warn { color: #ff8a8a; border-color: #5a2020; }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 320px minmax(380px, 1fr) 330px;
+    gap: 10px;
+    padding: 10px;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .col {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 12px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .col h2 {
+    margin: 0 0 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .col h3 {
+    margin: 14px 0 6px;
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--pink);
+  }
+  .col h3:first-child { margin-top: 0; }
+
+  button {
+    font: inherit;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: border-color 0.12s, color 0.12s, background 0.12s;
+  }
+  button:hover { border-color: #4a4a4a; }
+  button:active { transform: translateY(1px); }
+  button.active { border-color: var(--pink); color: var(--pink); background: #241019; }
+  button.danger.active { border-color: var(--red); color: #fff; background: #4a1010; }
+
+  /* Colonne 1 — scènes */
+  .scene-list { display: flex; flex-direction: column; gap: 8px; }
+  .scene-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px;
+    text-align: left;
+    background: #171717;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    width: 100%;
+  }
+  .scene-card.active { border-color: var(--pink); box-shadow: 0 0 0 1px var(--pink) inset; }
+  .scene-thumb {
+    width: 96px;
+    height: 54px;
+    flex: 0 0 96px;
+    background: #000;
+    border-radius: 2px;
+    display: block;
+  }
+  .scene-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .scene-meta strong { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; }
+  .scene-card.active .scene-meta strong { color: var(--pink); }
+  .scene-meta em {
+    font-style: normal;
+    font-size: 10px;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 1px 5px;
+    align-self: flex-start;
+  }
+
+  /* Colonne 2 — assets */
+  .block { margin-bottom: 16px; }
+  .chip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+    gap: 6px;
+  }
+  .chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 3px;
+    background: #171717;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--muted);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .chip img { width: 40px; height: 40px; object-fit: contain; filter: grayscale(1) opacity(0.75); }
+  .chip.dark img { filter: invert(1) grayscale(0.2) opacity(0.85); }
+  .chip.active img { filter: none; }
+  .chip.dark.active img { filter: invert(1) grayscale(0.2); }
+  .chip.active { border-color: var(--pink); background: #241019; color: var(--pink); }
+  .chip-missing {
+    width: 40px; height: 40px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px dashed #3a3a3a; border-radius: 3px;
+    font-size: 9px; color: #666;
+  }
+  .chip-label { font-size: 8px; letter-spacing: 0.06em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { color: #7a7a7a; font-size: 11px; margin: 4px 0; }
+
+  .ctl-row { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; }
+  .ctl-label { font-size: 9px; letter-spacing: 0.16em; color: var(--muted); margin-right: 4px; }
+  .pos-btn { padding: 6px 8px; min-width: 30px; font-size: 12px; }
+  .slider { display: block; margin-bottom: 8px; }
+  .slider-head {
+    display: flex; justify-content: space-between;
+    font-size: 9px; letter-spacing: 0.16em; color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .slider-head output { color: var(--text); }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: #2c2c2c;
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--pink);
+    border: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--pink); border: none; cursor: pointer;
+  }
+  .text-input {
+    width: 100%;
+    padding: 10px;
+    background: #101010;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--text);
+    font: inherit;
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+  }
+  .text-input:focus { outline: none; border-color: var(--pink); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .preset { padding: 7px 9px; font-size: 10px; }
+
+  /* Colonne 3 — audio et maîtres */
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .row > * { flex: 1; }
+  .audio-name {
+    font-size: 10px;
+    color: var(--muted);
+    margin: 0 0 8px;
+    word-break: break-all;
+    min-height: 14px;
+  }
+  .meter {
+    height: 12px;
+    background: #0d0d0d;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .meter > i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, var(--pink), #ff7ad0);
+    transform-origin: left center;
+    transform: scaleX(0);
+  }
+  .gauges { display: flex; gap: 10px; margin-bottom: 6px; }
+  .gauge { flex: 1; text-align: center; }
+  .gauge .track {
+    height: 54px;
+    background: #0d0d0d;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+  }
+  .gauge .track > i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--pink);
+    transform-origin: bottom center;
+    transform: scaleY(0);
+    opacity: 0.85;
+  }
+  .gauge span { display: block; font-size: 9px; color: var(--muted); letter-spacing: 0.14em; margin-top: 4px; }
+  .master { display: flex; flex-direction: column; gap: 8px; }
+  .master .row { margin-bottom: 0; }
+  .wide { width: 100%; }
+
+  footer {
+    display: none;
+    padding: 8px 14px;
+    background: #2a0f1c;
+    border-top: 1px solid var(--pink);
+    color: #ffb8e2;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+  }
+  footer.visible { display: block; }
+  .hint { color: #6f6f6f; font-size: 10px; line-height: 1.5; margin: 12px 0 0; }
+
+  @media (max-width: 1180px) {
+    main { grid-template-columns: 260px minmax(320px, 1fr) 300px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">GOTHAM<small>VJ · CONTRÔLEUR</small></div>
+  <div class="status-group">
+    <span class="status" id="sync-status">sync : démarrage</span>
+    <span class="status" id="peer-status">live absente</span>
+  </div>
+</header>
+
+<main>
+  <!-- 1. Scènes -->
+  <section class="col">
+    <h2>Scènes</h2>
+    <div id="scene-list" class="scene-list"></div>
+    <p class="hint">
+      1-5 scènes · Espace lecture · B blackout · F freeze · T texte · 0 aucun logo/symbole
+    </p>
+  </section>
+
+  <!-- 2. Assets & texte -->
+  <section class="col">
+    <h2>Assets &amp; texte</h2>
+
+    <div class="block">
+      <h3>Logo</h3>
+      <div id="logo-grid" class="chip-grid"></div>
+      <div id="logo-controls" style="margin-top:10px"></div>
+    </div>
+
+    <div class="block">
+      <h3>Symbole</h3>
+      <div id="symbol-grid" class="chip-grid"></div>
+      <div id="symbol-controls" style="margin-top:10px"></div>
+    </div>
+
+    <div class="block">
+      <h3>Texte</h3>
+      <input id="text-input" class="text-input" type="text" maxlength="120"
+             placeholder="Taper un texte…" autocomplete="off" spellcheck="false">
+      <div id="text-presets" class="presets"></div>
+    </div>
+  </section>
+
+  <!-- 3. Audio & maîtres -->
+  <section class="col">
+    <h2>Audio &amp; maîtres</h2>
+
+    <div class="row">
+      <button id="load-audio" type="button">Charger MP3</button>
+    </div>
+    <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.ogg,audio/*" hidden>
+    <p class="audio-name" id="audio-name">aucun fichier</p>
+
+    <div class="row">
+      <button id="play" type="button">PLAY</button>
+      <button id="loop" type="button" aria-pressed="true">BOUCLE</button>
+    </div>
+
+    <div class="meter"><i id="level-bar"></i></div>
+    <div class="gauges">
+      <div class="gauge"><div class="track"><i id="gauge-bass"></i></div><span>GRAVES</span></div>
+      <div class="gauge"><div class="track"><i id="gauge-mid"></i></div><span>MÉDIUMS</span></div>
+      <div class="gauge"><div class="track"><i id="gauge-high"></i></div><span>AIGUS</span></div>
+    </div>
+
+    <label class="slider" style="margin-top:14px">
+      <span class="slider-head"><span>INTENSITÉ</span><output id="reactivity-out">70</output></span>
+      <input id="reactivity" type="range" min="0" max="100" step="1" value="70">
+    </label>
+
+    <h3 style="margin-top:18px">Maîtres</h3>
+    <div class="master">
+      <div class="row">
+        <button id="blackout" type="button" class="danger" aria-pressed="false">BLACKOUT</button>
+        <button id="freeze" type="button" aria-pressed="false">FREEZE</button>
+      </div>
+      <button id="flash" type="button" class="wide">FLASH</button>
+    </div>
+
+    <p class="hint">
+      Le flash est plafonné à 4 par seconde, avec au moins 120 ms de noir entre deux :
+      sécurité photosensibilité, non réglable.
+    </p>
+  </section>
+</main>
+
+<footer id="banner"></footer>
+<div id="audio-host" hidden></div>
+
+<script src="js/core/state.js"></script>
+<script src="js/core/sync.js"></script>
+<script src="js/core/assets.js"></script>
+<script src="assets/manifest.js"></script>
+<script src="js/core/audio/audio-module.js"></script>
+<script src="js/core/audio/bands.js"></script>
+<script src="js/core/audio/file-module.js"></script>
+<script src="js/core/scenes.js"></script>
+<script src="js/scenes/particles.js"></script>
+<script src="js/scenes/skyline.js"></script>
+<script src="js/scenes/ascii.js"></script>
+<script src="js/scenes/grunge.js"></script>
+<script src="js/scenes/strobe.js"></script>
+<script src="assets/masks.js"></script>
+<script src="js/ui/controller.js"></script>
+</body>
+</html>

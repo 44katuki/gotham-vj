@@ -1,0 +1,10 @@
+# Assets binaires : téléchargés par tools/fetch-assets.ps1, jamais versionnés.
+assets/logos/*.png
+assets/symboles/*.png
+assets/textures/*.png
+assets/polices/*.otf
+
+# Divers Windows
+Thumbs.db
+desktop.ini
+.DS_Store
