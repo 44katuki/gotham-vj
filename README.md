@@ -282,6 +282,14 @@ au beat), titres PNG, filtres empilables, sets (sauvegarde, export / import,
 3 démos), autopilot, punch. La V1 reste lisible : un état v1 est migré
 automatiquement à l'ouverture.
 
+Revenir à la V1 le temps d'une soirée, si besoin :
+
+```bash
+git stash            # si des fichiers ont été modifiés à la main
+git checkout v0.1.0
+git checkout main    # pour revenir à la V2
+```
+
 ---
 
 ## 12. Livraison
