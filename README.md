@@ -56,13 +56,35 @@ logo, bandeau d'avertissement dans le contrôleur.
 
 ## 3. Le contrôleur
 
-Trois colonnes, tout en français.
+Deux colonnes : les onglets et la pile de couches à gauche, l'audio et les
+maîtres à droite. Tout en français, tout au clavier ou à la souris.
 
-| Colonne | Contenu |
+**Quatre onglets**
+
+| Onglet | Contenu |
 | --- | --- |
-| **Scènes** | 5 vignettes (mini-rendu statique), nom, raccourci. La scène active est cerclée de rose. |
-| **Assets & texte** | 6 logos + 17 symboles (clic = activer / désactiver, un seul par couche), position, échelle, opacité ; champ texte + 4 presets. |
-| **Audio & maîtres** | Charger MP3, play/pause, boucle, barre de niveau + 3 jauges (graves / médiums / aigus), intensité (0-100, défaut 70), BLACKOUT, FREEZE, FLASH. |
+| **Scènes** | 5 vignettes (mini-rendu statique), nom, raccourci, scène active cerclée de rose. En dessous : sets et autopilot. |
+| **Assets** | 6 logos, 17 symboles, 5 titres PNG. Un clic sur une puce active l'asset sur la couche sélectionnée, un second clic le retire. |
+| **Texte** | champ libre, 4 presets, 4 styles (plein, contour, inversé, mixte), position et règles fines. |
+| **Filtres** | scanlines, halation, bloom, VHS, encloué, plus les textures d'encre à empiler comme couches de filtre. |
+
+**Pile de couches.** Six couches au maximum, chacune avec son mode de fusion
+(normal, produit, superposition, incrustation, lumière tamisée, lumière crue,
+densité couleur, éclaircir), son opacité, sa position, son échelle, sa rotation,
+son décalage X/Y et sa réaction au beat (aucune, pulsation, dérive, glitch,
+strobe). L'ordre de la pile est l'ordre d'affichage, du bas vers le haut.
+
+**Sets.** Un set est un instantané de la pile, des filtres et de la scène.
+Trois sets de démonstration sont fournis (OPEN MIC, DJ SET, CLOSING) ; on peut
+sauver, charger, supprimer le sien, et exporter / importer en JSON pour passer
+d'une machine à l'autre.
+
+**Autopilot.** Change de scène seul, au bout de N beats (32 par défaut), sans
+jamais reprendre la scène précédente. L'opérateur peut reprendre la main à tout
+moment.
+
+Les maîtres (BLACKOUT, FREEZE, FLASH, punch) restent disponibles en permanence
+dans la colonne de droite : le punch est un coup de zoom bref sur la live.
 
 En bas, un bandeau discret signale les assets manquants et l'état de la
 synchronisation (canal direct ou repli `localStorage`, live connectée ou non).
@@ -78,11 +100,19 @@ recharger).
 Ordre des couches, du bas vers le haut :
 
 1. scène active ;
-2. logo (si actif) ;
-3. symbole (si actif) ;
-4. texte (Gotham Medium, étiré verticalement, ombre rose, révélation « encre ») ;
-5. grain 12 fps + vignette ;
-6. blackout (rectangle noir prioritaire).
+2. pile de couches de l'opérateur, dans l'ordre affiché par le contrôleur :
+   logos, symboles, titres PNG, textes, filtres, textures ;
+3. grain 12 fps + vignette ;
+4. blackout (rectangle noir prioritaire).
+
+Une couche de type **filtre** s'applique à tout ce qui est déjà dessiné :
+scanlines en motif répété, halation et bloom par flou teinté (le noir reste
+noir), VHS par aberration chromatique rose, encloué par flou + calque noir en
+produit.
+
+Les titres PNG gardent leur ratio et se posent sur 80 % de la hauteur au plus.
+Le texte est en Gotham Medium étirée verticalement, letterSpacing élargi, ombre
+rose floue, révélation « encre » à l'apparition.
 
 Freeze fige l'image : la boucle tourne, `update` n'est plus appelé, le grain
 est figé aussi.
@@ -97,8 +127,13 @@ est figé aussi.
 | `Espace` | lecture / pause |
 | `B` | blackout |
 | `F` | freeze |
+| `P` | punch |
 | `T` | champ texte |
-| `0` | aucun logo, aucun symbole |
+| `Q` `W` `E` `R` | mode de fusion de la couche sélectionnée |
+| `G` | ouvre l'onglet Filtres |
+| `0` | masque toutes les couches |
+| `Entrée` | appliquer le texte en cours de frappe |
+| `Suppr` | supprime la couche sélectionnée |
 | `Échap` | quitter le champ texte |
 
 Portail (`index.html`) : `C` ouvre le contrôleur, `L` ouvre la live.
@@ -205,7 +240,7 @@ sont dimensionnés pour un portable Windows moyen sans GPU dédié.
 
 ---
 
-## 9. Tests d'acceptation V1
+## 9. Tests d'acceptation
 
 | # | Test | Résultat attendu |
 | --- | --- | --- |
@@ -216,6 +251,9 @@ sont dimensionnés pour un portable Windows moyen sans GPU dédié.
 | 5 | Boucle 1 h | RAM stable (croissance < 100 Mo) |
 | 6 | `file://` dans Chrome **et** Edge | aucune erreur console |
 | 7 | Intensité à 0 puis 100 | à 0 : lent mais vivant ; à 100 : réactif, plafond strobe respecté |
+| 8 | Pile de 6 couches + 3 filtres | rendu sans erreur, fps conservé grâce aux paliers |
+| 9 | Migration depuis la V1 | la V1 s'ouvre telle quelle : 3 couches, assets et texte repris |
+| 10 | Set sauvegardé puis F5 | pile, filtres et scène restaurés à l'identique |
 
 Le plafond strobe est **matériel** : 4 flashs par seconde maximum et au moins
 120 ms de noir entre deux flashs, quelle que soit la réactivité. Le curseur ne
@@ -230,3 +268,31 @@ Non implémenté volontairement, mais l'architecture le permet :
 - micro / entrée ligne (`js/core/audio/mic-module.js` à écrire, même interface) ;
 - contrôleur sur téléphone ;
 - 3D / WebGL, DMX, enregistrement vidéo, playlists.
+
+---
+
+## 11. Historique
+
+**v0.1.0** — première version : portail, contrôleur trois colonnes, live,
+cinq scènes, audio fichier, sync `BroadcastChannel` + repli, grain, blackout,
+freeze.
+
+**v0.2.0** — jeu de couches générique (6 couches, 8 modes de fusion, réactions
+au beat), titres PNG, filtres empilables, sets (sauvegarde, export / import,
+3 démos), autopilot, punch. La V1 reste lisible : un état v1 est migré
+automatiquement à l'ouverture.
+
+---
+
+## 12. Livraison
+
+Le dépôt distant `gothamsoundsystem/gotham-vj` n'a pas pu être créé depuis
+cette machine : l'application GitHub installée n'a pas le droit de créer un
+dépôt dans l'organisation, et le compte personnel n'a pas la permission
+correspondante (`403` sur `create_repository`). Le projet vit donc en local,
+versionné en Git, prêt à être poussé dès qu'un dépôt vide existe :
+
+```bash
+git remote add origin git@github.com:gothamsoundsystem/gotham-vj.git
+git push -u origin main v2
+```
