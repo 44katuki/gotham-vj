@@ -81,7 +81,7 @@
       ctx.fillRect(0, 0, stripWidth, height);
 
       const windows = [];
-      const horizon = height * (near ? 0.62 : 0.7);
+      const horizon = height * (near ? 0.86 : 0.78);
       let x = -40;
 
       while (x < stripWidth) {
@@ -91,7 +91,7 @@
         const y = horizon - h;
 
         // Façade : noir plus ou moins dense, arête supérieure légèrement grise.
-        const shade = near ? 18 + random() * 10 : 12 + random() * 8;
+        const shade = near ? 12 + random() * 7 : 7 + random() * 5;
         ctx.fillStyle = 'rgb(' + ((shade | 0) + 6) + ',' + ((shade | 0) + 6) + ',' + (shade | 0) + ')';
         ctx.fillRect(x, y, w, h);
         ctx.fillStyle = 'rgba(120,120,120,0.12)';
@@ -107,7 +107,7 @@
         // Fenêtres : toutes dessinées sombres, une partie seulement allumable.
         const cols = Math.max(1, Math.floor((w - 10) / 13));
         const rows = Math.max(1, Math.floor((h - 12) / 17));
-        const groupThreshold = 0.25 + random() * 0.6;
+        const groupThreshold = 0.52 + random() * 0.42;
         for (let cx2 = 0; cx2 < cols; cx2 += 1) {
           for (let ry = 0; ry < rows; ry += 1) {
             const wx = x + 6 + cx2 * 13;
@@ -120,7 +120,7 @@
                 y: wy,
                 w: 5,
                 h: 8,
-                thr: Math.min(1, groupThreshold + random() * 0.25),
+                thr: Math.min(1, groupThreshold + random() * 0.18),
                 pink: random() < 0.65,
               });
             }
@@ -252,7 +252,8 @@
 
         const react = (state.reactivity || 0) / 100;
         const level = levelValue;
-        const intensity = Math.min(1, highValue * 1.35 + level * 0.25 + react * 0.05);
+        // Charte : nuit presque éteinte, quelques grappes seulement.
+        const intensity = Math.min(1, 0.2 + highValue * 0.7 + level * 0.15 + react * 0.05);
 
         if (layers[0]) {
           drawStrip(ctx, layers[0]);
@@ -277,7 +278,7 @@
         }
 
         // Brume : le niveau global épaissit les rectangles noirs translucides.
-        const fog = Math.min(1, level * 0.9 + 0.08);
+        const fog = Math.min(1, level * 0.75 + 0.04);
         const index = Math.min(FOG_STEPS, Math.max(0, Math.round(fog * FOG_STEPS)));
         ctx.fillStyle = fogStyles[index];
         ctx.fillRect(0, height * 0.55, width, height * 0.45);

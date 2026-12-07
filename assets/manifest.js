@@ -1,5 +1,5 @@
 window.GOTHAM_ASSETS = {
-  "generated": "2026-12-07 03:29",
+  "generated": "2026-12-07 04:02",
   "assets": [
     { "id": "logo-no-text", "type": "logo", "name": "GTHM_LOGO NO_TEXT.png", "file": "assets/logos/GTHM_LOGO NO_TEXT.png", "alpha": true, "dark": true },
     { "id": "logo-text", "type": "logo", "name": "GTHM_LOGO TEXT.png", "file": "assets/logos/GTHM_LOGO TEXT.png", "alpha": true, "dark": true },
@@ -24,6 +24,11 @@ window.GOTHAM_ASSETS = {
     { "id": "sym-15", "type": "symbole", "name": "15.png", "file": "assets/symboles/15.png", "alpha": false, "dark": true },
     { "id": "sym-16", "type": "symbole", "name": "16.png", "file": "assets/symboles/16.png", "alpha": false, "dark": true },
     { "id": "sym-17", "type": "symbole", "name": "17.png", "file": "assets/symboles/17.png", "alpha": false, "dark": true },
+    { "id": "titre-16killa", "type": "titre", "name": "16KILLA.png", "file": "assets/titres/16KILLA.png", "alpha": true, "dark": true },
+    { "id": "titre-arsn", "type": "titre", "name": "ARSN.png", "file": "assets/titres/ARSN.png", "alpha": true, "dark": true },
+    { "id": "titre-corla", "type": "titre", "name": "CORLA.png", "file": "assets/titres/CORLA.png", "alpha": true, "dark": true },
+    { "id": "titre-firenzi", "type": "titre", "name": "FIRENZI.png", "file": "assets/titres/FIRENZI.png", "alpha": true, "dark": true },
+    { "id": "titre-k1nra", "type": "titre", "name": "K1NRA.png", "file": "assets/titres/K1NRA.png", "alpha": true, "dark": true },
     { "id": "tex-1", "type": "texture", "name": "TEXTURE_1.png", "file": "assets/textures/TEXTURE_1.png", "alpha": true, "dark": false },
     { "id": "tex-2", "type": "texture", "name": "TEXTURE_2.png", "file": "assets/textures/TEXTURE_2.png", "alpha": true, "dark": false },
     { "id": "tex-3", "type": "texture", "name": "TEXTURE_3.png", "file": "assets/textures/TEXTURE_3.png", "alpha": false, "dark": false },

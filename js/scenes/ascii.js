@@ -72,6 +72,8 @@
     let dpr = 1;
 
     let mask = null;
+    let maskAsset = '';
+    let assetsRef = null;
     let grid = null;
     let glyphsWhite = [];
     let glyphsPink = [];
@@ -93,7 +95,7 @@
     function buildAtlas() {
       const w = Math.max(4, Math.round(cellW * dpr));
       const h = Math.max(4, Math.round(cellH * dpr));
-      const size = Math.max(5, Math.round(h * 0.92));
+      const size = Math.max(6, Math.round(h * 1.02));
       glyphsWhite = [];
       glyphsPink = [];
       for (let i = 1; i < RAMP.length; i += 1) {
@@ -107,8 +109,9 @@
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
+      // Graisse forte : les glyphes restent lisibles même petits.
       ctx.fillStyle = color;
-      ctx.font = size + 'px "Courier New", Courier, monospace';
+      ctx.font = '700 ' + size + 'px "Courier New", Courier, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(char, w / 2, h / 2 + size * 0.06);
@@ -160,16 +163,28 @@
         textCtx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
         metrics = textCtx.measureText(content);
       }
-      textCtx.fillText(content, cols / 2, rows / 2);
+      // Étirement vertical de la charte : scale(1, 2,1) autour du centre.
+      textCtx.save();
+      textCtx.translate(cols / 2, rows / 2);
+      textCtx.scale(1, 2.1);
+      textCtx.fillText(content, 0, 0);
+      textCtx.restore();
       const data = textCtx.getImageData(0, 0, cols, rows).data;
       for (let i = 0; i < grid.length; i += 1) grid[i] = data[i * 4] / 255;
     }
 
     function sampleImage() {
+      // Le masque est carré, la grille est large : on conserve le rapport de
+      // forme (sinon le crâne est écrasé sur toute la largeur).
+      const side = Math.min(cols, rows) * 0.96;
+      const originX = (cols - side) / 2;
+      const originY = (rows - side) / 2;
       for (let y = 0; y < rows; y += 1) {
-        const ny = y / (rows - 1 || 1);
+        const ny = (y - originY) / side;
+        const insideY = ny >= 0 && ny <= 1;
         for (let x = 0; x < cols; x += 1) {
-          grid[y * cols + x] = sampleMask(x / (cols - 1 || 1), ny);
+          const nx = (x - originX) / side;
+          grid[y * cols + x] = insideY && nx >= 0 && nx <= 1 ? sampleMask(nx, ny) : 0;
         }
       }
     }
@@ -192,7 +207,7 @@
       }
 
       const end = Math.min(rows, bandRow + bandRows);
-      const boost = 0.62 + levelValue * 0.9 + reactValue * 0.18;
+      const boost = 0.9 + levelValue * 0.9 + reactValue * 0.2;
       for (let y = bandRow; y < end; y += 1) {
         for (let x = 0; x < cols; x += 1) {
           const index = y * cols + x;
@@ -221,8 +236,11 @@
         width = canvas.width;
         height = canvas.height;
 
-        const stored = assets ? assets.mask('logo-no-text') : null;
-        mask = stored || fallbackMask();
+        assetsRef = assets || null;
+        // Source par défaut : le crâne. Un autre logo peut prendre le relais
+        // dès qu'il a un masque (voir update).
+        mask = (assets && assets.mask('logo-no-text')) || fallbackMask();
+        maskAsset = 'logo-no-text';
         rowOffset.fill(0);
         glitchUntil = 0;
         rebuild();
@@ -241,6 +259,16 @@
         levelValue = frame.level;
         reactValue = (state.reactivity || 0) / 100;
         nowValue = t * 1000;
+
+        // Le logo actif, s'il a un masque, devient la source de la grille.
+        const wanted = state.logo && state.logo.asset ? state.logo.asset : '';
+        if (wanted && wanted !== maskAsset && assetsRef) {
+          const next = assetsRef.mask(wanted);
+          if (next) {
+            mask = next;
+            maskAsset = wanted;
+          }
+        }
 
         const content = (state.text.content || '').trim();
         if (content !== textContent.value) {
@@ -304,6 +332,7 @@
         glyphsWhite = [];
         glyphsPink = [];
         mask = null;
+        assetsRef = null;
       },
     };
   });
