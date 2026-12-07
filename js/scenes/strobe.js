@@ -9,7 +9,7 @@
 (function (GVJ) {
   'use strict';
 
-  const COUNTS = [10, 7, 5];
+  const COUNTS = [7, 5, 4];
 
   function skullPath(ctx, cx, cy, size) {
     ctx.beginPath();
@@ -52,7 +52,7 @@
           kind: i === 0 ? 'skull' : i % 3 === 1 ? 'rect' : i % 3 === 2 ? 'circle' : 'bar',
           x: Math.random(),
           y: Math.random(),
-          size: 0.12 + Math.random() * 0.22,
+          size: 0.14 + Math.random() * 0.26,
           rot: Math.random() * Math.PI,
           vx: (Math.random() - 0.5) * 0.03,
           vy: (Math.random() - 0.5) * 0.022,
