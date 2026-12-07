@@ -3,6 +3,7 @@ assets/logos/*.png
 assets/symboles/*.png
 assets/textures/*.png
 assets/polices/*.otf
+assets/titres/*.png
 
 # Divers Windows
 Thumbs.db
