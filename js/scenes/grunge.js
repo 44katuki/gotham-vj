@@ -98,14 +98,18 @@
       canvas.width = Math.max(1, Math.round(width));
       canvas.height = Math.max(1, Math.round(height));
       const ctx = canvas.getContext('2d');
+      // Rayons exprimés en fraction du plus petit côté : la tache d'encre doit
+      // avoir le même aspect sur la live que sur une vignette de 192×108.
+      const unit = Math.min(canvas.width, canvas.height);
       ctx.fillStyle = GVJ.PALETTE.pink;
       for (let i = 0; i < 260; i += 1) {
-        const r = 6 + Math.random() * 90;
+        const r = unit * (0.008 + Math.random() * 0.1);
         ctx.beginPath();
-        ctx.arc(Math.random() * width, Math.random() * height, r, 0, Math.PI * 2);
+        ctx.arc(Math.random() * canvas.width, Math.random() * canvas.height, r, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.strokeStyle = 'rgba(255,26,172,0.8)';
+      ctx.lineWidth = Math.max(1, unit * 0.006);
       for (let i = 0; i < 40; i += 1) {
         ctx.beginPath();
         ctx.moveTo(Math.random() * width, Math.random() * height);

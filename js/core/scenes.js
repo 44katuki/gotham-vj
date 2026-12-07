@@ -216,41 +216,56 @@
   const MIN_BLACK_MS = 120;
 
   /**
-   * Garde-fou unique pour tous les flashs (scène strobe ET bouton FLASH).
-   * Plafond matériel non négociable : 4 flashs/s, 120 ms de noir minimum.
+   * Budget de flash partagé : 4 flashs/s maximum, 120 ms de noir minimum.
+   * Un seul budget pour l'écran, les couches en beat `strobe` et le bouton
+   * FLASH : le plafond photosensibilité est global, jamais par consommateur.
    */
-  class FlashGuard {
+  class StrobeBudget {
     constructor() {
-      this.on = false;
-      this.startedAt = 0;
       this.lastOnAt = -1e9;
       this.lastOffAt = -1e9;
+    }
+
+    /**
+     * @param {number} nowMs
+     * @returns {boolean} true si un flash peut partir maintenant
+     */
+    allow(nowMs) {
+      if (nowMs - this.lastOnAt < MIN_INTERVAL_MS) return false;
+      if (nowMs - this.lastOffAt < MIN_BLACK_MS) return false;
+      this.lastOnAt = nowMs;
+      this.lastOffAt = nowMs + FLASH_MS;
+      return true;
+    }
+  }
+
+  /** Flash plein écran (scène strobe ou bouton FLASH), sous budget partagé. */
+  class FlashGuard {
+    /** @param {StrobeBudget} [budget] */
+    constructor(budget) {
+      this.budget = budget || new StrobeBudget();
+      this.on = false;
+      this.startedAt = 0;
       this.color = GVJ.PALETTE.white;
     }
 
     /**
-     * Demande un flash. Refusé si le plafond est atteint.
      * @param {number} nowMs
      * @param {string} [color]
      * @returns {boolean}
      */
     request(nowMs, color) {
       if (this.on) return false;
-      if (nowMs - this.lastOnAt < MIN_INTERVAL_MS) return false;
-      if (nowMs - this.lastOffAt < MIN_BLACK_MS) return false;
+      if (!this.budget.allow(nowMs)) return false;
       this.on = true;
       this.startedAt = nowMs;
-      this.lastOnAt = nowMs;
       this.color = color || GVJ.PALETTE.white;
       return true;
     }
 
     /** @param {number} nowMs */
     update(nowMs) {
-      if (this.on && nowMs - this.startedAt >= FLASH_MS) {
-        this.on = false;
-        this.lastOffAt = nowMs;
-      }
+      if (this.on && nowMs - this.startedAt >= FLASH_MS) this.on = false;
     }
 
     /** @param {CanvasRenderingContext2D} ctx @param {number} w @param {number} h */
@@ -274,6 +289,7 @@
     audioFor: audioFor,
     manager: SceneManager,
     FlashGuard: FlashGuard,
+    StrobeBudget: StrobeBudget,
     FLASH_MS: FLASH_MS,
   };
 })(window.GVJ = window.GVJ || {});
