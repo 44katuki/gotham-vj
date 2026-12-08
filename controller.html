@@ -259,7 +259,7 @@
 <main>
   <section class="col">
     <nav class="tabs" id="tabs">
-      <button type="button" class="tab active" data-tab="scenes">Scènes</button>
+      <button type="button" class="tab active" data-tab="scenes">Fonds</button>
       <button type="button" class="tab" data-tab="assets">Assets</button>
       <button type="button" class="tab" data-tab="texte">Texte</button>
       <button type="button" class="tab" data-tab="filtres">Filtres</button>
@@ -280,16 +280,14 @@
       </div>
       <textarea id="set-io" class="io-box" placeholder="JSON du set (exporter / importer)"></textarea>
 
-      <h3>Autopilot</h3>
+      <h3>Caméra</h3>
       <div class="row">
-        <button type="button" id="autopilot">AUTOPILOT</button>
-        <select id="autopilot-every">
-          <option value="16">16 beats</option>
-          <option value="32" selected>32 beats</option>
-          <option value="64">64 beats</option>
-        </select>
+        <select id="camera-select" class="select"></select>
+        <button type="button" id="camera-allow">Autoriser</button>
       </div>
-      <p class="hint">Change de scène seul, sans jamais répéter la précédente. Idéal pendant un DJ set.</p>
+      <p class="hint">Choisir Caméra comme fond. Brancher une caméra puis Autoriser : le navigateur demande l'accès une fois.</p>
+
+      <div id="autopilot-fonds"></div>
     </div>
 
     <div class="tab-panel hidden" id="panel-assets">
@@ -302,7 +300,14 @@
       <div class="row" style="margin-top:8px">
         <button type="button" id="reload-titles">Recharger les titres</button>
       </div>
-      <p class="hint">Cliquer une puce l'affecte à la couche sélectionnée du même type (ou en crée une).</p>
+
+      <h3>Disposition</h3>
+      <div class="row tight" id="layout-row"></div>
+      <h3>Animation</h3>
+      <div class="row tight" id="anim-row"></div>
+      <p class="hint">Choisir un asset, puis une disposition (une fois, quatre coins, six, huit, neuf), puis une animation. Ces réglages s'appliquent à la couche d'asset sélectionnée.</p>
+
+      <div id="autopilot-assets"></div>
     </div>
 
     <div class="tab-panel hidden" id="panel-texte">
@@ -322,7 +327,10 @@
       <div id="filter-presets" class="preset-list"></div>
       <h3>Pile de filtres</h3>
       <div id="filter-list" class="filter-list"></div>
-      <p class="hint">Les filtres se dessinent au-dessus des autres couches, sous le grain. Trois maximum.</p>
+      <h3>Tous les filtres</h3>
+      <div class="row tight" id="filter-grid"></div>
+      <p class="hint">Cliquer un filtre l'ajoute (ou le retire) ; trois maximum. Les teintes unies prennent le mode de fusion réglé sur la couche.</p>
+      <div id="autopilot-filtres"></div>
     </div>
 
     <div class="layer-stack">
@@ -384,8 +392,8 @@
 
     <h3>Raccourcis</h3>
     <p class="hint">
-      1-5 scènes · Q W E R T couches 1-5 · G mode de fusion · Espace lecture ·
-      B blackout · F freeze · Entrée appliquer le texte · 0 tout masquer
+      1-6 fonds · Q W E R T couches 1-5 · G mode de fusion · Espace lecture ·
+      B blackout · F freeze · P punch · Entrée appliquer le texte · 0 tout masquer
     </p>
   </section>
 </main>
@@ -402,10 +410,11 @@
 <script src="js/core/audio/file-module.js"></script>
 <script src="js/core/scenes.js"></script>
 <script src="js/scenes/particles.js"></script>
-<script src="js/scenes/skyline.js"></script>
+<script src="js/scenes/rose.js"></script>
+<script src="js/scenes/noir.js"></script>
+<script src="js/scenes/grunge-fond.js"></script>
+<script src="js/scenes/camera.js"></script>
 <script src="js/scenes/ascii.js"></script>
-<script src="js/scenes/grunge.js"></script>
-<script src="js/scenes/strobe.js"></script>
 <script src="assets/masks.js"></script>
 <script src="js/ui/controller.js"></script>
 </body>

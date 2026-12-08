@@ -44,6 +44,49 @@
   /** Textures de filtre réduites à la taille écran, une fois pour toutes. */
   const textureCache = new Map();
 
+  /**
+   * Dispositions : [x, y, facteur] en fractions du cadre, centre de l'instance.
+   * « un » garde le placement libre choisi par l'opérateur.
+   */
+  const LAYOUT_CELLS = {
+    un: [[0.5, 0.5, 1]],
+    coins: [
+      [0.15, 0.17, 0.42],
+      [0.85, 0.17, 0.42],
+      [0.15, 0.83, 0.42],
+      [0.85, 0.83, 0.42],
+    ],
+    six: [
+      [0.18, 0.25, 0.34],
+      [0.5, 0.25, 0.34],
+      [0.82, 0.25, 0.34],
+      [0.18, 0.75, 0.34],
+      [0.5, 0.75, 0.34],
+      [0.82, 0.75, 0.34],
+    ],
+    huit: [
+      [0.12, 0.24, 0.28],
+      [0.37, 0.24, 0.28],
+      [0.63, 0.24, 0.28],
+      [0.88, 0.24, 0.28],
+      [0.12, 0.76, 0.28],
+      [0.37, 0.76, 0.28],
+      [0.63, 0.76, 0.28],
+      [0.88, 0.76, 0.28],
+    ],
+    neuf: [
+      [0.16, 0.2, 0.24],
+      [0.5, 0.2, 0.24],
+      [0.84, 0.2, 0.24],
+      [0.16, 0.5, 0.24],
+      [0.5, 0.5, 0.24],
+      [0.84, 0.5, 0.24],
+      [0.16, 0.8, 0.24],
+      [0.5, 0.8, 0.24],
+      [0.84, 0.8, 0.24],
+    ],
+  };
+
   /** Buffers réutilisés : aucune allocation dans la boucle. */
   const fx = {
     canvas: null,
@@ -54,6 +97,9 @@
     blurCtx: null,
     scanlines: null,
     vhsLines: null,
+    noise: null,
+    noisePattern: null,
+    vlines: null,
   };
 
   const received = { level: 0, bass: 0, mid: 0, high: 0, beatE: 0, t: 0, at: -1e9 };
@@ -217,17 +263,47 @@
    * @param {number} dimFactor
    * @param {(ctx: CanvasRenderingContext2D, layer: any, now: number) => void} paint
    */
-  function withLayerCanvas(layer, now, dimFactor, paint) {
+  function withLayerCanvas(layer, now, dimFactor, paint, index, total) {
     const beat = beatStateOf(layer.id);
+    const i = index || 0;
+    const n = total || 1;
     let scale = 1;
     let alpha = layer.opacity * dimFactor;
     let dx = 0;
+    let dy = 0;
+    let spin = 0;
+
+    // Animation choisie dans le contrôleur (disposition animée).
+    if (layer.anim === 'pulse') {
+      const env = Math.max(0, 1 - (now - beat.pulseAt) / 420);
+      scale *= 1 + 0.08 * env * env;
+    } else if (layer.anim === 'flash') {
+      const slot = Math.floor(now / 120) % Math.max(1, n);
+      alpha *= slot === i ? 1 : 0.12;
+      if (beat.pulseAt > 0 && now - beat.pulseAt < 55) alpha = Math.min(1, alpha * 1.4);
+    } else if (layer.anim === 'derive') {
+      const phase = beat.phase + (i / Math.max(1, n)) * Math.PI * 2;
+      dx += Math.sin(now * 0.00034 + phase) * width * 0.018;
+      dy += Math.cos(now * 0.00027 + phase) * height * 0.014;
+      spin += Math.sin(now * 0.0002 + phase) * 6;
+    } else if (layer.anim === 'glitch') {
+      const strong = Math.max(0, 1 - (now - beat.glitchAt) / 180);
+      dx += Math.sin(now * 0.04 + i * 1.7) * (2 + 14 * strong);
+      alpha *= 0.75 + 0.25 * Math.sin(now * 0.02 + i);
+    } else if (layer.anim === 'defile') {
+      const active = Math.floor(now / 220) % Math.max(1, n);
+      alpha *= active === i ? 1 : 0.14;
+    } else if (layer.anim === 'tourne') {
+      spin += now * 0.012 + (i / Math.max(1, n)) * 30;
+    }
+
+    // Réactions au beat, cumulables avec l'animation.
     if (layer.beat === 'pulse') {
       const p = (now - beat.pulseAt) / 400;
-      if (p >= 0 && p < 1) scale = 1 + 0.03 * Math.sin(Math.PI * p);
+      if (p >= 0 && p < 1) scale *= 1 + 0.03 * Math.sin(Math.PI * p);
     } else if (layer.beat === 'drift') {
-      dx = Math.sin(now * 0.00025 + beat.phase) * width * 0.02;
-      scale = 1 + 0.01 * Math.sin(now * 0.0004 + beat.phase);
+      dx += Math.sin(now * 0.00025 + beat.phase) * width * 0.02;
+      scale *= 1 + 0.01 * Math.sin(now * 0.0004 + beat.phase);
     } else if (layer.beat === 'strobe' && now < beat.strobeUntil) {
       alpha *= 0.15;
     }
@@ -237,20 +313,21 @@
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.globalCompositeOperation = layer.blend;
-    ctx.translate(cx, cy);
-    ctx.rotate((layer.rotation * Math.PI) / 180);
+    ctx.translate(cx + dx, cy + dy);
+    ctx.rotate(((layer.rotation + spin) * Math.PI) / 180);
     ctx.scale(scale, scale);
     ctx.translate(-cx, -cy);
 
-    if (layer.beat === 'glitch' && now - beat.glitchAt < 150) {
+    if (layer.anim === 'glitch' || (layer.beat === 'glitch' && now - beat.glitchAt < 150)) {
       // Glitch : 4 bandes horizontales décalées, la couche est redessinée.
       const bands = 4;
       const bandH = layer.h / bands;
-      for (let i = 0; i < bands; i += 1) {
-        const offset = Math.sin(now * 0.05 + i * 2.1) * 12 * (1 - (now - beat.glitchAt) / 150);
+      const decay = layer.beat === 'glitch' ? Math.max(0, 1 - (now - beat.glitchAt) / 150) : 1;
+      for (let band = 0; band < bands; band += 1) {
+        const offset = Math.sin(now * 0.05 + band * 2.1) * 12 * decay;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(layer.x, layer.y + i * bandH, layer.w, bandH + 1);
+        ctx.rect(layer.x, layer.y + band * bandH, layer.w, bandH + 1);
         ctx.clip();
         ctx.translate(offset, 0);
         paint(ctx, layer, now);
@@ -260,6 +337,37 @@
       paint(ctx, layer, now);
     }
     ctx.restore();
+  }
+
+  const maskCache = new Map();
+
+  /**
+   * Silhouette rose construite depuis le masque de luminance (64×64) : les
+   * symboles ont un fond opaque qui laisserait un carré sur les fonds clairs.
+   * @param {string} id
+   * @returns {HTMLCanvasElement|null}
+   */
+  function maskSprite(id) {
+    const cached = maskCache.get(id);
+    if (cached) return cached;
+    const mask = assets.mask(id);
+    if (!mask) return null;
+    const canvas3 = document.createElement('canvas');
+    canvas3.width = 64;
+    canvas3.height = 64;
+    const c = canvas3.getContext('2d');
+    const image = c.createImageData(64, 64);
+    for (let i = 0; i < 64 * 64; i += 1) {
+      const alpha = mask[i];
+      image.data[i * 4] = 255;
+      image.data[i * 4 + 1] = 26;
+      image.data[i * 4 + 2] = 172;
+      image.data[i * 4 + 3] = alpha;
+    }
+    c.putImageData(image, 0, 0);
+    if (maskCache.size > 40) maskCache.clear();
+    maskCache.set(id, canvas3);
+    return canvas3;
   }
 
   /** @param {string} id @param {HTMLImageElement} img @param {number} dw @param {number} dh */
@@ -292,33 +400,55 @@
     const info = assets.info(layer.asset);
     const ratio = img.width / img.height;
 
+    let baseW = 0;
+    let baseH = 0;
     if (layer.kind === 'titre') {
-      // Auto-fit : 80 % de la largeur, proportions conservées.
-      const maxW = width * 0.8;
-      const maxH = height * 0.8;
-      let w = img.width;
-      let h = img.height;
-      const fit = Math.min(maxW / w, maxH / h);
-      w *= fit;
-      h *= fit;
-      layer.w = w * layer.scale;
-      layer.h = h * layer.scale;
+      // Auto-fit : 80 % du cadre, proportions conservées.
+      const fit = Math.min((width * 0.8) / img.width, (height * 0.8) / img.height);
+      baseW = img.width * fit * layer.scale;
+      baseH = img.height * fit * layer.scale;
     } else {
-      layer.h = height * layer.scale;
-      layer.w = layer.h * ratio;
+      baseH = height * layer.scale;
+      baseW = baseH * ratio;
     }
-    placement(layer);
 
-    withLayerCanvas(layer, now, dimFactor, (c) => {
-      if (!info.alpha && info.dark) {
-        c.globalCompositeOperation = 'lighten';
-      } else if (info.alpha && info.dark) {
-        c.shadowColor = GVJ.PALETTE.pink;
-        c.shadowBlur = layer.h * 0.06;
+    const cells = LAYOUT_CELLS[layer.layout] || LAYOUT_CELLS.un;
+    const single = cells.length === 1;
+
+    for (let i = 0; i < cells.length; i += 1) {
+      const cell = cells[i];
+      layer.w = baseW * cell[2];
+      layer.h = baseH * cell[2];
+      if (single) {
+        placement(layer);
+      } else {
+        layer.x = cell[0] * width - layer.w / 2;
+        layer.y = cell[1] * height - layer.h / 2;
       }
-      const source = info.alpha && info.dark ? silhouette(img, layer.asset, layer.w, layer.h) : img;
-      c.drawImage(source, layer.x, layer.y, layer.w, layer.h);
-    });
+
+      withLayerCanvas(
+        layer,
+        now,
+        dimFactor,
+        (c) => {
+          const sprite = info.alpha ? null : maskSprite(layer.asset);
+          if (sprite) {
+            c.drawImage(sprite, layer.x, layer.y, layer.w, layer.h);
+            return;
+          }
+          if (!info.alpha && info.dark) {
+            c.globalCompositeOperation = 'lighten';
+          } else if (info.alpha && info.dark) {
+            c.shadowColor = GVJ.PALETTE.pink;
+            c.shadowBlur = layer.h * 0.06;
+          }
+          const source = info.alpha && info.dark ? silhouette(img, layer.asset, layer.w, layer.h) : img;
+          c.drawImage(source, layer.x, layer.y, layer.w, layer.h);
+        },
+        i,
+        cells.length,
+      );
+    }
   }
 
   /**
@@ -512,6 +642,67 @@
       ctx.globalCompositeOperation = 'multiply';
       ctx.fillStyle = 'rgba(20,20,20,0.5)';
       ctx.fillRect(0, 0, width, height);
+    } else if (layer.filter === 'grain') {
+      // Grain fort : tuile de bruit 128×128 répétée, décalée à chaque frame.
+      if (!fx.noise) {
+        fx.noise = document.createElement('canvas');
+        fx.noise.width = 128;
+        fx.noise.height = 128;
+        const nc = fx.noise.getContext('2d');
+        const data = nc.createImageData(128, 128);
+        for (let i = 0; i < data.data.length; i += 4) {
+          const v = 120 + Math.random() * 135;
+          data.data[i] = v;
+          data.data[i + 1] = v;
+          data.data[i + 2] = v;
+          data.data[i + 3] = 255;
+        }
+        nc.putImageData(data, 0, 0);
+        fx.noisePattern = ctx.createPattern(fx.noise, 'repeat');
+      }
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.translate(-Math.random() * 128, -Math.random() * 128);
+      ctx.fillStyle = fx.noisePattern;
+      ctx.fillRect(0, 0, width + 128, height + 128);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    } else if (layer.filter === 'lignes') {
+      if (!fx.vlines) {
+        const tile = document.createElement('canvas');
+        tile.width = 5;
+        tile.height = 1;
+        const tc = tile.getContext('2d');
+        tc.fillStyle = 'rgba(0,0,0,0.4)';
+        tc.fillRect(0, 0, 1, 1);
+        fx.vlines = ctx.createPattern(tile, 'repeat');
+      }
+      ctx.fillStyle = fx.vlines;
+      ctx.fillRect(0, 0, width, height);
+    } else if (layer.filter === 'bandes') {
+      const spacing = 46;
+      const offset = (now * 0.06) % spacing;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      for (let y = -spacing; y < height + spacing; y += spacing) {
+        ctx.fillRect(0, y + offset, width, spacing * 0.42);
+      }
+    } else if (layer.filter === 'aberration') {
+      grabFrame();
+      drawTintedCopy(GVJ.PALETTE.pink, -7, 0.55);
+      drawTintedCopy(GVJ.PALETTE.white, 7, 0.3);
+    } else if (layer.filter === 'noir') {
+      // Désaturation : le gris moyen en mode saturation retire la couleur.
+      ctx.globalCompositeOperation = 'saturation';
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, width, height);
+    } else if (layer.filter === 'teinte-rose' || layer.filter === 'teinte-noir' || layer.filter === 'teinte-blanc') {
+      // Aplat uni, mode de fusion choisi par l'opérateur (façon Photoshop).
+      ctx.globalCompositeOperation = layer.blend;
+      ctx.fillStyle =
+        layer.filter === 'teinte-rose'
+          ? GVJ.PALETTE.pink
+          : layer.filter === 'teinte-noir'
+            ? GVJ.PALETTE.black
+            : GVJ.PALETTE.white;
+      ctx.fillRect(0, 0, width, height);
     }
     ctx.restore();
   }
@@ -640,12 +831,6 @@
         }
 
         applyBeatReactions(audio, now);
-        if (audio && audio.beat && state.scene.id === 'strobe') {
-          const probability = 0.15 + (state.reactivity / 100) * 0.85;
-          if (Math.random() < probability) {
-            flash.request(now, Math.random() < 0.5 ? GVJ.PALETTE.white : GVJ.PALETTE.pink);
-          }
-        }
         grain.update(dt);
         draw(now, dt, audio);
         dirty = false;

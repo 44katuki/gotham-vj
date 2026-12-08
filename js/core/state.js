@@ -4,6 +4,10 @@
  * Le contrôleur est la seule source de vérité : toute action produit un patch
  * appliqué localement, puis diffusé sur le bus (`js/core/sync.js`).
  *
+ * v3 : les scènes deviennent des « fonds » (particules, ASCII, rose, noir,
+ * grunge, caméra). Chaque couche d'asset porte en plus une disposition
+ * (combien d'exemplaires, où) et une animation (comment ils bougent).
+ *
  * v2 : chaque visuel est une couche de même nature (logo, symbole, titre,
  * texte, filtre) avec les mêmes réglages. Les champs v1 (`logo`, `symbol`,
  * `text`) sont migrés silencieusement à la lecture.
@@ -25,7 +29,7 @@
 
   const STORAGE_KEY = 'gotham-vj-state';
   const SETS_KEY = 'gotham-vj-sets';
-  const SCHEMA = 2;
+  const SCHEMA = 3;
   const MAX_LAYERS = 6;
   const MAX_FILTERS = 3;
   const TEXT_PRESETS = ['GOTHAM', 'GOTHAM SOUND SYSTEM', 'FREE', 'RESIDENCY'];
@@ -38,13 +42,18 @@
     { id: 'multiply', label: 'Produit' },
     { id: 'screen', label: 'Superposition' },
     { id: 'overlay', label: 'Incrustation' },
-    { id: 'soft-light', label: 'Lumière tamisée' },
-    { id: 'hard-light', label: 'Lumière crue' },
-    { id: 'color-dodge', label: 'Densité couleur' },
+    { id: 'darken', label: 'Obscurcir' },
     { id: 'lighten', label: 'Éclaircir' },
-    { id: 'luminosity', label: 'Luminosité' },
+    { id: 'color-dodge', label: 'Densité couleur +' },
+    { id: 'color-burn', label: 'Densité couleur -' },
+    { id: 'hard-light', label: 'Lumière crue' },
+    { id: 'soft-light', label: 'Lumière tamisée' },
     { id: 'difference', label: 'Différence' },
     { id: 'exclusion', label: 'Exclusion' },
+    { id: 'hue', label: 'Teinte' },
+    { id: 'saturation', label: 'Saturation' },
+    { id: 'color', label: 'Couleur' },
+    { id: 'luminosity', label: 'Luminosité' },
   ];
   const BLEND_IDS = BLENDS.map((blend) => blend.id);
 
@@ -77,14 +86,61 @@
   };
 
   /** Filtres générés en code (aucun asset). */
-  const FILTERS = ['scanlines', 'halation', 'bloom', 'vhs', 'encloue'];
+  const FILTERS = [
+    'scanlines',
+    'halation',
+    'bloom',
+    'vhs',
+    'encloue',
+    'grain',
+    'lignes',
+    'bandes',
+    'aberration',
+    'noir',
+    'teinte-rose',
+    'teinte-noir',
+    'teinte-blanc',
+  ];
   const FILTER_LABELS = {
     scanlines: 'Scanlines',
     halation: 'Halation',
     bloom: 'Bloom',
     vhs: 'VHS',
     encloue: 'Encloué',
+    grain: 'Grain fort',
+    lignes: 'Lignes verticales',
+    bandes: 'Bandes qui défilent',
+    aberration: 'Aberration',
+    noir: 'Noir & blanc',
+    'teinte-rose': 'Rose uni',
+    'teinte-noir': 'Noir uni',
+    'teinte-blanc': 'Blanc uni',
   };
+
+  /** Dispositions d'un asset : combien de fois, et où. */
+  const LAYOUTS = ['un', 'coins', 'six', 'huit', 'neuf'];
+  const LAYOUT_LABELS = {
+    un: 'Une fois · centre',
+    coins: 'Quatre · coins',
+    six: 'Six · 3 × 2',
+    huit: 'Huit · 4 × 2',
+    neuf: 'Neuf · 3 × 3',
+  };
+
+  /** Animations d'une disposition. */
+  const ANIMS = ['fixe', 'pulse', 'flash', 'derive', 'glitch', 'defile', 'tourne'];
+  const ANIM_LABELS = {
+    fixe: 'Fixe',
+    pulse: 'Pulse',
+    flash: 'Flash',
+    derive: 'Dérive',
+    glitch: 'Glitch',
+    defile: 'Défilé',
+    tourne: 'Rotation',
+  };
+
+  /** Intervalles d'autopilote, en beats. */
+  const AUTOPILOT_BEATS = [1, 2, 4, 8, 16, 32, 64];
 
   const DEFAULT_SCALE = {
     logo: 0.45,
@@ -155,6 +211,8 @@
       opacity: 1,
       blend: 'source-over',
       beat: 'none',
+      layout: 'un',
+      anim: 'fixe',
       content: '',
       style: 'plein',
       filter: null,
@@ -180,10 +238,11 @@
       master: {
         blackout: false,
         freeze: false,
-        autopilot: { on: false, everyBeats: 32 },
+        autopilot: { on: false, everyBeats: 32, fonds: true, assets: false, filtres: false },
         punch: false,
       },
       set: null,
+      camera: { deviceId: null },
     };
   }
 
@@ -244,6 +303,8 @@
     layer.opacity = numberOr(raw.opacity, 1, 0, 1);
     layer.blend = BLEND_IDS.indexOf(raw.blend) === -1 ? 'source-over' : raw.blend;
     layer.beat = BEATS.indexOf(raw.beat) === -1 ? 'none' : raw.beat;
+    layer.layout = LAYOUTS.indexOf(raw.layout) === -1 ? 'un' : raw.layout;
+    layer.anim = ANIMS.indexOf(raw.anim) === -1 ? 'fixe' : raw.anim;
     layer.content = typeof raw.content === 'string' ? raw.content.slice(0, 120) : '';
     layer.style = STYLES.indexOf(raw.style) === -1 ? 'plein' : raw.style;
     layer.filter = FILTERS.indexOf(raw.filter) === -1 ? null : raw.filter;
@@ -300,7 +361,8 @@
     const state = defaultState();
     if (!isPlainObject(raw)) return state;
 
-    const isV2 = raw.schema === SCHEMA && Array.isArray(raw.layers);
+    // Un état v2 (schéma 2) a déjà des couches : on le garde tel quel.
+    const isV2 = Array.isArray(raw.layers);
     state.v = Math.max(1, Math.floor(numberOr(raw.v, 1, 1, 1e9)));
 
     const scene = isPlainObject(raw.scene) ? raw.scene : {};
@@ -332,7 +394,14 @@
     state.master.punch = Boolean(master.punch);
     const autopilot = isPlainObject(master.autopilot) ? master.autopilot : {};
     state.master.autopilot.on = Boolean(autopilot.on);
-    state.master.autopilot.everyBeats = [16, 32, 64].indexOf(autopilot.everyBeats) === -1 ? 32 : autopilot.everyBeats;
+    state.master.autopilot.everyBeats =
+      AUTOPILOT_BEATS.indexOf(autopilot.everyBeats) === -1 ? 32 : autopilot.everyBeats;
+    state.master.autopilot.fonds = autopilot.fonds !== false;
+    state.master.autopilot.assets = Boolean(autopilot.assets);
+    state.master.autopilot.filtres = Boolean(autopilot.filtres);
+
+    const camera = isPlainObject(raw.camera) ? raw.camera : {};
+    state.camera.deviceId = textOrNull(camera.deviceId);
 
     state.set = textOrNull(raw.set);
     state.schema = SCHEMA;
@@ -414,6 +483,11 @@
   GVJ.KIND_LABELS = KIND_LABELS;
   GVJ.FILTERS = FILTERS;
   GVJ.FILTER_LABELS = FILTER_LABELS;
+  GVJ.LAYOUTS = LAYOUTS;
+  GVJ.LAYOUT_LABELS = LAYOUT_LABELS;
+  GVJ.ANIMS = ANIMS;
+  GVJ.ANIM_LABELS = ANIM_LABELS;
+  GVJ.AUTOPILOT_BEATS = AUTOPILOT_BEATS;
   GVJ.DEFAULT_SCALE = DEFAULT_SCALE;
   GVJ.makeLayer = makeLayer;
   GVJ.defaultState = defaultState;

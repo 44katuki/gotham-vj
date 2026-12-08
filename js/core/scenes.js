@@ -15,7 +15,7 @@
   'use strict';
 
   /** Ordre du registre, donc des raccourcis 1-5. */
-  const ORDER = ['particles', 'skyline', 'ascii', 'grunge', 'strobe'];
+  const ORDER = ['particles', 'ascii', 'rose', 'noir', 'grunge', 'camera'];
 
   /** @type {Record<string, {id:string, name:string, factory: Function}>} */
   const defs = Object.create(null);

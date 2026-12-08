@@ -63,28 +63,34 @@ maîtres à droite. Tout en français, tout au clavier ou à la souris.
 
 | Onglet | Contenu |
 | --- | --- |
-| **Scènes** | 5 vignettes (mini-rendu statique), nom, raccourci, scène active cerclée de rose. En dessous : sets et autopilot. |
-| **Assets** | 6 logos, 17 symboles, 5 titres PNG. Un clic sur une puce active l'asset sur la couche sélectionnée, un second clic le retire. |
-| **Texte** | champ libre, 4 presets, 4 styles (plein, contour, inversé, mixte), position et règles fines. |
-| **Filtres** | scanlines, halation, bloom, VHS, encloué, plus les textures d'encre à empiler comme couches de filtre. |
+| **Fonds** | les six fonds en vignettes (particules, ASCII, rose, noir, grunge, caméra), la scène active cerclée de rose, les sets, le choix de caméra, l'autopilote. |
+| **Assets** | 6 logos, 17 symboles, 5 titres PNG ; sous la grille, la **disposition** et l'**animation** de la couche d'asset sélectionnée. |
+| **Texte** | champ libre, 4 presets, 4 styles (plein, contour, inversé, mixte). |
+| **Filtres** | presets, pile de trois filtres, et la liste complète des filtres disponibles. |
+
+**Dispositions.** Un asset choisi peut être répété : une fois au centre, quatre
+dans les coins, six (3 × 2), huit (4 × 2) ou neuf (3 × 3). Chaque exemplaire
+garde les proportions de l'image.
+
+**Animations.** Une disposition peut être fixe, en pulsation sur le beat, en
+flash rapide, en dérive lente, en glitch, en défilé (les exemplaires s'allument
+tour à tour) ou en rotation lente.
+
+**Autopilote.** Présent dans les trois onglets : un interrupteur par catégorie
+(fonds, assets, filtres) et un intervalle commun en beats — 1, 2, 4, 8, 16, 32
+ou 64. Il ne revient jamais sur le fond précédent.
+
+**Caméra.** Choisir le fond Caméra, puis Autoriser : le navigateur demande
+l'accès une fois, la liste des caméras se remplit ensuite. Le flux ne s'allume
+que lorsque ce fond est actif et s'éteint dès qu'on en change.
 
 **Pile de couches.** Six couches au maximum, chacune avec son mode de fusion
-(normal, produit, superposition, incrustation, lumière tamisée, lumière crue,
-densité couleur, éclaircir), son opacité, sa position, son échelle, sa rotation,
-son décalage X/Y et sa réaction au beat (aucune, pulsation, dérive, glitch,
-strobe). L'ordre de la pile est l'ordre d'affichage, du bas vers le haut.
+(16 modes, du produit à la luminosité), son opacité, sa position, son échelle,
+sa rotation, son décalage X/Y, sa disposition et son animation.
 
-**Sets.** Un set est un instantané de la pile, des filtres et de la scène.
-Trois sets de démonstration sont fournis (OPEN MIC, DJ SET, CLOSING) ; on peut
-sauver, charger, supprimer le sien, et exporter / importer en JSON pour passer
-d'une machine à l'autre.
-
-**Autopilot.** Change de scène seul, au bout de N beats (32 par défaut), sans
-jamais reprendre la scène précédente. L'opérateur peut reprendre la main à tout
-moment.
-
-Les maîtres (BLACKOUT, FREEZE, FLASH, punch) restent disponibles en permanence
-dans la colonne de droite : le punch est un coup de zoom bref sur la live.
+**Sets.** Un set est un instantané de la pile, des filtres, de la disposition et
+du fond. Trois sets de démonstration sont fournis (OPEN MIC, DJ SET, CLOSING) ;
+on peut sauver, charger, supprimer, exporter et importer en JSON.
 
 En bas, un bandeau discret signale les assets manquants et l'état de la
 synchronisation (canal direct ou repli `localStorage`, live connectée ou non).
@@ -99,20 +105,31 @@ recharger).
 
 Ordre des couches, du bas vers le haut :
 
-1. scène active ;
+1. fond actif (voir ci-dessous) ;
 2. pile de couches de l'opérateur, dans l'ordre affiché par le contrôleur :
    logos, symboles, titres PNG, textes, filtres, textures ;
 3. grain 12 fps + vignette ;
 4. blackout (rectangle noir prioritaire).
 
-Une couche de type **filtre** s'applique à tout ce qui est déjà dessiné :
-scanlines en motif répété, halation et bloom par flou teinté (le noir reste
-noir), VHS par aberration chromatique rose, encloué par flou + calque noir en
-produit.
+**Les six fonds**
 
-Les titres PNG gardent leur ratio et se posent sur 80 % de la hauteur au plus.
-Le texte est en Gotham Medium étirée verticalement, letterSpacing élargi, ombre
-rose floue, révélation « encre » à l'apparition.
+| Fond | Ce qu'il fait |
+| --- | --- |
+| **Particules** | 300 particules roses en fusion additive, dérive en boucle, crâne sur le beat. |
+| **ASCII** | grille de caractères 160 × 90, crâne ou texte en source, plancher de caractères pour ne jamais être noir. |
+| **Rose** | aplat rose officiel, halo lent. |
+| **Noir** | aplat `#141414`, souffle rose très bas. |
+| **Grunge** | la dernière page du Gotham Book passée en négatif (noir, encre claire, accents roses), zoom lent et dispersion sur le beat. |
+| **Caméra** | caméra ou webcam en direct, cadrage plein cadre, correction rose légère. |
+
+**Filtres.** Scanlines, halation, bloom, VHS, encloué, grain fort, lignes
+verticales, bandes qui défilent, aberration, noir et blanc, et trois aplats
+unis (rose, noir, blanc) qui prennent le mode de fusion réglé sur la couche :
+le rendu est celui des modes Photoshop, transposé au canvas.
+
+**Textes.** Gotham Medium étirée verticalement (1,15), letterSpacing élargi,
+ombre rose floue, révélation « encre » à l'apparition. Les titres PNG gardent
+leurs proportions et se posent sur 80 % du cadre au plus.
 
 Freeze fige l'image : la boucle tourne, `update` n'est plus appelé, le grain
 est figé aussi.
@@ -123,7 +140,7 @@ est figé aussi.
 
 | Touche | Action |
 | --- | --- |
-| `1` … `5` | scène 1 à 5 |
+| `1` … `6` | fond 1 à 6 |
 | `Espace` | lecture / pause |
 | `B` | blackout |
 | `F` | freeze |
@@ -156,14 +173,16 @@ gotham-vj/
   js/core/audio/audio-module.js  interface AudioModule (V1/V2)
   js/core/audio/bands.js         bandes, lissage 50/400 ms, détection de beat
   js/core/audio/file-module.js   V1 : fichier local (MP3/WAV/M4A/OGG)
-  js/scenes/particles.js  particules roses + crâne sur beat
-  js/scenes/skyline.js    skyline brutaliste, parallaxe, balayages
-  js/scenes/ascii.js      grille de caractères
-  js/scenes/grunge.js     texture + encre qui bave + dispersion
-  js/scenes/strobe.js     formes qui glissent, flash plafonné côté live
+  js/scenes/particles.js  fond 1 : particules roses + crâne sur beat
+  js/scenes/ascii.js      fond 2 : grille de caractères
+  js/scenes/rose.js       fond 3 : aplat rose
+  js/scenes/noir.js       fond 4 : aplat noir
+  js/scenes/grunge-fond.js fond 5 : page du book en négatif
+  js/scenes/camera.js     fond 6 : caméra ou webcam en direct
   js/ui/controller.js     interface du contrôleur, raccourcis
   js/ui/live.js           rendu plein écran (couches, audio, freeze)
   assets/                 manifeste généré + fichiers téléchargés
+  assets/fonds/           images fournies (page du book en négatif)
   tools/fetch-assets.ps1  récupération Drive + manifeste + masques
 ```
 
@@ -254,6 +273,9 @@ sont dimensionnés pour un portable Windows moyen sans GPU dédié.
 | 8 | Pile de 6 couches + 3 filtres | rendu sans erreur, fps conservé grâce aux paliers |
 | 9 | Migration depuis la V1 | la V1 s'ouvre telle quelle : 3 couches, assets et texte repris |
 | 10 | Set sauvegardé puis F5 | pile, filtres et scène restaurés à l'identique |
+| 11 | Disposition neuf + 3 filtres | rendu fluide, aucun carré d'asset visible |
+| 12 | Fond Caméra | autorisation demandée une fois, flux coupé en changeant de fond |
+| 13 | Autopilote à 1 beat puis 64 | le fond tourne sans jamais se répéter |
 
 Le plafond strobe est **matériel** : 4 flashs par seconde maximum et au moins
 120 ms de noir entre deux flashs, quelle que soit la réactivité. Le curseur ne
@@ -276,6 +298,12 @@ Non implémenté volontairement, mais l'architecture le permet :
 **v0.1.0** — première version : portail, contrôleur trois colonnes, live,
 cinq scènes, audio fichier, sync `BroadcastChannel` + repli, grain, blackout,
 freeze.
+
+**v0.3.0** — les scènes deviennent des fonds : particules, ASCII réparé, rose,
+noir, grunge (page du book en négatif) et caméra. Dispositions (1, 4, 6, 8, 9
+exemplaires) et animations par couche, autopilote par catégorie de 1 à 64
+beats, 13 filtres dont trois aplats unis à mode de fusion, symboles dessinés en
+silhouette depuis les masques.
 
 **v0.2.0** — jeu de couches générique (6 couches, 8 modes de fusion, réactions
 au beat), titres PNG, filtres empilables, sets (sauvegarde, export / import,

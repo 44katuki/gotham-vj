@@ -13,7 +13,8 @@
       - détecte l'interstitiel HTML de Google et le signale comme échec ;
       - écrit assets/manifest.json (référence) et assets/manifest.js (chargé
         par les pages en file://) ;
-      - précalcule un masque de luminance 64×64 par logo (assets/masks.js),
+      - précalcule un masque de luminance 64×64 par logo et par symbole
+        (assets/masks.js),
         indispensable à la scène ASCII : en file://, le canvas ne peut pas
         relire les pixels d'une image ;
       - affiche un bilan fichier par fichier et sort en code 1 au moindre échec.
@@ -198,8 +199,10 @@ function Get-ImageInfo {
                     if ($result.Alpha) {
                         $ink = $pixel.A
                     } else {
-                        $lum = 0.2126 * $pixel.R + 0.7152 * $pixel.G + 0.0722 * $pixel.B
-                        $ink = 255 - $lum
+                        # Fond opaque (#141414) : on garde l'écart au fond, pas la
+                        # luminance inversée, sinon tout le carré serait « encre ».
+                        $mx = [math]::Max($pixel.R, [math]::Max($pixel.G, $pixel.B))
+                        $ink = [math]::Min(255, [math]::Max(0, ($mx - 30)) * 255 / 225)
                     }
                     $bytes[$y * 64 + $x] = [byte][math]::Max(0, [math]::Min(255, [math]::Round($ink)))
                 }
@@ -264,7 +267,8 @@ foreach ($item in $Items) {
     $target = Join-Path (Join-Path $AssetsDir $item.Dir) $item.Name
     if (-not (Test-Path $target)) { continue }
     $key = Get-AssetKey $item
-    $infos[$key] = Get-ImageInfo -Path $target -WithMask:($item.Type -eq 'logo')
+    $needsMask = $item.Type -eq 'logo' -or $item.Type -eq 'symbole'
+    $infos[$key] = Get-ImageInfo -Path $target -WithMask:$needsMask
 }
 
 # --- Manifeste -------------------------------------------------------------
@@ -292,7 +296,10 @@ Write-Host '  Manifeste écrit : assets/manifest.json + assets/manifest.js' -For
 
 $maskLines = @()
 foreach ($item in $Items) {
-    if ($item.Type -ne 'logo') { continue }
+    # Les logos et les symboles ont besoin d'un masque : la live s'en sert pour
+    # les dessiner en silhouette (les symboles ont un fond opaque qui laisserait
+    # un carré visible sur les fonds clairs).
+    if ($item.Type -ne 'logo' -and $item.Type -ne 'symbole') { continue }
     $key = Get-AssetKey $item
     if (-not $infos.ContainsKey($key)) { continue }
     $mask = $infos[$key].Mask

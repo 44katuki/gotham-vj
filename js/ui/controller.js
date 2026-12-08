@@ -179,6 +179,7 @@
    */
   function renderThumb(canvas, id) {
     try {
+      GVJ.THUMBNAIL = true;
       const ctx = canvas.getContext('2d');
       const scene = GVJ.Scenes.create(id, ctx, canvas, assets, 2);
       scene.resize(192, 108);
@@ -197,6 +198,8 @@
       scene.destroy();
     } catch (error) {
       console.warn('[gotham-vj] vignette ' + id + ' :', error);
+    } finally {
+      GVJ.THUMBNAIL = false;
     }
   }
 
@@ -633,6 +636,41 @@
       ),
     );
 
+    const isImage = layer.kind === 'logo' || layer.kind === 'symbole' || layer.kind === 'titre';
+    if (isImage) {
+      const layoutLabel = document.createElement('span');
+      layoutLabel.className = 'field-label';
+      layoutLabel.textContent = 'DISPOSITION';
+      panel.appendChild(layoutLabel);
+      panel.appendChild(
+        makeSelect(
+          'layer-layout',
+          GVJ.LAYOUTS.map((id) => ({ value: id, label: GVJ.LAYOUT_LABELS[id] })),
+          layer.layout,
+          (value) => patchSelected({ layout: value }),
+        ),
+      );
+
+      const animLabel = document.createElement('span');
+      animLabel.className = 'field-label';
+      animLabel.textContent = 'ANIMATION';
+      panel.appendChild(animLabel);
+      panel.appendChild(
+        makeSelect(
+          'layer-anim',
+          GVJ.ANIMS.map((id) => ({ value: id, label: GVJ.ANIM_LABELS[id] })),
+          layer.anim,
+          (value) => patchSelected({ anim: value }),
+        ),
+      );
+    } else if (layer.kind === 'filtre') {
+      const tintHint = document.createElement('p');
+      tintHint.className = 'hint';
+      tintHint.textContent =
+        "Les filtres d'aplat (rose, noir, blanc) s'appliquent avec le mode de fusion choisi plus haut.";
+      panel.appendChild(tintHint);
+    }
+
     const beatLabel = document.createElement('span');
     beatLabel.className = 'field-label';
     beatLabel.textContent = 'RÉACTION AU BEAT';
@@ -968,19 +1006,231 @@
    * @param {any} frame
    */
   function tickAutopilot(frame) {
-    if (!state.master.autopilot.on) {
+    const auto = state.master.autopilot;
+    const any = auto.fonds || auto.assets || auto.filtres;
+    if (!auto.on || !any) {
       beatCounter = 0;
       return;
     }
     if (!frame || !frame.beat) return;
     beatCounter += 1;
-    if (beatCounter < state.master.autopilot.everyBeats) return;
+    if (beatCounter < auto.everyBeats) return;
     beatCounter = 0;
-    const ids = GVJ.Scenes.ids();
-    const candidates = ids.filter((id) => id !== state.scene.id);
-    if (!candidates.length) return;
-    const next = candidates[Math.floor(Math.random() * candidates.length)];
-    selectScene(next);
+
+    if (auto.fonds) {
+      const ids = GVJ.Scenes.ids().filter((id) => id !== state.scene.id);
+      if (ids.length) selectScene(ids[Math.floor(Math.random() * ids.length)]);
+    }
+    if (auto.assets) {
+      const targets = state.layers.filter(
+        (layer) => layer.visible && (layer.kind === 'logo' || layer.kind === 'symbole' || layer.kind === 'titre'),
+      );
+      if (targets.length) {
+        updateLayers((layers) => {
+          for (const layer of layers) {
+            if (!targets.some((target) => target.id === layer.id)) continue;
+            layer.layout = GVJ.LAYOUTS[Math.floor(Math.random() * GVJ.LAYOUTS.length)];
+            layer.anim = GVJ.ANIMS[Math.floor(Math.random() * GVJ.ANIMS.length)];
+          }
+        });
+      }
+    }
+    if (auto.filtres) {
+      toggleFilter(GVJ.FILTERS[Math.floor(Math.random() * GVJ.FILTERS.length)]);
+    }
+  }
+
+  /** Ajoute le filtre s'il manque, le retire s'il est deja la. */
+  function toggleFilter(filterId) {
+    const existing = state.layers.find((layer) => layer.kind === 'filtre' && layer.filter === filterId);
+    if (existing) {
+      removeLayer(existing.id);
+      return;
+    }
+    const filters = state.layers.filter((layer) => layer.kind === 'filtre');
+    if (filters.length >= GVJ.MAX_FILTERS) removeLayer(filters[0].id);
+    const isTint = filterId.indexOf('teinte') === 0;
+    addLayer('filtre', {
+      filter: filterId,
+      asset: null,
+      blend:
+        filterId === 'teinte-rose'
+          ? 'overlay'
+          : filterId === 'teinte-noir'
+            ? 'multiply'
+            : isTint
+              ? 'soft-light'
+              : 'source-over',
+      opacity: isTint ? 0.55 : 0.6,
+    });
+  }
+
+  /**
+   * Bloc autopilote, repete dans chaque onglet : un interrupteur par categorie
+   * et un intervalle commun en beats.
+   * @param {HTMLElement} container
+   * @param {string} category fonds|assets|filtres
+   */
+  function buildAutopilotBlock(container, category) {
+    if (!container) return;
+    container.textContent = '';
+    const title = document.createElement('h3');
+    title.textContent = 'Autopilote';
+    container.appendChild(title);
+
+    const row = document.createElement('div');
+    row.className = 'row';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'autopilot-toggle';
+    toggle.dataset.category = category;
+    toggle.textContent =
+      category === 'fonds' ? 'Fonds' : category === 'assets' ? 'Assets' : 'Filtres';
+    toggle.addEventListener('click', () => {
+      const next = !state.master.autopilot[category];
+      beatCounter = 0;
+      const patch = { on: next || state.master.autopilot.on };
+      patch[category] = next;
+      commit({ master: { autopilot: patch } });
+      render(true);
+    });
+
+    const every = document.createElement('select');
+    every.className = 'autopilot-every';
+    for (const value of GVJ.AUTOPILOT_BEATS) {
+      const option = document.createElement('option');
+      option.value = String(value);
+      option.textContent = value + (value > 1 ? ' beats' : ' beat');
+      every.appendChild(option);
+    }
+    every.addEventListener('change', () => {
+      commit({ master: { autopilot: { everyBeats: Number(every.value) } } });
+    });
+
+    row.appendChild(toggle);
+    row.appendChild(every);
+    container.appendChild(row);
+
+    const hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent =
+      category === 'fonds'
+        ? 'Change de fond seul au rythme choisi, sans jamais repeter le precedent.'
+        : category === 'assets'
+          ? "Change la disposition et l'animation des assets au rythme choisi."
+          : 'Allume et eteint des filtres au rythme choisi.';
+    container.appendChild(hint);
+  }
+
+  function syncAutopilotBlocks() {
+    const auto = state.master.autopilot;
+    for (const button of document.querySelectorAll('.autopilot-toggle')) {
+      const category = button.getAttribute('data-category');
+      const on = auto.on && Boolean(auto[category]);
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-pressed', String(on));
+    }
+    for (const select of document.querySelectorAll('.autopilot-every')) {
+      if (document.activeElement !== select) select.value = String(auto.everyBeats);
+    }
+  }
+
+  /** Dispositions et animations : puces agissant sur la couche d'asset. */
+  function buildLayoutRows() {
+    const layoutRow = $('layout-row');
+    if (layoutRow) {
+      layoutRow.textContent = '';
+      for (const id of GVJ.LAYOUTS) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.layout = id;
+        button.textContent = GVJ.LAYOUT_LABELS[id];
+        button.addEventListener('click', () => {
+          patchSelected({ layout: id });
+          render(true);
+        });
+        layoutRow.appendChild(button);
+      }
+    }
+    const animRow = $('anim-row');
+    if (animRow) {
+      animRow.textContent = '';
+      for (const id of GVJ.ANIMS) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.anim = id;
+        button.textContent = GVJ.ANIM_LABELS[id];
+        button.addEventListener('click', () => {
+          patchSelected({ anim: id });
+          render(true);
+        });
+        animRow.appendChild(button);
+      }
+    }
+  }
+
+  function buildFilterGrid() {
+    const container = $('filter-grid');
+    if (!container) return;
+    container.textContent = '';
+    for (const id of GVJ.FILTERS) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.filter = id;
+      button.textContent = GVJ.FILTER_LABELS[id];
+      button.addEventListener('click', () => {
+        toggleFilter(id);
+        render(true);
+      });
+      container.appendChild(button);
+    }
+  }
+
+  /** Liste les cameras disponibles (les noms n'apparaissent qu'apres accord). */
+  function refreshCameras() {
+    const select = $('camera-select');
+    if (!select) return;
+    const current = state.camera.deviceId || '';
+    select.textContent = '';
+    const auto = document.createElement('option');
+    auto.value = '';
+    auto.textContent = 'Camera par defaut';
+    select.appendChild(auto);
+    const finish = () => {
+      select.value = current;
+    };
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      finish();
+      return;
+    }
+    navigator.mediaDevices
+      .enumerateDevices()
+      .then((devices) => {
+        let index = 0;
+        for (const device of devices) {
+          if (device.kind !== 'videoinput') continue;
+          index += 1;
+          const option = document.createElement('option');
+          option.value = device.deviceId;
+          option.textContent = device.label || 'Camera ' + index;
+          select.appendChild(option);
+        }
+        finish();
+      })
+      .catch(finish);
+  }
+
+  function allowCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+    navigator.mediaDevices
+      .getUserMedia({ video: true })
+      .then((stream) => {
+        for (const track of stream.getTracks()) track.stop();
+        refreshCameras();
+      })
+      .catch(() => {
+        /* refus : le fond restera noir */
+      });
   }
 
   // --- Interface ----------------------------------------------------------
@@ -995,6 +1245,24 @@
   }
 
   function render(force) {
+    const selected = selectedLayer();
+    for (const button of document.querySelectorAll('#layout-row button')) {
+      button.classList.toggle(
+        'active',
+        Boolean(selected) && selected.layout === button.getAttribute('data-layout'),
+      );
+    }
+    for (const button of document.querySelectorAll('#anim-row button')) {
+      button.classList.toggle(
+        'active',
+        Boolean(selected) && selected.anim === button.getAttribute('data-anim'),
+      );
+    }
+    for (const button of document.querySelectorAll('#filter-grid button')) {
+      const id = button.getAttribute('data-filter');
+      const used = state.layers.some((layer) => layer.kind === 'filtre' && layer.filter === id);
+      button.classList.toggle('active', used);
+    }
     for (const card of sceneCards) card.node.classList.toggle('active', card.id === state.scene.id);
     syncAddButtons();
     refreshChips();
@@ -1028,11 +1296,7 @@
     const punch = $('punch');
     punch.classList.toggle('active', state.master.punch);
     punch.setAttribute('aria-pressed', String(state.master.punch));
-    const autopilot = $('autopilot');
-    autopilot.classList.toggle('active', state.master.autopilot.on);
-    autopilot.setAttribute('aria-pressed', String(state.master.autopilot.on));
-    const every = $('autopilot-every');
-    if (document.activeElement !== every) every.value = String(state.master.autopilot.everyBeats);
+    syncAutopilotBlocks();
   }
 
   function updateStatus() {
@@ -1086,12 +1350,6 @@
     commit({ master: { punch: !state.master.punch } });
   }
 
-  function toggleAutopilot() {
-    const next = !state.master.autopilot.on;
-    beatCounter = 0;
-    commit({ master: { autopilot: { on: next } } });
-  }
-
   function cycleBlend() {
     const layer = selectedLayer();
     if (!layer) return;
@@ -1130,12 +1388,16 @@
     $('blackout').addEventListener('click', toggleBlackout);
     $('freeze').addEventListener('click', toggleFreeze);
     $('punch').addEventListener('click', togglePunch);
-    $('autopilot').addEventListener('click', toggleAutopilot);
     $('flash').addEventListener('click', () => bus.send({ type: 'flash' }));
 
-    $('autopilot-every').addEventListener('change', (event) => {
-      commit({ master: { autopilot: { everyBeats: Number(event.target.value) } } });
-    });
+    const cameraSelect = $('camera-select');
+    if (cameraSelect) {
+      cameraSelect.addEventListener('change', () => {
+        commit({ camera: { deviceId: cameraSelect.value || null } });
+      });
+    }
+    const cameraAllow = $('camera-allow');
+    if (cameraAllow) cameraAllow.addEventListener('click', allowCamera);
 
     $('reactivity').addEventListener('input', (event) => {
       const value = Number(event.target.value);
@@ -1185,7 +1447,7 @@
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-      if (event.key >= '1' && event.key <= '5') {
+      if (event.key >= '1' && event.key <= '6') {
         const index = Number(event.key) - 1;
         const ids = GVJ.Scenes.ids();
         if (ids[index]) selectScene(ids[index]);
@@ -1266,6 +1528,12 @@
   ensureDemoSets();
   buildScenes();
   buildFilterPresets();
+  buildLayoutRows();
+  buildFilterGrid();
+  buildAutopilotBlock($('autopilot-fonds'), 'fonds');
+  buildAutopilotBlock($('autopilot-assets'), 'assets');
+  buildAutopilotBlock($('autopilot-filtres'), 'filtres');
+  refreshCameras();
   buildStyleRow();
   refreshSets();
   wire();
