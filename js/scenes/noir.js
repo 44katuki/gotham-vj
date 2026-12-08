@@ -14,12 +14,14 @@
     let height = 0;
     let bass = 0;
     let t = 0;
+    let glowGradient = null;
 
     return {
       init() {},
       resize(w, h) {
         width = w;
         height = h;
+        glowGradient = null;
       },
       update(dt, audio, state, time) {
         t = time;
@@ -34,10 +36,18 @@
         ctx.fillStyle = GVJ.PALETTE.black;
         ctx.fillRect(0, 0, width, height);
         if (width && height) {
-          // Voile à peine visible : évite la dalle totalement inerte.
+          // Voile à peine visible, en dégradé : un rectangle net laisserait une
+          // ligne horizontale visible sur le projecteur.
           const glow = 0.02 + bass * 0.05 + 0.01 * Math.sin(t * 0.4);
-          ctx.fillStyle = 'rgba(255,26,172,' + glow.toFixed(3) + ')';
-          ctx.fillRect(0, height * 0.62, width, height * 0.38);
+          if (!glowGradient) {
+            glowGradient = ctx.createLinearGradient(0, height * 0.45, 0, height);
+            glowGradient.addColorStop(0, 'rgba(255,26,172,0)');
+            glowGradient.addColorStop(1, 'rgba(255,26,172,1)');
+          }
+          ctx.globalAlpha = glow;
+          ctx.fillStyle = glowGradient;
+          ctx.fillRect(0, height * 0.45, width, height * 0.55);
+          ctx.globalAlpha = 1;
         }
         ctx.restore();
       },
