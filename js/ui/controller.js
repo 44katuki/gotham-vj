@@ -1,6 +1,6 @@
 /**
- * GOTHAM VJ — contrôleur : point d'entrée, audio (Fichier/Micro + AGC + BPM 12 s),
- * raccourcis clavier 100 % AZERTY + Pavé Numérique (9 FX Pads Hold), boucle principale.
+ * GOTHAM VJ — contrôleur : point d'entrée v0.6.0 (AUTOPILOT-FIRST, sans Maîtres,
+ * 2 fonds GRUNGE/CAMÉRA + palette 8 couleurs, raccourcis AZERTY + Numpad 1–9).
  */
 (function (GVJ) {
   'use strict';
@@ -21,6 +21,16 @@
     Numpad7: 'miroir',
     Numpad8: 'duotone',
     Numpad9: 'blackCut',
+  };
+
+  // Digit3..Digit8 : accès rapide à 6 couleurs de la palette GRUNGE (rose, rouge, violet, bleu, cyan, vert)
+  const DIGIT_COLOR_MAP = {
+    Digit3: 'rose',
+    Digit4: 'rouge',
+    Digit5: 'violet',
+    Digit6: 'bleu',
+    Digit7: 'cyan',
+    Digit8: 'vert',
   };
 
   const bpmEngine = new GVJ.Audio.BpmEngine();
@@ -46,7 +56,7 @@
     select.textContent = '';
     const def = document.createElement('option');
     def.value = '';
-    def.textContent = 'Micro / Ligne par défaut';
+    def.textContent = 'MICRO / LIGNE PAR DÉFAUT';
     select.appendChild(def);
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
       select.value = current;
@@ -61,7 +71,7 @@
           index += 1;
           const opt = document.createElement('option');
           opt.value = device.deviceId;
-          opt.textContent = device.label || 'Entrée audio ' + index;
+          opt.textContent = (device.label || 'ENTRÉE AUDIO ' + index).toUpperCase();
           select.appendChild(opt);
         }
         select.value = current;
@@ -101,9 +111,7 @@
         C.commit({ audio: { mode: 'mic', playing: true } });
         syncAudioControls();
       })
-      .catch(() => {
-        syncAudioControls();
-      });
+      .catch(() => syncAudioControls());
   }
 
   function togglePlay() {
@@ -140,7 +148,7 @@
     syncBpmUI(bpm, bpmEngine.mode, bpmEngine.confidence);
   }
 
-  // --- Actions Maîtres -----------------------------------------------------
+  // --- Actions -------------------------------------------------------------
 
   function toggleAutopilot() {
     const next = !C.state.master.autopilot.on;
@@ -148,27 +156,12 @@
     C.commit({ master: { autopilot: { on: next } } });
   }
 
-  function toggleBlackout() {
-    C.commit({ master: { blackout: !C.state.master.blackout } });
-  }
-
-  function toggleFreeze() {
-    C.commit({ master: { freeze: !C.state.master.freeze } });
-  }
-
-  function togglePunch() {
-    C.commit({ master: { punch: !C.state.master.punch } });
-  }
-
-  function toggleBypassFx() {
-    C.commit({ master: { bypassFx: !C.state.master.bypassFx } });
-  }
-
   function cycleBlend() {
     const layer = C.selectedLayer();
     if (!layer) return;
-    const index = GVJ.BLEND_IDS.indexOf(layer.blend);
-    const next = GVJ.BLEND_IDS[(index + 1) % GVJ.BLEND_IDS.length];
+    const pool = layer.kind === 'cyber-graff' ? GVJ.BLEND_IDS : GVJ.BLEND_IDS.filter((id) => id !== 'mask');
+    const index = pool.indexOf(layer.blend);
+    const next = pool[(index + 1) % pool.length];
     C.patchSelected({ blend: next });
     C.render(true);
   }
@@ -193,10 +186,6 @@
       djBtn.textContent = shown ? 'MASQUER' : 'AFFICHER';
       djBtn.classList.toggle('active', shown);
     }
-    const hdrBypass = $('hdr-bypass-fx');
-    if (hdrBypass) hdrBypass.classList.toggle('active', C.state.master.bypassFx);
-    const hdrBlackout = $('hdr-blackout');
-    if (hdrBlackout) hdrBlackout.classList.toggle('active', C.state.master.blackout);
   }
 
   function syncAudioControls() {
@@ -226,7 +215,7 @@
     const reactivity = $('reactivity');
     if (document.activeElement !== reactivity) reactivity.value = String(C.state.reactivity);
     $('reactivity-out').textContent = String(C.state.reactivity);
-    $('audio-name').textContent = activeAudio().sourceLabel;
+    $('audio-name').textContent = (activeAudio().sourceLabel || 'AUCUN FICHIER').toUpperCase();
     syncBpmUI(Math.round(bpmEngine.bpm), bpmEngine.mode, bpmEngine.confidence);
   }
 
@@ -240,7 +229,6 @@
     if (tapBtn) tapBtn.classList.toggle('active', mode === 'tap');
     if (autoBtn) autoBtn.classList.toggle('active', mode !== 'tap');
 
-    // 3 carrés plats de confiance BPM
     const conf = typeof confidence === 'number' ? confidence : 0;
     const dots = document.querySelectorAll('#bpm-conf i');
     if (dots.length === 3) {
@@ -250,42 +238,44 @@
     }
   }
 
-  function syncMasterControls() {
-    const blackout = $('blackout');
-    blackout.classList.toggle('active', C.state.master.blackout);
-    blackout.setAttribute('aria-pressed', String(C.state.master.blackout));
-
-    const freeze = $('freeze');
-    freeze.classList.toggle('active', C.state.master.freeze);
-    freeze.setAttribute('aria-pressed', String(C.state.master.freeze));
-
-    const punch = $('punch');
-    punch.classList.toggle('active', C.state.master.punch);
-    punch.setAttribute('aria-pressed', String(C.state.master.punch));
-
-    const bypass = $('bypass-fx');
-    bypass.classList.toggle('active', C.state.master.bypassFx);
-    bypass.setAttribute('aria-pressed', String(C.state.master.bypassFx));
+  function openLiveWindow() {
+    const win = window.open('live.html', 'gotham-vj-live', 'popup=1,width=1280,height=720');
+    if (win && typeof win.focus === 'function') {
+      try {
+        win.focus();
+      } catch (err) {}
+    }
   }
 
   function updateStatus() {
     const channel = C.bus.mode === 'channel';
     const peer = C.bus.hasPeer();
     const syncEl = $('sync-status');
-    syncEl.textContent = channel ? 'SYNC : CANAL' : 'SYNC : STORAGE';
-    syncEl.classList.toggle('ok', channel);
-    syncEl.classList.toggle('warn', !channel);
+    if (syncEl) {
+      syncEl.textContent = channel ? 'SYNC : CANAL' : 'SYNC : STORAGE';
+      syncEl.classList.toggle('ok', channel);
+      syncEl.classList.toggle('warn', !channel);
+    }
 
     const peerEl = $('peer-status');
-    peerEl.textContent = peer ? 'LIVE CONNECTÉE' : 'LIVE ABSENTE';
-    peerEl.classList.toggle('ok', peer);
-    peerEl.classList.toggle('warn', !peer);
+    if (peerEl) {
+      peerEl.textContent = peer ? 'LIVE ON' : 'LIVE OFF';
+      peerEl.classList.toggle('ok', peer);
+      peerEl.classList.toggle('warn', !peer);
+    }
+
+    const popBtn = $('open-live-btn');
+    if (popBtn) {
+      popBtn.classList.toggle('live-on', peer);
+      const lbl = popBtn.querySelector('.live-pop-label');
+      if (lbl) lbl.textContent = peer ? 'LIVE ON' : 'LIVE OFF';
+    }
   }
 
   function updateBanner() {
     const message = C.assets.missingLabel();
     const banner = $('banner');
-    banner.textContent = message;
+    banner.textContent = message ? message.toUpperCase() : '';
     banner.classList.toggle('visible', Boolean(message));
   }
 
@@ -297,8 +287,16 @@
     syncBpmUI(frame.bpm, frame.bpmMode, frame.bpmConfidence);
     const led = $('bpm-led');
     if (led) led.classList.toggle('beat', now < beatLedUntil);
-    const prog = $('ap-progress-fill');
-    if (prog) prog.style.transform = 'scaleX(' + C.autopilotProgress().toFixed(3) + ')';
+
+    const p = C.autopilotProgress().toFixed(3);
+    const p1 = $('ap-progress-fill');
+    if (p1) p1.style.transform = 'scaleX(' + p + ')';
+    const p2 = $('ap-studio-progress');
+    if (p2) p2.style.transform = 'scaleX(' + p + ')';
+
+    if (typeof C.syncVibeUI === 'function') {
+      C.syncVibeUI(C.currentVibe, C.currentDrumScore);
+    }
   }
 
   function render(force) {
@@ -308,20 +306,17 @@
     C.renderLayerPanel(Boolean(force));
     syncHeaderUI();
     syncAudioControls();
-    syncMasterControls();
   }
 
   C.render = render;
   C.updateStatus = updateStatus;
 
-  // --- Câblage UI & Raccourcis AZERTY + Numpad -----------------------------
+  // --- Câblage UI & Raccourcis AZERTY + Numpad (sans Maîtres) --------------
 
   function wire() {
-    $('open-live-btn').addEventListener('click', () => {
-      window.open('live.html', 'gotham-vj-live', 'popup=1,width=1280,height=720');
-    });
+    const openBtn = $('open-live-btn');
+    if (openBtn) openBtn.addEventListener('click', openLiveWindow);
 
-    // Champ rapide DJ EN COURS
     const djInput = $('dj-name-input');
     djInput.addEventListener('input', () => C.setDjName(djInput.value));
     djInput.addEventListener('keydown', (event) => {
@@ -333,47 +328,31 @@
     });
     $('dj-toggle-btn').addEventListener('click', () => C.toggleDjVisible(djInput.value));
 
-    $('hdr-bypass-fx').addEventListener('click', toggleBypassFx);
-    $('hdr-blackout').addEventListener('click', toggleBlackout);
-
-    // Onglets
     $('tabs').addEventListener('click', (event) => {
       const tab = event.target.closest('.tab');
       if (tab) C.showTab(tab.getAttribute('data-tab'));
     });
 
-    // Aperçu live
     $('preview-toggle').addEventListener('click', () => C.preview.toggle());
 
-    // Autopilote maître + 3 profils + 4 piliers
+    // Raccourci compact Autopilote (colonne droite)
     $('auto-master').addEventListener('click', toggleAutopilot);
-    $('auto-profile-row').addEventListener('click', (event) => {
-      const btn = event.target.closest('button[data-profile]');
-      if (btn) C.applyAutopilotProfile(btn.getAttribute('data-profile'));
-    });
+    $('auto-skip-quick').addEventListener('click', () => C.skipNow());
     $('auto-quick-fonds').addEventListener('click', () => {
       const next = !C.state.master.autopilot.fonds;
       C.commit({ master: { autopilot: { fonds: next, on: next || C.state.master.autopilot.on } } });
     });
-    $('auto-quick-assets').addEventListener('click', () => {
-      const next = !C.state.master.autopilot.assets;
-      C.commit({ master: { autopilot: { assets: next, on: next || C.state.master.autopilot.on } } });
+    $('auto-quick-sym').addEventListener('click', () => {
+      const next = !C.state.master.autopilot.symboles;
+      C.commit({ master: { autopilot: { symboles: next, on: next || C.state.master.autopilot.on } } });
     });
-    $('auto-quick-filtres').addEventListener('click', () => {
-      const next = !C.state.master.autopilot.filtres;
-      C.commit({ master: { autopilot: { filtres: next, on: next || C.state.master.autopilot.on } } });
+    $('auto-quick-cg').addEventListener('click', () => {
+      const next = !C.state.master.autopilot.cyberGraff;
+      C.commit({ master: { autopilot: { cyberGraff: next, on: next || C.state.master.autopilot.on } } });
     });
     $('auto-quick-fx').addEventListener('click', () => {
       const next = !C.state.master.autopilot.fx;
       C.commit({ master: { autopilot: { fx: next, on: next || C.state.master.autopilot.on } } });
-    });
-
-    // Rack FX automatisation
-    $('auto-fx-mode').addEventListener('change', (event) => {
-      C.commit({ master: { autopilot: { fxMode: event.target.value } } });
-    });
-    $('auto-fx-every').addEventListener('change', (event) => {
-      C.commit({ master: { autopilot: { fxEveryBeats: Number(event.target.value) } } });
     });
 
     // Audio Fichier / Micro
@@ -417,36 +396,29 @@
       C.commit({ reactivity: value });
     });
 
-    // BPM : ÷2, ×2, TAP, AUTO
     $('bpm-half').addEventListener('click', () => scaleBpm(0.5));
     $('bpm-double').addEventListener('click', () => scaleBpm(2));
     $('bpm-tap').addEventListener('click', doTapTempo);
     $('bpm-auto').addEventListener('click', setAutoBpm);
 
-    // Maîtres
-    $('blackout').addEventListener('click', toggleBlackout);
-    $('freeze').addEventListener('click', toggleFreeze);
-    $('punch').addEventListener('click', togglePunch);
-    $('bypass-fx').addEventListener('click', toggleBypassFx);
     window.addEventListener('blur', C.releaseAllHolds);
 
-    // Caméra
     const cameraSelect = $('camera-select');
     if (cameraSelect) {
       cameraSelect.addEventListener('change', () => {
-        C.commit({ camera: { deviceId: cameraSelect.value || null } });
+        const opt = cameraSelect.options[cameraSelect.selectedIndex];
+        const label = opt && opt.dataset ? opt.dataset.label || '' : '';
+        C.commit({ camera: { deviceId: cameraSelect.value || null, deviceLabel: label } });
       });
     }
     const cameraAllow = $('camera-allow');
     if (cameraAllow) cameraAllow.addEventListener('click', C.allowCamera);
 
-    // Ajout de calques
     $('add-row').addEventListener('click', (event) => {
       const button = event.target.closest('button[data-add]');
       if (button && !button.disabled) C.addLayer(button.getAttribute('data-add'));
     });
 
-    // Sets
     $('set-save').addEventListener('click', C.saveSet);
     $('set-export').addEventListener('click', C.exportSet);
     $('set-import').addEventListener('click', C.importSet);
@@ -454,13 +426,11 @@
       if (event.key === 'Enter') C.saveSet();
     });
 
-    // Recharger les assets dynamiquement
     $('reload-assets').addEventListener('click', () => {
       loadAssets(true);
       C.bus.send({ type: 'reload-assets' });
     });
 
-    // Texte
     $('text-apply').addEventListener('click', () => C.applyText());
     $('text-clear').addEventListener('click', () => {
       const target = C.activeTextLayer();
@@ -478,7 +448,7 @@
       }
     });
 
-    // Raccourcis clavier 100 % AZERTY + Pavé Numérique (9 FX Pads Hold)
+    // Raccourcis AZERTY + Pavé Numérique (sans B / F / P / X / NumpadDecimal)
     document.addEventListener('keydown', (event) => {
       const target = event.target;
       const typing =
@@ -492,27 +462,21 @@
 
       const code = event.code || '';
 
-      // Numpad 1..9 : 9 FX Pads en mode Hold (ignorer event.repeat)
+      // Numpad 1..9 : 9 FX Pads Hold (flashs en OVERLAY)
       if (NUMPAD_TO_FX[code]) {
         event.preventDefault();
         if (!event.repeat) C.setHold(NUMPAD_TO_FX[code], true);
         return;
       }
 
-      // Bonus Numpad : 0 = Autopilote, . = Blackout, + = Flash Rose court
       if (code === 'Numpad0') {
         event.preventDefault();
         if (!event.repeat) toggleAutopilot();
         return;
       }
-      if (code === 'NumpadDecimal') {
-        event.preventDefault();
-        if (!event.repeat) toggleBlackout();
-        return;
-      }
       if (code === 'NumpadAdd') {
         event.preventDefault();
-        if (!event.repeat) C.triggerAutoFx('flash', 110);
+        if (!event.repeat) C.triggerAutoFx('flash', 120);
         return;
       }
 
@@ -524,16 +488,23 @@
         return;
       }
 
-      // Digit1..Digit6 uniquement (sans Maj) : 6 fonds (& é " ' ( - en AZERTY)
-      if (!event.shiftKey && /^Digit[1-6]$/.test(code)) {
-        const idx = Number(code.charAt(5)) - 1;
-        const ids = GVJ.Scenes.ids();
-        if (ids[idx]) C.selectScene(ids[idx]);
+      // Digit1 = GRUNGE, Digit2 = CAMÉRA, Digit3..Digit8 = couleurs palette GRUNGE
+      if (!event.shiftKey && code === 'Digit1') {
+        C.selectScene('grunge');
+        event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && code === 'Digit2') {
+        C.selectScene('camera');
+        event.preventDefault();
+        return;
+      }
+      if (!event.shiftKey && DIGIT_COLOR_MAP[code]) {
+        C.selectGrungeColor(DIGIT_COLOR_MAP[code]);
         event.preventDefault();
         return;
       }
 
-      // Digit0 : masquer / réafficher tous les calques
       if (code === 'Digit0') {
         toggleAllLayers();
         event.preventDefault();
@@ -544,7 +515,6 @@
 
       const key = (event.key || '').toLowerCase();
 
-      // A Z E R T Y : afficher / masquer calques 1 à 6 (haut → bas)
       const layerVisualIdx = AZERTY_LAYER_KEYS.indexOf(key);
       if (layerVisualIdx >= 0) {
         const total = C.state.layers.length;
@@ -559,23 +529,14 @@
       if (code === 'Space' || key === ' ') {
         if (C.state.audio.mode === 'file') togglePlay();
         event.preventDefault();
+      } else if (key === 'l') {
+        openLiveWindow();
+        event.preventDefault();
       } else if (key === 'm') {
         doTapTempo();
         event.preventDefault();
       } else if (key === 'g') {
         cycleBlend();
-        event.preventDefault();
-      } else if (key === 'b') {
-        toggleBlackout();
-        event.preventDefault();
-      } else if (key === 'f') {
-        toggleFreeze();
-        event.preventDefault();
-      } else if (key === 'p') {
-        togglePunch();
-        event.preventDefault();
-      } else if (key === 'x') {
-        toggleBypassFx();
         event.preventDefault();
       } else if (event.key === 'Delete') {
         const sel = C.selectedLayer();
@@ -586,7 +547,6 @@
       }
     });
 
-    // Relâchement Numpad 1..9 : désactive le Hold correspondant
     document.addEventListener('keyup', (event) => {
       const fxId = NUMPAD_TO_FX[event.code || ''];
       if (fxId) C.setHold(fxId, false);
@@ -595,8 +555,9 @@
 
   // --- Boucle principale ---------------------------------------------------
 
-  function pump(now) {
-    window.requestAnimationFrame(pump);
+  let lastPumpAt = 0;
+
+  function tickCore(now, fromRaf) {
     if (now - C.lastSnapshot > SNAPSHOT_MS) C.sendSnapshot();
 
     const mod = activeAudio();
@@ -612,22 +573,29 @@
       beatLedUntil = now + 110;
     }
 
-    const hasMotion = mod.playing || frame.level > 0.002 || frame.bass > 0.002 || frame.bpmMode === 'tap';
-    if (hasMotion) {
+    const isAudioActive = Boolean(mod.playing || frame.level > 0.002 || frame.bass > 0.002 || frame.bpmMode === 'tap');
+    if (isAudioActive) {
       C.bus.send({ type: 'audio', f: frame });
     }
 
-    C.tickAutopilot(frame);
+    C.tickAutopilot(frame, isAudioActive);
 
-    if (now - lastMeter >= METER_MS) {
-      lastMeter = now;
-      updateMeters(frame, now);
+    if (fromRaf) {
+      if (now - lastMeter >= METER_MS) {
+        lastMeter = now;
+        updateMeters(frame, now);
+      }
+      C.preview.tick(now, isAudioActive ? frame : null);
     }
-
-    C.preview.tick(now, hasMotion ? frame : null);
   }
 
-  // --- Chargement des assets & démarrage -----------------------------------
+  function pump(now) {
+    window.requestAnimationFrame(pump);
+    lastPumpAt = performance.now();
+    tickCore(now, true);
+  }
+
+  // --- Démarrage -----------------------------------------------------------
 
   function loadAssets(reload) {
     const loader = reload ? C.assets.reload() : C.assets.load();
@@ -647,7 +615,9 @@
 
   C.assets.read();
   C.ensureDemoSets();
+  C.buildAutopilotStudio();
   C.buildScenes();
+  C.buildGrungePalette();
 
   (function fixUnknownFond() {
     const ids = GVJ.Scenes.ids();
@@ -655,12 +625,10 @@
   })();
 
   C.buildTransitionRow();
-  C.buildAsciiSizeRow();
   C.buildFilterPresets();
-  C.buildLayoutRows();
+  C.buildAssetControls();
   C.buildFilterGrid();
   C.buildFxRack();
-  C.buildAutopilotBlocks();
   C.buildTextControls();
   C.refreshCameras();
   refreshMics();
@@ -670,7 +638,8 @@
   micAudio.setAgc(Boolean(C.state.audio.agc));
 
   wire();
-  C.showTab('scenes');
+  // Onglet AUTOPILOT ouvert par défaut au lancement
+  C.showTab('autopilot');
   render(true);
   updateBanner();
   C.bus.start();
@@ -679,13 +648,19 @@
   loadAssets(false);
   window.requestAnimationFrame(pump);
   window.setInterval(updateStatus, 500);
+  // Maintient l'Autopilot actif même si l'onglet contrôleur passe en arrière-plan
+  window.setInterval(() => {
+    const now = performance.now();
+    if (now - lastPumpAt > 250) {
+      tickCore(now, false);
+    }
+  }, 200);
   window.addEventListener('beforeunload', () => {
     C.releaseAllHolds();
     micAudio.stop();
     GVJ.saveState(C.state);
   });
 
-  // Point d'entrée de diagnostic (console, tests).
   window.GVJ_CONTROLLER = {
     get state() {
       return C.state;
@@ -700,12 +675,14 @@
     assets: C.assets,
     commit: C.commit,
     selectScene: C.selectScene,
+    selectGrungeColor: C.selectGrungeColor,
     addLayer: C.addLayer,
     applyFilterPreset: C.applyFilterPreset,
     loadSet: C.loadSet,
     saveSet: C.saveSet,
     tickAutopilot: C.tickAutopilot,
-    applyAutopilotProfile: C.applyAutopilotProfile,
+    applyAutopilotPreset: C.applyAutopilotPreset,
+    skipNow: C.skipNow,
     triggerAutoFx: C.triggerAutoFx,
     targetAssetLayer: C.targetAssetLayer,
     tap: doTapTempo,

@@ -20,10 +20,35 @@
     height: 100vh;
     background: #141414;
   }
+  #live-cam-btn {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 20;
+    display: none;
+    padding: 9px 14px;
+    background: #FF1AAC;
+    color: #141414;
+    border: 1px solid #FF1AAC;
+    border-radius: 0;
+    font: 900 11px/1 "Gotham", "Segoe UI", system-ui, sans-serif;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  #live-cam-btn:hover {
+    background: #FFFFFF;
+    border-color: #FFFFFF;
+    color: #141414;
+  }
+  #live-cam-btn.visible {
+    display: block;
+  }
 </style>
 </head>
 <body>
 <canvas id="stage"></canvas>
+<button type="button" id="live-cam-btn">AUTORISER LA CAMÉRA SUR LIVE</button>
 
 <script src="js/core/state.js"></script>
 <script src="js/core/sync.js"></script>
@@ -33,12 +58,8 @@
 <script src="js/core/audio/audio-module.js"></script>
 <script src="js/core/audio/bands.js"></script>
 <script src="js/core/scenes.js"></script>
-<script src="js/scenes/particles.js"></script>
-<script src="js/scenes/rose.js"></script>
-<script src="js/scenes/noir.js"></script>
 <script src="js/scenes/grunge-fond.js"></script>
 <script src="js/scenes/camera.js"></script>
-<script src="js/scenes/ascii.js"></script>
 <script src="js/core/grain.js"></script>
 <script src="js/core/render-utils.js"></script>
 <script src="js/core/loop.js"></script>

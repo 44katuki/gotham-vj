@@ -23,6 +23,7 @@
       this.host = (isEl ? options : options && options.host) || document.body;
       this.bpmEngine = (!isEl && options && options.bpmEngine) || new GVJ.Audio.BpmEngine();
       this.agc = new GVJ.Audio.DynamicAGC();
+      this.drumDetector = new GVJ.Audio.DrumDetector();
       this.agcEnabled = false;
 
       /** @type {HTMLAudioElement|null} */
@@ -47,6 +48,8 @@
         mid: 0,
         high: 0,
         energy: 1,
+        drumScore: 0,
+        vibe: 'chill',
         beat: false,
         clockBeat: false,
         beatE: 0,
@@ -107,6 +110,7 @@
         this.audio.src = this.objectUrl;
         this.sourceLabel = file.name;
         this.agc.reset();
+        this.drumDetector.reset();
         this.bpmEngine.reset();
         if (this.context.state === 'suspended') this.context.resume();
         return this.audio.play().catch(() => {
@@ -158,6 +162,9 @@
         frame.level = this.smoothLevel.push(0, dt);
         frame.energy = frame.energy + (0 - frame.energy) * Math.min(1, dt * 4);
         const bpmOut = this.bpmEngine.update(null, 0, 0, now, false);
+        const drumOut = this.drumDetector.update(frame, dt, now, false);
+        frame.drumScore = drumOut.drumScore;
+        frame.vibe = drumOut.vibe;
         frame.beat = bpmOut.beat;
         frame.clockBeat = bpmOut.clockBeat;
         frame.beatE = bpmOut.beatE;
@@ -184,6 +191,21 @@
         now,
         true,
       );
+      const drumOut = this.drumDetector.update(
+        {
+          bass: frame.bass,
+          energy: frame.energy,
+          kickFlux: bpmOut.kickFlux,
+          snareFlux: bpmOut.snareFlux,
+          beat: bpmOut.beat,
+          beatE: bpmOut.beatE,
+        },
+        dt,
+        now,
+        true,
+      );
+      frame.drumScore = drumOut.drumScore;
+      frame.vibe = drumOut.vibe;
       frame.beat = bpmOut.beat;
       frame.clockBeat = bpmOut.clockBeat;
       frame.beatE = bpmOut.beatE;

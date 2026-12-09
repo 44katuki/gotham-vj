@@ -1,18 +1,14 @@
 /**
- * GOTHAM VJ — état de l'application (schéma v5 : autopilote 4 piliers, 9 FX pads, scaleY texte).
- *
- * Le contrôleur est la seule source de vérité : toute action produit un patch
- * ou un snapshot appliqué localement, puis diffusé sur le bus (`js/core/sync.js`).
+ * GOTHAM VJ — état de l'application (schéma v6 : AUTOPILOT-FIRST, 2 fonds Grunge/Caméra,
+ * séparation Symboles vs Cyber & Graff, 100 % MAJUSCULES, zéro Maîtres).
  *
  * Compatibilité ascendante : `sanitize()` migre silencieusement tout état
- * `localStorage` ou Set v1/v2/v3/v4 (y compris anciennes couches `titre`).
- *
- * Ce fichier ne dépend de rien et doit être chargé en premier.
+ * `localStorage` ou Set v1–v5 sans jamais lever d'exception.
  */
 (function (GVJ) {
   'use strict';
 
-  /** Palette officielle GOTHAM (GTHM BOOK). */
+  /** Palette officielle GOTHAM. */
   const PALETTE = Object.freeze({
     pink: '#FF1AAC',
     black: '#141414',
@@ -20,93 +16,111 @@
     red: '#D92626',
   });
 
+  /** Palette officielle de 8 couleurs en OVERLAY sur le fond GRUNGE noir brut. */
+  const GRUNGE_COLORS = [
+    { id: 'noir', label: 'NOIR BRUT', hex: '#141414', tint: null },
+    { id: 'rose', label: 'ROSE GOTHAM', hex: '#FF1AAC', tint: '#FF1AAC' },
+    { id: 'rouge', label: 'ROUGE SANG', hex: '#E6192E', tint: '#E6192E' },
+    { id: 'violet', label: 'VIOLET ULTRA', hex: '#7B1AFF', tint: '#7B1AFF' },
+    { id: 'bleu', label: 'BLEU ÉLECTRIK', hex: '#0066FF', tint: '#0066FF' },
+    { id: 'cyan', label: 'CYAN ACIDE', hex: '#00E5D4', tint: '#00E5D4' },
+    { id: 'vert', label: 'VERT ACIDE', hex: '#39FF14', tint: '#39FF14' },
+    { id: 'orange', label: 'AMBRE BRUT', hex: '#FF6B00', tint: '#FF6B00' },
+  ];
+  const GRUNGE_COLOR_IDS = GRUNGE_COLORS.map((c) => c.id);
+
   const STORAGE_KEY = 'gotham-vj-state';
   const SETS_KEY = 'gotham-vj-sets';
   const PREVIEW_KEY = 'gotham-vj-preview';
-  const SCHEMA = 5;
+  const SCHEMA = 7;
   const MAX_LAYERS = 6;
   const MAX_FILTERS = 3;
-  const TEXT_PRESETS = ['GOTHAM', 'GOTHAM SOUND SYSTEM', 'FREE', 'RESIDENCY'];
-  const POSITIONS = ['center', 'tl', 'tr', 'bl', 'br'];
-  const SCENE_FALLBACK = 'particles';
+  const TEXT_SCALE_Y = 1.8;
+  const POSITIONS = ['tl', 'center', 'tr', 'bl', 'bottom', 'br'];
+  const SCENE_FALLBACK = 'grunge';
+  const ALLOWED_SCENES = ['grunge', 'camera'];
 
-  /** Modes de fusion canvas, nommés comme dans Photoshop. */
+  /** Modes de fusion directs (boutons plats, zéro menu déroulant). */
   const BLENDS = [
-    { id: 'source-over', label: 'Normal' },
-    { id: 'multiply', label: 'Produit' },
-    { id: 'screen', label: 'Superposition' },
-    { id: 'overlay', label: 'Incrustation' },
-    { id: 'darken', label: 'Obscurcir' },
-    { id: 'lighten', label: 'Éclaircir' },
-    { id: 'color-dodge', label: 'Densité couleur +' },
-    { id: 'color-burn', label: 'Densité couleur -' },
-    { id: 'hard-light', label: 'Lumière crue' },
-    { id: 'soft-light', label: 'Lumière tamisée' },
-    { id: 'difference', label: 'Différence' },
-    { id: 'exclusion', label: 'Exclusion' },
-    { id: 'hue', label: 'Teinte' },
-    { id: 'saturation', label: 'Saturation' },
-    { id: 'color', label: 'Couleur' },
-    { id: 'luminosity', label: 'Luminosité' },
+    { id: 'source-over', label: 'NORMAL' },
+    { id: 'overlay', label: 'OVERLAY' },
+    { id: 'difference', label: 'INVERT' },
+    { id: 'exclusion', label: 'EXCLUSION' },
+    { id: 'multiply', label: 'PRODUIT' },
+    { id: 'lighten', label: 'ÉCLAIRCIR' },
+    { id: 'screen', label: 'SUPERPOS.' },
+    { id: 'mask', label: 'MASQUE' },
   ];
-  const BLEND_IDS = BLENDS.map((blend) => blend.id);
+  const BLEND_IDS = BLENDS.map((b) => b.id);
+  const EXTRA_VALID_BLENDS = [
+    'darken',
+    'color-dodge',
+    'color-burn',
+    'hard-light',
+    'soft-light',
+    'hue',
+    'saturation',
+    'color',
+    'luminosity',
+  ];
 
-  /** Réactions au beat, par couche. */
+  /** Réactions au beat, par calque. */
   const BEATS = ['none', 'pulse', 'drift', 'glitch', 'strobe'];
   const BEAT_LABELS = {
-    none: 'Aucune',
-    pulse: 'Pulse',
-    drift: 'Dérive',
-    glitch: 'Glitch',
-    strobe: 'Strobe',
+    none: 'OFF',
+    pulse: 'PULSE',
+    drift: 'DÉRIVE',
+    glitch: 'GLITCH',
+    strobe: 'STROBE',
   };
 
-  /** Styles de texte live. */
-  const STYLES = ['plein', 'contour', 'inverse', 'mixte'];
-  const STYLE_LABELS = {
-    plein: 'Plein',
-    contour: 'Contour',
-    inverse: 'Inversé',
-    mixte: 'Mixte',
-  };
-
-  /** Couleur de rendu par calque (assets & textes). */
+  /** Couleur de rendu par calque (symboles, cyber-graff & textes). */
   const COLORS = ['auto', 'pink', 'white', 'black'];
   const COLOR_LABELS = {
-    auto: 'Auto',
-    pink: 'Rose',
-    white: 'Blanc',
-    black: 'Noir',
-  };
-
-  /** Taille de grille du fond ASCII. */
-  const ASCII_SIZES = ['gros', 'moyen', 'fin'];
-  const ASCII_SIZE_LABELS = {
-    gros: 'Gros',
-    moyen: 'Moyen',
-    fin: 'Fin',
+    auto: 'AUTO',
+    pink: 'ROSE',
+    white: 'BLANC',
+    black: 'NOIR',
   };
 
   /** Vitesses de transition entre fonds. */
   const TRANSITIONS = [
-    { ms: 0, label: 'Cut (0 ms)' },
-    { ms: 250, label: 'Rapide (250 ms)' },
-    { ms: 600, label: 'Doux (600 ms)' },
+    { ms: 0, label: 'CUT (0 MS)' },
+    { ms: 250, label: 'RAPIDE (250 MS)' },
+    { ms: 600, label: 'DOUX (600 MS)' },
   ];
 
-  /** Types de calques (Logos et Symboles fusionnés en `symbole`, sans Titres PNG). */
-  const KINDS = ['symbole', 'cyber', 'graff', 'texte', 'filtre'];
-  const ASSET_KINDS = ['symbole', 'cyber', 'graff'];
+  /** Types de calques v0.6.0. */
+  const KINDS = ['symbole', 'cyber-graff', 'texte', 'filtre'];
+  const ASSET_KINDS = ['symbole', 'cyber-graff'];
   const KIND_LABELS = {
-    symbole: 'Symbole',
-    cyber: 'Cyber',
-    graff: 'Graff',
-    texte: 'Texte',
-    filtre: 'Filtre',
+    symbole: 'SYMBOLE',
+    'cyber-graff': 'CYBER & GRAFF',
+    texte: 'TEXTE',
+    filtre: 'FILTRE',
   };
 
-  /** Filtres générés en code. */
+  /** Plans de placement pour CYBER & GRAFF. */
+  const PLANES = ['back', 'front'];
+  const PLANE_LABELS = {
+    back: 'DERRIÈRE',
+    front: 'DEVANT',
+  };
+
+  /** Modes de fusion spécifiques aux overlays grunge (boutons plats). */
+  const OVERLAY_BLENDS = [
+    { id: 'screen', label: 'ÉCRAN' },
+    { id: 'overlay', label: 'OVERLAY' },
+    { id: 'lighten', label: 'ÉCLAIRCIR' },
+    { id: 'soft-light', label: 'TAMISÉE' },
+    { id: 'multiply', label: 'PRODUIT' },
+    { id: 'difference', label: 'DIFFÉR.' },
+    { id: 'source-over', label: 'NORMAL' },
+  ];
+
+  /** Filtres générés en code + overlays grunge (`overlay-tex`). */
   const FILTERS = [
+    'overlay-tex',
     'scanlines',
     'halation',
     'bloom',
@@ -122,118 +136,229 @@
     'teinte-blanc',
   ];
   const FILTER_LABELS = {
-    scanlines: 'Scanlines',
-    halation: 'Halation',
-    bloom: 'Bloom',
+    'overlay-tex': 'OVERLAY GRUNGE',
+    scanlines: 'SCANLINES',
+    halation: 'HALATION',
+    bloom: 'BLOOM',
     vhs: 'VHS',
-    encloue: 'Encloué',
-    grain: 'Grain fort',
-    lignes: 'Lignes verticales',
-    bandes: 'Bandes qui défilent',
-    aberration: 'Aberration',
-    noir: 'Noir & blanc',
-    'teinte-rose': 'Rose uni',
-    'teinte-noir': 'Noir uni',
-    'teinte-blanc': 'Blanc uni',
+    encloue: 'ENCLOUÉ',
+    grain: 'GRAIN FORT',
+    lignes: 'LIGNES VERT.',
+    bandes: 'BANDES',
+    aberration: 'ABERRATION',
+    noir: 'NOIR & BLANC',
+    'teinte-rose': 'ROSE UNI',
+    'teinte-noir': 'NOIR UNI',
+    'teinte-blanc': 'BLANC UNI',
   };
 
-  /** Dispositions d'un asset : combien de fois, et où. */
+  /** Dispositions en grille (SYMBOLES & TEXTE). */
   const LAYOUTS = ['un', 'coins', 'six', 'huit', 'neuf'];
   const LAYOUT_LABELS = {
-    un: 'Un · centre',
-    coins: 'Quatre · coins',
-    six: 'Six · 3×2',
-    huit: 'Huit · 4×2',
-    neuf: 'Neuf · 3×3',
+    un: '1',
+    coins: '4',
+    six: '6',
+    huit: '8',
+    neuf: '9',
   };
 
-  /** Animations d'un calque. */
-  const ANIMS = ['fixe', 'pulse', 'flash', 'derive', 'glitch', 'defile', 'tourne'];
+  /** Animations : SYMBOLES / TEXTE, CYBER & GRAFF, OVERLAYS GRUNGE. */
+  const SYMBOLE_ANIMS = ['fixe', 'pulse', 'flash', 'derive', 'glitch', 'defile', 'tourne'];
+  const CG_ANIMS = ['fixe', 'derive', 'zoom', 'pulse', 'glitch', 'tourne'];
+  const OVERLAY_ANIMS = ['fixe', 'derive', 'pulse', 'beat-flip', 'glitch'];
+  const ANIMS = ['fixe', 'pulse', 'flash', 'derive', 'zoom', 'glitch', 'defile', 'tourne', 'beat-flip'];
   const ANIM_LABELS = {
-    fixe: 'Fixe',
-    pulse: 'Pulse',
-    flash: 'Flash',
-    derive: 'Dérive',
-    glitch: 'Glitch',
-    defile: 'Défilé',
-    tourne: 'Rotation',
+    fixe: 'FIXE',
+    pulse: 'PULSE',
+    flash: 'FLASH',
+    derive: 'DÉRIVE',
+    zoom: 'ZOOM',
+    glitch: 'GLITCH',
+    defile: 'DÉFILÉ',
+    tourne: 'ROTAT.',
+    'beat-flip': 'FLIP BEAT',
   };
 
-  /** Rack 9 FX Pads (Numpad 1..9 + automatisation autopilote). */
+  /** Rack 9 FX Pads (Numpad 1–9 + automatisation Autopilote). Flashs en OVERLAY. */
   const FX_PADS = [
-    { id: 'flash', num: 1, label: 'FLASH ROSE', autoDefault: true, strobeSafe: true, burstMs: 110 },
+    { id: 'flash', num: 1, label: 'FLASH ROSE', autoDefault: true, strobeSafe: true, burstMs: 120 },
     { id: 'invert', num: 2, label: 'INVERT', autoDefault: true, strobeSafe: false, burstMs: 260 },
     { id: 'strobe', num: 3, label: 'STROBE', autoDefault: false, strobeSafe: true, burstMs: 360 },
-    { id: 'flashWhite', num: 4, label: 'FLASH BLANC', autoDefault: true, strobeSafe: true, burstMs: 90 },
+    { id: 'flashWhite', num: 4, label: 'FLASH BLANC', autoDefault: true, strobeSafe: true, burstMs: 110 },
     { id: 'glitchCut', num: 5, label: 'GLITCH CUT', autoDefault: true, strobeSafe: false, burstMs: 280 },
     { id: 'zoomSlam', num: 6, label: 'ZOOM SLAM', autoDefault: true, strobeSafe: false, burstMs: 260 },
     { id: 'miroir', num: 7, label: 'MIROIR', autoDefault: true, strobeSafe: false, burstMs: 360 },
     { id: 'duotone', num: 8, label: 'DUOTONE', autoDefault: true, strobeSafe: false, burstMs: 340 },
-    { id: 'blackCut', num: 9, label: 'BLACK CUT', autoDefault: false, strobeSafe: false, burstMs: 180 },
+    { id: 'blackCut', num: 9, label: 'FLASH NOIR', autoDefault: false, strobeSafe: false, burstMs: 180 },
   ];
   const FX_PAD_IDS = FX_PADS.map((p) => p.id);
 
-  /** Modes d'automatisation FX. */
+  /** Modes et cadences Autopilote. */
   const FX_MODES = ['beats', 'drops', 'hybride'];
-  const FX_MODE_LABELS = {
-    beats: 'Beats',
-    drops: 'Drops',
-    hybride: 'Hybride',
-  };
+  const FX_MODE_LABELS = { beats: 'BEATS', drops: 'DROPS', hybride: 'HYBRIDE' };
+  const FONDS_BEATS = [4, 8, 16, 32, 64];
+  const SYM_BEATS = [2, 4, 8, 16, 32];
+  const ANIM_BEATS = [4, 8, 16, 32];
+  const CG_BEATS = [4, 8, 16, 32, 64];
+  const OVERLAY_BEATS = [4, 8, 16, 32];
+  const FILTRES_BEATS = [4, 8, 16, 32];
+  const FX_BEATS = [4, 8, 16, 32];
+  const FX_DENSITIES = [25, 50, 75, 100];
 
-  /** Intervalles d'autopilote, en beats. */
-  const AUTOPILOT_BEATS = [4, 8, 16, 32, 64];
-  const ASSET_AUTO_BEATS = [2, 4, 8, 16, 32];
-  const FX_AUTO_BEATS = [4, 8, 16, 32];
-  const ASSET_POOLS = ['same', 'mixed'];
-  const ASSET_POOL_LABELS = {
-    same: 'Même catégorie',
-    mixed: 'Pool mixte (Symboles + Cyber + Graff)',
-  };
-
-  /** 3 profils de tempérament autopilote en 1 clic. */
-  const AUTOPILOT_PROFILES = {
+  /** 4 presets de démarrage rapide de l'onglet AUTOPILOT (v1.0.0). */
+  const AUTOPILOT_PRESETS = {
     calme: {
-      label: 'Calme',
-      everyBeats: 32,
-      assetsEveryBeats: 16,
+      label: 'CALME',
+      adaptVibe: true,
+      modOpacity: 12,
+      modScale: 15,
+      modMotion: 25,
+      dropSens: 40,
+      fonds: true,
+      fondsEveryBeats: 32,
+      dropColorCut: false,
+      symboles: true,
+      symbolesEveryBeats: 16,
+      symSwitch: true,
+      symVaryLayout: false,
+      symVaryAnim: false,
+      symVaryColor: true,
+      animAuto: true,
+      animEveryBeats: 16,
+      animText: false,
+      cyberGraff: true,
+      cyberGraffEveryBeats: 32,
+      cgSwitch: true,
+      cgFlipPlane: false,
+      cgVaryBlend: false,
+      cgContinuousDrift: true,
+      overlays: true,
+      overlaysEveryBeats: 16,
+      filtres: false,
       filtresEveryBeats: 32,
-      fxEveryBeats: 16,
+      filtresMax: 1,
+      fx: true,
       fxMode: 'drops',
-      reactDrops: false,
+      fxEveryBeats: 16,
+      fxDensity: 25,
     },
     club: {
-      label: 'Club',
-      everyBeats: 16,
-      assetsEveryBeats: 8,
+      label: 'CLUB',
+      adaptVibe: true,
+      modOpacity: 20,
+      modScale: 25,
+      modMotion: 45,
+      dropSens: 65,
+      fonds: true,
+      fondsEveryBeats: 16,
+      dropColorCut: true,
+      symboles: true,
+      symbolesEveryBeats: 8,
+      symSwitch: true,
+      symVaryLayout: true,
+      symVaryAnim: true,
+      symVaryColor: true,
+      animAuto: true,
+      animEveryBeats: 8,
+      animText: false,
+      cyberGraff: true,
+      cyberGraffEveryBeats: 16,
+      cgSwitch: true,
+      cgFlipPlane: true,
+      cgVaryBlend: true,
+      cgContinuousDrift: true,
+      overlays: true,
+      overlaysEveryBeats: 8,
+      filtres: true,
       filtresEveryBeats: 16,
-      fxEveryBeats: 8,
+      filtresMax: 1,
+      fx: true,
       fxMode: 'hybride',
-      reactDrops: true,
+      fxEveryBeats: 8,
+      fxDensity: 75,
     },
     energie: {
-      label: 'Énergie',
-      everyBeats: 8,
-      assetsEveryBeats: 4,
+      label: 'ÉNERGIE',
+      adaptVibe: true,
+      modOpacity: 32,
+      modScale: 42,
+      modMotion: 72,
+      dropSens: 82,
+      fonds: true,
+      fondsEveryBeats: 8,
+      dropColorCut: true,
+      symboles: true,
+      symbolesEveryBeats: 4,
+      symSwitch: true,
+      symVaryLayout: true,
+      symVaryAnim: true,
+      symVaryColor: true,
+      animAuto: true,
+      animEveryBeats: 8,
+      animText: true,
+      cyberGraff: true,
+      cyberGraffEveryBeats: 8,
+      cgSwitch: true,
+      cgFlipPlane: true,
+      cgVaryBlend: true,
+      cgContinuousDrift: true,
+      overlays: true,
+      overlaysEveryBeats: 8,
+      filtres: true,
       filtresEveryBeats: 8,
-      fxEveryBeats: 4,
+      filtresMax: 2,
+      fx: true,
       fxMode: 'hybride',
-      reactDrops: true,
+      fxEveryBeats: 4,
+      fxDensity: 75,
+    },
+    chaos: {
+      label: 'CHAOS',
+      adaptVibe: true,
+      modOpacity: 45,
+      modScale: 58,
+      modMotion: 95,
+      dropSens: 95,
+      fonds: true,
+      fondsEveryBeats: 4,
+      dropColorCut: true,
+      symboles: true,
+      symbolesEveryBeats: 2,
+      symSwitch: true,
+      symVaryLayout: true,
+      symVaryAnim: true,
+      symVaryColor: true,
+      animAuto: true,
+      animEveryBeats: 4,
+      animText: true,
+      cyberGraff: true,
+      cyberGraffEveryBeats: 4,
+      cgSwitch: true,
+      cgFlipPlane: true,
+      cgVaryBlend: true,
+      cgContinuousDrift: true,
+      overlays: true,
+      overlaysEveryBeats: 4,
+      filtres: true,
+      filtresEveryBeats: 4,
+      filtresMax: 2,
+      fx: true,
+      fxMode: 'hybride',
+      fxEveryBeats: 4,
+      fxDensity: 100,
     },
   };
 
   const DEFAULT_SCALE = {
     symbole: 0.45,
-    cyber: 0.44,
-    graff: 0.48,
+    'cyber-graff': 1.45,
     texte: 1,
     filtre: 1,
   };
   const DEFAULT_POS = {
     symbole: 'center',
-    cyber: 'center',
-    graff: 'center',
-    texte: 'bottom',
+    'cyber-graff': 'center',
+    texte: 'center',
     filtre: 'center',
   };
 
@@ -249,6 +374,16 @@
     return pool;
   }
 
+  function defaultColorPool() {
+    const pool = {};
+    for (let i = 0; i < GRUNGE_COLORS.length; i += 1) pool[GRUNGE_COLORS[i].id] = true;
+    return pool;
+  }
+
+  function grungeColorById(id) {
+    return GRUNGE_COLORS.find((c) => c.id === id) || GRUNGE_COLORS[1];
+  }
+
   let layerSeq = 0;
 
   /**
@@ -257,7 +392,7 @@
    */
   function makeLayer(kind, overrides) {
     layerSeq += 1;
-    const safeKind = KINDS.indexOf(kind) === -1 ? 'texte' : kind;
+    const safeKind = KINDS.indexOf(kind) === -1 ? 'symbole' : kind;
     const base = {
       id: 'l' + Date.now().toString(36) + '-' + layerSeq,
       kind: safeKind,
@@ -267,38 +402,54 @@
       posX: 0,
       posY: 0,
       scale: DEFAULT_SCALE[safeKind] || 0.45,
-      scaleY: 1.15,
       rotation: 0,
       opacity: 1,
-      blend: 'source-over',
+      blend: safeKind === 'cyber-graff' ? 'overlay' : 'source-over',
       beat: 'none',
       layout: 'un',
-      anim: 'fixe',
+      anim: safeKind === 'cyber-graff' ? 'derive' : 'fixe',
+      plane: safeKind === 'cyber-graff' ? 'back' : 'front',
       color: 'auto',
       content: '',
       style: 'plein',
       filter: null,
-      dim: true,
       dj: false,
-      autoSwitch: false,
-      autoBeats: 8,
-      autoPool: 'same',
-      autoVary: false,
     };
     if (overrides) Object.assign(base, overrides);
+    if (base.kind === 'cyber-graff') {
+      base.layout = 'un';
+      base.posX = 0;
+      base.posY = 0;
+      if (base.scale < 1.1) base.scale = 1.45;
+    } else if (base.kind === 'symbole') {
+      base.posX = 0;
+      base.posY = 0;
+    } else if (base.kind === 'texte') {
+      base.pos = 'center';
+      base.posX = 0;
+      base.posY = 0;
+      base.style = 'plein';
+    }
     return base;
   }
 
   function defaultState() {
+    const club = AUTOPILOT_PRESETS.club;
     return {
       v: 1,
       schema: SCHEMA,
-      scene: { id: 'particles', prev: null, transitionMs: 250, instant: false },
-      asciiSize: 'moyen',
+      scene: {
+        id: 'grunge',
+        prev: null,
+        transitionMs: 250,
+        instant: false,
+        color: 'rose',
+        colorOpacity: 0.85,
+      },
       layers: [
-        makeLayer('symbole', { asset: 'sym-no-text', pos: 'center', scale: 0.45, opacity: 1 }),
-        makeLayer('cyber', { asset: null, pos: 'center', scale: 0.44, opacity: 0.9 }),
-        makeLayer('texte', { pos: 'bottom', scale: 1, scaleY: 1.15, opacity: 1 }),
+        makeLayer('cyber-graff', { asset: 'cyber-01', plane: 'back', scale: 1.45, opacity: 0.7, blend: 'overlay', anim: 'derive' }),
+        makeLayer('symbole', { asset: 'sym-no-text', pos: 'center', scale: 0.48, opacity: 1, anim: 'pulse' }),
+        makeLayer('texte', { pos: 'center', scale: 1, opacity: 1, content: '' }),
       ],
       dj: { name: '', visible: false },
       audio: {
@@ -310,48 +461,31 @@
         bpmMode: 'auto',
         manualBpm: 125,
       },
-      reactivity: 70,
+      reactivity: 75,
       master: {
-        blackout: false,
-        freeze: false,
-        punch: false,
-        bypassFx: false,
         hold: emptyHold(),
         autoFx: { key: null, seq: 0, durationMs: 0 },
-        autopilot: {
-          on: false,
-          profile: 'club',
-          everyBeats: 16,
-          fonds: true,
-          includeCamera: false,
-          reactDrops: true,
-          assets: false,
-          assetsEveryBeats: 8,
-          assetsPool: 'same',
-          assetsVary: true,
-          filtres: false,
-          filtresEveryBeats: 16,
-          fx: true,
-          fxMode: 'hybride',
-          fxEveryBeats: 8,
-          fxPool: defaultFxPool(),
-        },
+        autopilot: Object.assign(
+          {
+            on: false,
+            preset: 'club',
+            silentClock: true,
+            includeCamera: false,
+            colorPool: defaultColorPool(),
+            fxPool: defaultFxPool(),
+          },
+          club,
+        ),
       },
       set: null,
-      camera: { deviceId: null, retryToken: 0 },
+      camera: { deviceId: null, deviceLabel: '', retryToken: 0 },
     };
   }
 
-  /** @param {*} value */
   function isPlainObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
 
-  /**
-   * Applique un patch en profondeur (les objets fusionnent, le reste remplace).
-   * @param {any} target
-   * @param {any} patch
-   */
   function applyPatch(target, patch) {
     if (!isPlainObject(patch)) return target;
     for (const key of Object.keys(patch)) {
@@ -367,18 +501,15 @@
     return target;
   }
 
-  /** @param {*} value @param {number} fallback @param {number} min @param {number} max */
   function numberOr(value, fallback, min, max) {
     const n = typeof value === 'number' && isFinite(value) ? value : fallback;
     return Math.min(max, Math.max(min, n));
   }
 
-  /** @param {*} value */
   function textOrNull(value) {
     return typeof value === 'string' && value !== '' ? value : null;
   }
 
-  /** Migre un ancien ID d'asset `logo-*` vers son équivalent fusionné `sym-*`. */
   function migrateAssetId(id) {
     if (!id) return null;
     if (id.indexOf('logo-') === 0) return 'sym-' + id.slice(5);
@@ -386,68 +517,69 @@
   }
 
   /**
-   * Contraint une couche lue dans les rails du schéma v5.
-   * Migre silencieusement toute ancienne couche `logo` → `symbole` et `titre` → `texte`.
-   * @param {*} raw
-   * @param {number} index
+   * Contraint un calque dans les rails du schéma v6.
+   * Migre silencieusement `logo` → `symbole`, `cyber`/`graff` → `cyber-graff`, `titre` → `texte`.
    */
   function sanitizeLayer(raw, index) {
     if (!isPlainObject(raw)) return makeLayer('symbole', { id: 'l' + index });
     let kind = raw.kind;
     const wasTitre = kind === 'titre';
     if (wasTitre) kind = 'texte';
-    if (kind === 'logo') kind = 'symbole';
+    else if (kind === 'logo') kind = 'symbole';
+    else if (kind === 'cyber' || kind === 'graff') kind = 'cyber-graff';
     if (KINDS.indexOf(kind) === -1) kind = 'symbole';
 
     const layer = makeLayer(kind, { id: typeof raw.id === 'string' && raw.id ? raw.id : 'l' + index });
     layer.asset = wasTitre ? null : migrateAssetId(textOrNull(raw.asset));
     layer.visible = raw.visible !== false;
-    layer.pos = POSITIONS.indexOf(raw.pos) === -1 ? (raw.pos === 'bottom' ? 'bottom' : DEFAULT_POS[kind]) : raw.pos;
-    layer.posX = numberOr(raw.posX, 0, -100, 100);
-    layer.posY = numberOr(raw.posY, 0, -100, 100);
-    layer.scale = numberOr(raw.scale, DEFAULT_SCALE[kind], 0.02, 3);
-    layer.scaleY = numberOr(raw.scaleY, 1.15, 0.5, 3.0);
+    layer.pos = kind === 'texte' ? 'center' : POSITIONS.indexOf(raw.pos) === -1 ? DEFAULT_POS[kind] : raw.pos;
+    layer.posX = 0;
+    layer.posY = 0;
+    if (kind === 'cyber-graff') {
+      layer.scale = numberOr(raw.scale, 1.45, 1.1, 3.0);
+      layer.layout = 'un';
+      layer.plane = raw.plane === 'front' ? 'front' : 'back';
+      layer.anim = CG_ANIMS.indexOf(raw.anim) === -1 ? 'derive' : raw.anim;
+    } else if (kind === 'texte') {
+      layer.scale = numberOr(raw.scale, 1.0, 0.2, 2.5);
+      layer.layout = LAYOUTS.indexOf(raw.layout) !== -1 ? raw.layout : 'un';
+      layer.plane = 'front';
+      layer.anim = SYMBOLE_ANIMS.indexOf(raw.anim) === -1 ? 'fixe' : raw.anim;
+    } else if (kind === 'filtre') {
+      layer.scale = 1;
+      layer.layout = 'un';
+      layer.plane = 'front';
+      layer.anim = OVERLAY_ANIMS.indexOf(raw.anim) === -1 ? 'beat-flip' : raw.anim;
+    } else {
+      layer.scale = numberOr(raw.scale, DEFAULT_SCALE[kind], 0.05, 3.0);
+      layer.layout = LAYOUTS.indexOf(raw.layout) !== -1 ? raw.layout : 'un';
+      layer.plane = 'front';
+      layer.anim = SYMBOLE_ANIMS.indexOf(raw.anim) === -1 ? 'fixe' : raw.anim;
+    }
     layer.rotation = numberOr(raw.rotation, 0, -180, 180);
     layer.opacity = numberOr(raw.opacity, 1, 0, 1);
-    layer.blend = BLEND_IDS.indexOf(raw.blend) === -1 ? 'source-over' : raw.blend;
+    const validBlend = BLEND_IDS.indexOf(raw.blend) !== -1 || EXTRA_VALID_BLENDS.indexOf(raw.blend) !== -1;
+    layer.blend = validBlend ? raw.blend : kind === 'cyber-graff' ? 'overlay' : 'source-over';
     layer.beat = BEATS.indexOf(raw.beat) === -1 ? 'none' : raw.beat;
-    layer.layout = LAYOUTS.indexOf(raw.layout) === -1 ? 'un' : raw.layout;
-    layer.anim = ANIMS.indexOf(raw.anim) === -1 ? 'fixe' : raw.anim;
     layer.color = COLORS.indexOf(raw.color) === -1 ? 'auto' : raw.color;
     layer.content = typeof raw.content === 'string' ? raw.content.slice(0, 120) : '';
-    layer.style = STYLES.indexOf(raw.style) === -1 ? 'plein' : raw.style;
+    layer.style = 'plein';
     layer.filter = FILTERS.indexOf(raw.filter) === -1 ? null : raw.filter;
-    layer.dim = raw.dim !== false;
     layer.dj = Boolean(raw.dj);
-    layer.autoSwitch = Boolean(raw.autoSwitch);
-    layer.autoBeats = ASSET_AUTO_BEATS.indexOf(raw.autoBeats) === -1 ? 8 : raw.autoBeats;
-    layer.autoPool = ASSET_POOLS.indexOf(raw.autoPool) === -1 ? 'same' : raw.autoPool;
-    layer.autoVary = Boolean(raw.autoVary);
     return layer;
   }
 
-  /** Migration silencieuse depuis le schéma v1 (logo / symbol / text). */
   function migrateV1(raw) {
     const layers = [];
     const logo = isPlainObject(raw.logo) ? raw.logo : {};
     const symbol = isPlainObject(raw.symbol) ? raw.symbol : {};
     const text = isPlainObject(raw.text) ? raw.text : {};
-
     layers.push(
       makeLayer('symbole', {
-        asset: migrateAssetId(textOrNull(logo.asset)),
+        asset: migrateAssetId(textOrNull(logo.asset)) || migrateAssetId(textOrNull(symbol.asset)),
         pos: POSITIONS.indexOf(logo.pos) === -1 ? 'center' : logo.pos,
-        scale: numberOr(logo.scale, 0.45, 0.02, 1.5),
+        scale: numberOr(logo.scale, 0.45, 0.05, 2),
         opacity: numberOr(logo.opacity, 1, 0, 1),
-        beat: 'none',
-      }),
-    );
-    layers.push(
-      makeLayer('symbole', {
-        asset: textOrNull(symbol.asset),
-        pos: POSITIONS.indexOf(symbol.pos) === -1 ? 'br' : symbol.pos,
-        scale: numberOr(symbol.scale, 0.34, 0.02, 1.5),
-        opacity: numberOr(symbol.opacity, 0.9, 0, 1),
       }),
     );
     layers.push(
@@ -455,18 +587,11 @@
         content: typeof text.content === 'string' ? text.content : '',
         pos: 'bottom',
         scale: numberOr(text.size, 1, 0.3, 3),
-        scaleY: 1.15,
-        style: 'plein',
       }),
     );
     return layers;
   }
 
-  /**
-   * Remet un état lu (localStorage, message réseau, set) dans les rails du
-   * schéma v5. Jamais d'exception, migration v1/v2/v3/v4 incluse.
-   * @param {*} raw
-   */
   function sanitize(raw) {
     const state = defaultState();
     if (!isPlainObject(raw)) return state;
@@ -475,20 +600,18 @@
     state.v = Math.max(1, Math.floor(numberOr(raw.v, 1, 1, 1e9)));
 
     const scene = isPlainObject(raw.scene) ? raw.scene : {};
-    const allowedScenes = ['particles', 'ascii', 'rose', 'noir', 'grunge', 'camera'];
     const rawScene = textOrNull(scene.id) || SCENE_FALLBACK;
-    state.scene.id = allowedScenes.indexOf(rawScene) === -1 ? SCENE_FALLBACK : rawScene;
+    state.scene.id = ALLOWED_SCENES.indexOf(rawScene) === -1 ? SCENE_FALLBACK : rawScene;
     state.scene.prev = textOrNull(scene.prev);
     state.scene.transitionMs = numberOr(scene.transitionMs, 250, 0, 3000);
     state.scene.instant = Boolean(scene.instant);
-
-    state.asciiSize = ASCII_SIZES.indexOf(raw.asciiSize) === -1 ? 'moyen' : raw.asciiSize;
+    state.scene.color = GRUNGE_COLOR_IDS.indexOf(scene.color) === -1 ? 'rose' : scene.color;
+    state.scene.colorOpacity = numberOr(scene.colorOpacity, 0.85, 0, 1);
 
     const rawLayers = hasLayers ? raw.layers : migrateV1(raw);
     const cleaned = [];
     for (let i = 0; i < rawLayers.length && cleaned.length < MAX_LAYERS; i += 1) {
       const item = rawLayers[i];
-      // Ignore les anciens Titres PNG (asset sans texte) pour ne pas laisser de calque vide.
       if (isPlainObject(item) && item.kind === 'titre' && textOrNull(item.asset) && !item.content) {
         continue;
       }
@@ -521,14 +644,9 @@
     state.audio.bpmMode = audio.bpmMode === 'tap' ? 'tap' : 'auto';
     state.audio.manualBpm = Math.round(numberOr(audio.manualBpm, 125, 60, 220));
 
-    state.reactivity = Math.round(numberOr(raw.reactivity, 70, 0, 100));
+    state.reactivity = Math.round(numberOr(raw.reactivity, 75, 0, 100));
 
     const master = isPlainObject(raw.master) ? raw.master : {};
-    state.master.blackout = Boolean(master.blackout);
-    state.master.freeze = Boolean(master.freeze);
-    state.master.punch = Boolean(master.punch);
-    state.master.bypassFx = Boolean(master.bypassFx);
-
     const hold = isPlainObject(master.hold) ? master.hold : {};
     for (let i = 0; i < FX_PAD_IDS.length; i += 1) {
       const k = FX_PAD_IDS[i];
@@ -537,44 +655,77 @@
 
     const autoFx = isPlainObject(master.autoFx) ? master.autoFx : {};
     state.master.autoFx.key = FX_PAD_IDS.indexOf(autoFx.key) === -1 ? null : autoFx.key;
-    state.master.autoFx.seq = Math.floor(numberOr(autoFx.seq, 0, 0, 1e9));
+    state.master.autoFx.seq = Math.floor(numberOr(autoFx.seq, 0, 0, 1e15));
     state.master.autoFx.durationMs = Math.floor(numberOr(autoFx.durationMs, 0, 0, 2000));
 
-    const autopilot = isPlainObject(master.autopilot) ? master.autopilot : {};
-    state.master.autopilot.on = Boolean(autopilot.on);
-    state.master.autopilot.profile =
-      autopilot.profile === 'calme' || autopilot.profile === 'club' || autopilot.profile === 'energie'
-        ? autopilot.profile
-        : 'club';
-    state.master.autopilot.everyBeats =
-      AUTOPILOT_BEATS.indexOf(autopilot.everyBeats) === -1 ? 16 : autopilot.everyBeats;
-    state.master.autopilot.fonds = autopilot.fonds !== false;
-    state.master.autopilot.includeCamera = Boolean(autopilot.includeCamera);
-    state.master.autopilot.reactDrops = autopilot.reactDrops !== false;
-    state.master.autopilot.assets = Boolean(autopilot.assets);
-    state.master.autopilot.assetsEveryBeats =
-      ASSET_AUTO_BEATS.indexOf(autopilot.assetsEveryBeats) === -1 ? 8 : autopilot.assetsEveryBeats;
-    state.master.autopilot.assetsPool =
-      ASSET_POOLS.indexOf(autopilot.assetsPool) === -1 ? 'same' : autopilot.assetsPool;
-    state.master.autopilot.assetsVary = autopilot.assetsVary !== false;
-    state.master.autopilot.filtres = Boolean(autopilot.filtres);
-    state.master.autopilot.filtresEveryBeats =
-      AUTOPILOT_BEATS.indexOf(autopilot.filtresEveryBeats) === -1 ? 16 : autopilot.filtresEveryBeats;
-    state.master.autopilot.fx = autopilot.fx !== false;
-    state.master.autopilot.fxMode =
-      FX_MODES.indexOf(autopilot.fxMode) === -1 ? 'hybride' : autopilot.fxMode;
-    state.master.autopilot.fxEveryBeats =
-      FX_AUTO_BEATS.indexOf(autopilot.fxEveryBeats) === -1 ? 8 : autopilot.fxEveryBeats;
+    const ap = isPlainObject(master.autopilot) ? master.autopilot : {};
+    const dst = state.master.autopilot;
+    dst.on = Boolean(ap.on);
+    dst.preset =
+      ap.preset === 'calme' || ap.preset === 'club' || ap.preset === 'energie' || ap.preset === 'chaos'
+        ? ap.preset
+        : ap.profile === 'calme' || ap.profile === 'club' || ap.profile === 'energie'
+          ? ap.profile
+          : 'club';
+    dst.silentClock = ap.silentClock !== false;
+    dst.adaptVibe = ap.adaptVibe !== false;
 
-    const rawFxPool = isPlainObject(autopilot.fxPool) ? autopilot.fxPool : {};
+    dst.modOpacity = Math.round(numberOr(ap.modOpacity, 20, 0, 50));
+    dst.modScale = Math.round(numberOr(ap.modScale, 25, 0, 60));
+    dst.modMotion = Math.round(numberOr(ap.modMotion, 45, 0, 100));
+    dst.dropSens = Math.round(numberOr(ap.dropSens, 65, 0, 100));
+
+    dst.fonds = ap.fonds !== false;
+    const rawFondsBeats = ap.fondsEveryBeats || ap.everyBeats;
+    dst.fondsEveryBeats = FONDS_BEATS.indexOf(rawFondsBeats) === -1 ? 16 : rawFondsBeats;
+    dst.dropColorCut = typeof ap.dropColorCut === 'boolean' ? ap.dropColorCut : ap.reactDrops !== false;
+    dst.includeCamera = Boolean(ap.includeCamera);
+
+    const rawColorPool = isPlainObject(ap.colorPool) ? ap.colorPool : {};
+    for (let i = 0; i < GRUNGE_COLORS.length; i += 1) {
+      const cid = GRUNGE_COLORS[i].id;
+      dst.colorPool[cid] = typeof rawColorPool[cid] === 'boolean' ? rawColorPool[cid] : true;
+    }
+
+    dst.symboles = typeof ap.symboles === 'boolean' ? ap.symboles : ap.assets !== false;
+    const rawSymBeats = ap.symbolesEveryBeats || ap.assetsEveryBeats;
+    dst.symbolesEveryBeats = SYM_BEATS.indexOf(rawSymBeats) === -1 ? 8 : rawSymBeats;
+    dst.symSwitch = ap.symSwitch !== false;
+    dst.symVaryLayout = ap.symVaryLayout !== false;
+    dst.symVaryAnim = ap.symVaryAnim !== false;
+    dst.symVaryColor = ap.symVaryColor !== false;
+    dst.animAuto = typeof ap.animAuto === 'boolean' ? ap.animAuto : ap.symVaryAnim !== false;
+    dst.animEveryBeats = ANIM_BEATS.indexOf(ap.animEveryBeats) === -1 ? 8 : ap.animEveryBeats;
+    dst.animText = Boolean(ap.animText);
+
+    dst.cyberGraff = typeof ap.cyberGraff === 'boolean' ? ap.cyberGraff : true;
+    dst.cyberGraffEveryBeats = CG_BEATS.indexOf(ap.cyberGraffEveryBeats) === -1 ? 16 : ap.cyberGraffEveryBeats;
+    dst.cgSwitch = ap.cgSwitch !== false;
+    dst.cgFlipPlane = ap.cgFlipPlane !== false;
+    dst.cgVaryBlend = ap.cgVaryBlend !== false;
+    dst.cgContinuousDrift = ap.cgContinuousDrift !== false;
+
+    dst.overlays = ap.overlays !== false;
+    dst.overlaysEveryBeats = OVERLAY_BEATS.indexOf(ap.overlaysEveryBeats) === -1 ? 8 : ap.overlaysEveryBeats;
+
+    dst.filtres = Boolean(ap.filtres);
+    dst.filtresEveryBeats = FILTRES_BEATS.indexOf(ap.filtresEveryBeats) === -1 ? 16 : ap.filtresEveryBeats;
+    dst.filtresMax = ap.filtresMax === 2 ? 2 : 1;
+
+    dst.fx = ap.fx !== false;
+    dst.fxMode = FX_MODES.indexOf(ap.fxMode) === -1 ? 'hybride' : ap.fxMode;
+    dst.fxEveryBeats = FX_BEATS.indexOf(ap.fxEveryBeats) === -1 ? 8 : ap.fxEveryBeats;
+    dst.fxDensity = FX_DENSITIES.indexOf(ap.fxDensity) === -1 ? 75 : ap.fxDensity;
+
+    const rawFxPool = isPlainObject(ap.fxPool) ? ap.fxPool : {};
     for (let i = 0; i < FX_PADS.length; i += 1) {
       const p = FX_PADS[i];
-      state.master.autopilot.fxPool[p.id] =
-        typeof rawFxPool[p.id] === 'boolean' ? rawFxPool[p.id] : p.autoDefault;
+      dst.fxPool[p.id] = typeof rawFxPool[p.id] === 'boolean' ? rawFxPool[p.id] : p.autoDefault;
     }
 
     const camera = isPlainObject(raw.camera) ? raw.camera : {};
     state.camera.deviceId = textOrNull(camera.deviceId);
+    state.camera.deviceLabel = typeof camera.deviceLabel === 'string' ? camera.deviceLabel.slice(0, 160) : '';
     state.camera.retryToken = Math.floor(numberOr(camera.retryToken, 0, 0, 1e9));
 
     state.set = textOrNull(raw.set);
@@ -582,7 +733,6 @@
     return state;
   }
 
-  /** Dernier état persisté (la live l'affiche dès son ouverture), ou null. */
   function loadPersisted() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -596,7 +746,6 @@
     }
   }
 
-  /** @param {any} state */
   function saveState(state) {
     try {
       const clone = Object.assign({}, state, {
@@ -622,7 +771,6 @@
     }
   }
 
-  /** @param {Array<{name:string, at:number, state:any}>} sets */
   function saveSets(sets) {
     try {
       window.localStorage.setItem(SETS_KEY, JSON.stringify(sets.slice(0, 40)));
@@ -640,48 +788,57 @@
   }
 
   GVJ.PALETTE = PALETTE;
+  GVJ.GRUNGE_COLORS = GRUNGE_COLORS;
+  GVJ.GRUNGE_COLOR_IDS = GRUNGE_COLOR_IDS;
+  GVJ.grungeColorById = grungeColorById;
   GVJ.STORAGE_KEY = STORAGE_KEY;
   GVJ.SETS_KEY = SETS_KEY;
   GVJ.PREVIEW_KEY = PREVIEW_KEY;
   GVJ.SCHEMA = SCHEMA;
   GVJ.MAX_LAYERS = MAX_LAYERS;
   GVJ.MAX_FILTERS = MAX_FILTERS;
-  GVJ.TEXT_PRESETS = TEXT_PRESETS;
+  GVJ.TEXT_SCALE_Y = TEXT_SCALE_Y;
   GVJ.POSITIONS = POSITIONS;
   GVJ.BLENDS = BLENDS;
+  GVJ.OVERLAY_BLENDS = OVERLAY_BLENDS;
   GVJ.BLEND_IDS = BLEND_IDS;
   GVJ.BEATS = BEATS;
   GVJ.BEAT_LABELS = BEAT_LABELS;
-  GVJ.STYLES = STYLES;
-  GVJ.STYLE_LABELS = STYLE_LABELS;
   GVJ.COLORS = COLORS;
   GVJ.COLOR_LABELS = COLOR_LABELS;
-  GVJ.ASCII_SIZES = ASCII_SIZES;
-  GVJ.ASCII_SIZE_LABELS = ASCII_SIZE_LABELS;
   GVJ.TRANSITIONS = TRANSITIONS;
   GVJ.KINDS = KINDS;
   GVJ.ASSET_KINDS = ASSET_KINDS;
   GVJ.KIND_LABELS = KIND_LABELS;
+  GVJ.PLANES = PLANES;
+  GVJ.PLANE_LABELS = PLANE_LABELS;
   GVJ.FILTERS = FILTERS;
   GVJ.FILTER_LABELS = FILTER_LABELS;
   GVJ.LAYOUTS = LAYOUTS;
   GVJ.LAYOUT_LABELS = LAYOUT_LABELS;
+  GVJ.SYMBOLE_ANIMS = SYMBOLE_ANIMS;
+  GVJ.CG_ANIMS = CG_ANIMS;
+  GVJ.OVERLAY_ANIMS = OVERLAY_ANIMS;
   GVJ.ANIMS = ANIMS;
   GVJ.ANIM_LABELS = ANIM_LABELS;
   GVJ.FX_PADS = FX_PADS;
   GVJ.FX_PAD_IDS = FX_PAD_IDS;
   GVJ.FX_MODES = FX_MODES;
   GVJ.FX_MODE_LABELS = FX_MODE_LABELS;
-  GVJ.AUTOPILOT_BEATS = AUTOPILOT_BEATS;
-  GVJ.ASSET_AUTO_BEATS = ASSET_AUTO_BEATS;
-  GVJ.FX_AUTO_BEATS = FX_AUTO_BEATS;
-  GVJ.ASSET_POOLS = ASSET_POOLS;
-  GVJ.ASSET_POOL_LABELS = ASSET_POOL_LABELS;
-  GVJ.AUTOPILOT_PROFILES = AUTOPILOT_PROFILES;
+  GVJ.FONDS_BEATS = FONDS_BEATS;
+  GVJ.SYM_BEATS = SYM_BEATS;
+  GVJ.ANIM_BEATS = ANIM_BEATS;
+  GVJ.CG_BEATS = CG_BEATS;
+  GVJ.OVERLAY_BEATS = OVERLAY_BEATS;
+  GVJ.FILTRES_BEATS = FILTRES_BEATS;
+  GVJ.FX_BEATS = FX_BEATS;
+  GVJ.FX_DENSITIES = FX_DENSITIES;
+  GVJ.AUTOPILOT_PRESETS = AUTOPILOT_PRESETS;
   GVJ.DEFAULT_SCALE = DEFAULT_SCALE;
   GVJ.DEFAULT_POS = DEFAULT_POS;
   GVJ.emptyHold = emptyHold;
   GVJ.defaultFxPool = defaultFxPool;
+  GVJ.defaultColorPool = defaultColorPool;
   GVJ.makeLayer = makeLayer;
   GVJ.defaultState = defaultState;
   GVJ.applyPatch = applyPatch;

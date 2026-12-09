@@ -24,6 +24,10 @@ assets/titres/*.png
 assets/titres/*.jpg
 assets/titres/*.jpeg
 assets/titres/*.webp
+assets/overlay/*.png
+assets/overlay/*.jpg
+assets/overlay/*.jpeg
+assets/overlay/*.webp
 
 # Divers Windows
 Thumbs.db

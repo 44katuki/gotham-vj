@@ -52,8 +52,11 @@
       );
     }
 
-    /** @param {string} type logo|symbole|cyber|graff|titre|texture|police */
+    /** @param {string} type symbole|cyber|graff|cyber-graff|overlay|texture|police */
     list(type) {
+      if (type === 'cyber-graff') {
+        return this.entries.filter((entry) => entry.type === 'cyber' || entry.type === 'graff');
+      }
       return this.entries.filter((entry) => entry.type === type);
     }
 

@@ -1,21 +1,23 @@
 /**
- * GOTHAM VJ — moteur de rendu partagé (`live.html` et mini-aperçu du contrôleur).
+ * GOTHAM VJ — moteur de rendu partagé v0.6.0 (`live.html` et mini-aperçu du contrôleur).
  *
- * Centralise :
- *   - `LAYOUT_CELLS` rééquilibrés (1, 4, 6, 8, 9 exemplaires lisibles sur scène) ;
- *   - résolution des couleurs (`auto`, `pink`, `white`, `black`) + caches de sprites
- *     pleine résolution (`source-in`) pour les PNG transparents et masques 64×64 en repli ;
- *   - animations calibrées (`pulse`, `tourne`, `derive`, `defile`, `glitch`, `flash` sous
- *     `StrobeBudget`) + pulse rythmique autonome même sans audio ;
- *   - rendu texte avec étirement vertical réglable (`layer.scaleY`) et boîte `inverse` ajustée ;
- *   - rendu des 9 FX Pads (Numpad 1–9 + bursts Autopilote FX) à 60 FPS en Canvas 2D.
+ * Pipeline de rendu :
+ *   1. Fond (`GRUNGE` noir + couleur en `overlay`, ou `CAMÉRA`)
+ *   2. Calques `cyber-graff` avec `plane === 'back'` (cover débordant, mode `mask` inclus)
+ *   3. Calques `symbole` (grilles 1/4/6/8/9, zéro offset X/Y) et `texte` (PLEIN, scaleY = 1.8)
+ *   4. Calques `cyber-graff` avec `plane === 'front'`
+ *   5. Calques `filtre` → Grain → 9 FX Pads (flashs Rose/Blanc/Noir en `overlay` Photoshop)
  *
- * Aucune mutation de `state.layers` : toute la géométrie transite par un objet temporaire.
+ * Cache `tintedSprite` indexé par `id|color` uniquement (taille max 1024 px, zéro allocation
+ * pendant les zooms). Modulation temps réel Autopilote autour des réglages manuels de base.
  */
 (function (GVJ) {
   'use strict';
 
-  /** Dispositions [x, y, facteur] rééquilibrées pour une lisibilité immédiate sur scène. */
+  const MAX_TINT_DIM = 1024;
+  const TEXT_SCALE_Y = GVJ.TEXT_SCALE_Y || 1.8;
+
+  /** Dispositions [x, y, facteur] pour les calques SYMBOLES uniquement. */
   const LAYOUT_CELLS = {
     un: [[0.5, 0.5, 1.0]],
     coins: [
@@ -61,82 +63,31 @@
     return [255, 255, 255];
   }
 
-  /**
-   * Résout la couleur hex finale d'un calque image (ou null pour garder l'image d'origine).
-   * @param {any} layer
-   * @param {{alpha:boolean, dark:boolean}} info
-   * @param {string} sceneId
-   */
-  function resolveImageColor(layer, info, sceneId) {
+  function resolveImageColor(layer, info) {
     const choice = layer.color || 'auto';
     if (choice === 'white') return GVJ.PALETTE.white;
     if (choice === 'pink') return GVJ.PALETTE.pink;
     if (choice === 'black') return GVJ.PALETTE.black;
 
-    const onRose = sceneId === 'rose';
-    if (!info.alpha) {
-      return onRose ? GVJ.PALETTE.black : GVJ.PALETTE.pink;
-    }
-    if (info.dark) {
-      return onRose ? GVJ.PALETTE.black : GVJ.PALETTE.white;
-    }
-    return onRose ? GVJ.PALETTE.black : null;
+    // Mode AUTO : sur fond grunge/caméra sombre, garantit un contraste net.
+    if (!info.alpha) return GVJ.PALETTE.pink;
+    if (info.dark) return GVJ.PALETTE.white;
+    return null;
   }
 
-  /**
-   * Résout les couleurs d'un texte selon `layer.color` et le fond actif.
-   * @param {any} layer
-   * @param {string} sceneId
-   */
-  function resolveTextColors(layer, sceneId) {
+  function resolveTextColor(layer) {
     const choice = layer.color || 'auto';
-    const onRose = sceneId === 'rose';
-
-    if (choice === 'white') {
-      return {
-        fill: GVJ.PALETTE.white,
-        stroke: onRose ? GVJ.PALETTE.black : GVJ.PALETTE.pink,
-        invBg: GVJ.PALETTE.white,
-        invText: GVJ.PALETTE.black,
-      };
-    }
-    if (choice === 'pink') {
-      return {
-        fill: GVJ.PALETTE.pink,
-        stroke: GVJ.PALETTE.white,
-        invBg: GVJ.PALETTE.pink,
-        invText: GVJ.PALETTE.black,
-      };
-    }
-    if (choice === 'black') {
-      return {
-        fill: GVJ.PALETTE.black,
-        stroke: GVJ.PALETTE.white,
-        invBg: GVJ.PALETTE.black,
-        invText: GVJ.PALETTE.white,
-      };
-    }
-    if (onRose) {
-      return {
-        fill: GVJ.PALETTE.black,
-        stroke: GVJ.PALETTE.white,
-        invBg: GVJ.PALETTE.black,
-        invText: GVJ.PALETTE.white,
-      };
-    }
-    return {
-      fill: GVJ.PALETTE.white,
-      stroke: GVJ.PALETTE.pink,
-      invBg: GVJ.PALETTE.pink,
-      invText: GVJ.PALETTE.black,
-    };
+    if (choice === 'pink') return GVJ.PALETTE.pink;
+    if (choice === 'black') return GVJ.PALETTE.black;
+    return GVJ.PALETTE.white;
   }
 
   /**
-   * Calcule le rectangle [x, y, w, h] d'un calque dans `out` sans muter `layer`.
+   * Calcule [x, y, w, h] dans `out` sans muter `layer`.
+   * Les `symbole` et `cyber-graff` n'appliquent aucun offset posX/posY.
    */
-  function computePlacement(layer, width, height, out, posOverride) {
-    const pos = posOverride || layer.pos;
+  function computePlacement(layer, width, height, out) {
+    const pos = layer.pos || 'center';
     const margin = Math.min(width, height) * 0.05;
     let x = (width - out.w) / 2;
     let y = (height - out.h) / 2;
@@ -155,20 +106,14 @@
     } else if (pos === 'bottom') {
       y = height * 0.88 - out.h;
     }
-    out.x = x + ((layer.posX || 0) / 100) * width;
-    out.y = y + ((layer.posY || 0) / 100) * height;
+    out.x = x;
+    out.y = y;
     return out;
   }
 
-  /**
-   * Instancie un moteur de rendu de calques + 9 FX pads réutilisable
-   * (une instance dans `live.js`, une instance dans l'aperçu du contrôleur).
-   * @param {any} assets
-   * @param {any} budget StrobeBudget
-   * @param {any} flashGuard FlashGuard
-   */
   function createRenderer(assets, budget, flashGuard) {
     const layerBeat = new Map();
+    /** Cache sprites teintés par `id|color` uniquement (taille native plafonnée 1024 px). */
     const tintCache = new Map();
     const maskSpriteCache = new Map();
     const textureCache = new Map();
@@ -255,6 +200,7 @@
           flashSlot: 0,
           defileStep: 0,
           defileAt: 0,
+          flipStep: 0,
           spinAngle: 0,
           phase: Math.random() * Math.PI * 2,
           revealAt: -1e9,
@@ -297,13 +243,18 @@
       return sprite;
     }
 
-    /** Sprite pleine résolution teinté par `source-in`, mis en cache par `id|color|w|h`. */
-    function tintedSprite(img, id, colorHex, dw, dh) {
-      const rw = Math.max(1, Math.round(dw));
-      const rh = Math.max(1, Math.round(dh));
-      const key = id + '|' + colorHex + '|' + rw + 'x' + rh;
+    /**
+     * Sprite teinté `source-in` mis en cache par `id|color` uniquement (taille max 1024 px).
+     * Aucune allocation de canvas lors des animations de zoom/échelle.
+     */
+    function tintedSprite(img, id, colorHex) {
+      const key = id + '|' + colorHex;
       const cached = tintCache.get(key);
       if (cached) return cached;
+      const maxSide = Math.max(img.width || 1, img.height || 1);
+      const scale = Math.min(1, MAX_TINT_DIM / maxSide);
+      const rw = Math.max(1, Math.round(img.width * scale));
+      const rh = Math.max(1, Math.round(img.height * scale));
       const tinted = document.createElement('canvas');
       tinted.width = rw;
       tinted.height = rh;
@@ -312,7 +263,7 @@
       c.globalCompositeOperation = 'source-in';
       c.fillStyle = colorHex;
       c.fillRect(0, 0, rw, rh);
-      if (tintCache.size > 64) tintCache.clear();
+      if (tintCache.size > 96) tintCache.clear();
       tintCache.set(key, tinted);
       return tinted;
     }
@@ -336,17 +287,22 @@
       return c2;
     }
 
-    /**
-     * Met à jour les réactions au beat et le pulse rythmique autonome (si aucun audio ne joue).
-     * Calibre aussi l'état des bursts Auto-FX et de Zoom Slam.
-     */
     function updateReactions(state, audioFrame, dt, now) {
-      // Synchronise le burst Auto-FX reçu dans state.master.autoFx
+      // Auto-FX : accepte tout seq !== lastAutoFxSeq (survit à un F5 du contrôleur).
       const afx = state.master && state.master.autoFx;
-      if (afx && afx.key && afx.seq > lastAutoFxSeq && afx.durationMs > 0) {
+      if (afx && afx.key && afx.seq !== lastAutoFxSeq && afx.durationMs > 0) {
         lastAutoFxSeq = afx.seq;
         autoFxKey = afx.key;
         autoFxUntil = now + afx.durationMs;
+        if (flashGuard) {
+          if (afx.key === 'flash') {
+            flashGuard.request(now, GVJ.PALETTE.pink, { mode: 'overlay', durationMs: afx.durationMs, alpha: 0.95, secondAlpha: 0.55 });
+          } else if (afx.key === 'flashWhite') {
+            flashGuard.request(now, GVJ.PALETTE.white, { mode: 'overlay', durationMs: afx.durationMs, alpha: 0.95, secondAlpha: 0.55 });
+          } else if (afx.key === 'blackCut') {
+            flashGuard.request(now, '#000000', { mode: 'overlay', durationMs: afx.durationMs, alpha: 1.0, secondAlpha: 0.7 });
+          }
+        }
       } else if (afx && !afx.key && now >= autoFxUntil) {
         autoFxKey = null;
       }
@@ -354,7 +310,7 @@
         autoFxKey = null;
       }
 
-      // Pulse rythmique autonome si aucun audio ne joue : animations vivantes immédiatement !
+      // Pulse rythmique autonome si aucun audio ne joue.
       const bpm = (audioFrame && audioFrame.bpm) || (state.audio && state.audio.manualBpm) || 125;
       const autoPeriodMs = 60000 / Math.max(60, Math.min(200, bpm));
       let hasBeat = Boolean(audioFrame && (audioFrame.beat || audioFrame.clockBeat));
@@ -368,8 +324,6 @@
       }
 
       const bass = audioFrame ? audioFrame.bass || 0 : 0.25;
-
-      // Zoom Slam (Hold manuel ou Auto-FX)
       const hold = (state.master && state.master.hold) || {};
       const zoomActive = Boolean(hold.zoomSlam || autoFxKey === 'zoomSlam');
       if (zoomActive) {
@@ -387,36 +341,29 @@
       // Strobe Hold ou Auto-FX : toujours bridé par StrobeBudget (4 flashs/s max, 120 ms noir).
       if ((hold.strobe || autoFxKey === 'strobe') && flashGuard) {
         const col = strobeAlternate ? GVJ.PALETTE.pink : GVJ.PALETTE.white;
-        if (flashGuard.request(now, col)) strobeAlternate = !strobeAlternate;
+        if (flashGuard.request(now, col, { mode: 'overlay', durationMs: GVJ.Scenes.FLASH_MS, alpha: 1.0, secondAlpha: 0.65 })) {
+          strobeAlternate = !strobeAlternate;
+        }
       }
 
-      // Auto-FX flash / flashWhite : passe aussi par StrobeBudget !
-      if (autoFxKey === 'flash' && flashGuard) {
-        flashGuard.request(now, GVJ.PALETTE.pink);
-      } else if (autoFxKey === 'flashWhite' && flashGuard) {
-        flashGuard.request(now, GVJ.PALETTE.white);
-      }
-
-      // Met à jour chaque calque visible
       for (let i = 0; i < state.layers.length; i += 1) {
         const layer = state.layers[i];
         if (!layer.visible) continue;
         const beat = beatStateOf(layer.id);
 
-        // Rotation continue (~42°/s, modulée par les basses)
         if (layer.anim === 'tourne') {
-          beat.spinAngle = (beat.spinAngle + dt * (42 + bass * 40)) % 360;
+          const speed = layer.kind === 'cyber-graff' ? 12 + bass * 14 : 42 + bass * 40;
+          beat.spinAngle = (beat.spinAngle + dt * speed) % 360;
         }
-
-        // Défilé : avance sur le beat (ou toutes les 220 ms)
-        if (layer.anim === 'defile') {
+        if (layer.anim === 'defile' && (layer.kind === 'symbole' || layer.kind === 'texte')) {
           if (hasBeat || now - beat.defileAt >= 220) {
             beat.defileStep += 1;
             beat.defileAt = now;
           }
         }
-
-        // Animation 'flash' : obligatoirement bridée par StrobeBudget
+        if (layer.kind === 'filtre' && layer.anim === 'beat-flip' && hasBeat) {
+          beat.flipStep = (beat.flipStep + 1) % 4;
+        }
         if (layer.anim === 'flash' && (hasBeat || now >= beat.flashUntil + 135)) {
           if (budget.allow(now)) {
             beat.flashUntil = now + GVJ.Scenes.FLASH_MS;
@@ -440,23 +387,89 @@
     }
 
     function getZoomSlamTransform() {
-      return { zoom: zoomSlamVal, angleDeg: zoomSlamVal > 0.005 ? zoomSlamDir * 2.5 * (zoomSlamVal / 0.18) : 0 };
+      return {
+        zoom: zoomSlamVal,
+        angleDeg: zoomSlamVal > 0.005 ? zoomSlamDir * 2.5 * (zoomSlamVal / 0.18) : 0,
+      };
     }
 
-    function withLayerCanvas(ctx, layer, geom, width, height, now, dimFactor, energyFactor, paint, index, total) {
+    /**
+     * Calcule les modulations temps réel Autopilote autour de la BASE manuelle du calque
+     * (ne modifie jamais `layer.*` dans `state.layers`, et ne touche jamais `texte` / `dj`).
+     */
+    function computeAutopilotMod(layer, state, now, audioFrame, width, height, beat) {
+      const ap = state.master && state.master.autopilot;
+      if (!ap || !ap.on || layer.kind === 'texte' || layer.kind === 'filtre' || layer.dj) {
+        return { opacityMult: 1, scaleMult: 1, dx: 0, dy: 0, rotDelta: 0 };
+      }
+      const bass = audioFrame ? audioFrame.bass || 0 : 0.28 + 0.18 * Math.sin(now * 0.003);
+      const energy = audioFrame && typeof audioFrame.energy === 'number' ? Math.min(2, Math.max(0.6, audioFrame.energy)) : 1;
+      const t = now * 0.001;
+      const ph = beat.phase;
+
+      // Adaptation temps réel CHILL / GROOVE / KICKS
+      let vibeMult = 1;
+      if (ap.adaptVibe && audioFrame && audioFrame.vibe) {
+        if (audioFrame.vibe === 'chill') vibeMult = 0.35;
+        else if (audioFrame.vibe === 'peak') vibeMult = 1.25;
+      }
+
+      // 1. Jeu opacité (± modOpacity %)
+      const opAmt = ((ap.modOpacity || 0) / 100) * vibeMult;
+      const opWave = Math.sin(t * 1.4 + ph) * 0.65 + (bass - 0.35) * 0.7;
+      const opacityMult = Math.max(0.25, Math.min(1.5, 1 + opAmt * opWave));
+
+      // 2. Jeu échelle (± modScale %)
+      const scAmt = ((ap.modScale || 0) / 100) * vibeMult;
+      const scWave =
+        layer.kind === 'cyber-graff'
+          ? 0.5 + 0.5 * Math.sin(t * 0.55 + ph) * 0.7 + bass * 0.35
+          : Math.sin(t * 1.1 + ph) * 0.55 + (bass * energy - 0.3) * 0.65;
+      const scaleMult =
+        layer.kind === 'cyber-graff'
+          ? Math.max(1.0, 1 + scAmt * 0.55 * scWave)
+          : Math.max(0.55, Math.min(1.65, 1 + scAmt * scWave));
+
+      // 3. Jeu mouvement / rotation (modMotion 0..100 %)
+      const motAmt = ((ap.modMotion || 0) / 100) * vibeMult;
+      let dx = 0;
+      let dy = 0;
+      let rotDelta = 0;
+      if (motAmt > 0.01) {
+        if (layer.kind === 'cyber-graff') {
+          const driftBoost = ap.cgContinuousDrift ? 1 : 0.45;
+          dx = Math.sin(t * 0.32 + ph) * width * 0.065 * motAmt * driftBoost;
+          dy = Math.cos(t * 0.25 + ph * 1.3) * height * 0.055 * motAmt * driftBoost;
+          rotDelta = Math.sin(t * 0.22 + ph) * 6 * motAmt;
+        } else {
+          dx = Math.sin(t * 0.75 + ph) * width * 0.03 * motAmt;
+          dy = Math.cos(t * 0.62 + ph) * height * 0.025 * motAmt;
+          rotDelta = Math.sin(t * 0.5 + ph) * 14 * motAmt;
+        }
+      }
+
+      return { opacityMult, scaleMult, dx, dy, rotDelta };
+    }
+
+    function withLayerCanvas(ctx, layer, state, geom, width, height, now, audioFrame, energyFactor, paint, index, total, forceSourceOver) {
       const beat = beatStateOf(layer.id);
       const i = index || 0;
       const n = total || 1;
-      let scale = 1;
-      let alpha = layer.opacity * dimFactor;
-      let dx = 0;
-      let dy = 0;
-      let spin = 0;
+      const isCG = layer.kind === 'cyber-graff';
+
+      const mod = computeAutopilotMod(layer, state, now, audioFrame, width, height, beat);
+      let scale = mod.scaleMult;
+      let alpha = layer.opacity * mod.opacityMult;
+      let dx = mod.dx;
+      let dy = mod.dy;
+      let spin = mod.rotDelta;
 
       if (layer.anim === 'pulse') {
-        // Rebond net 1.0 → 1.18 (modulé par l'énergie)
         const env = Math.max(0, 1 - (now - beat.pulseAt) / 340);
-        scale *= 1 + 0.18 * energyFactor * env * env;
+        scale *= 1 + (isCG ? 0.12 : 0.18) * energyFactor * env * env;
+      } else if (layer.anim === 'zoom') {
+        // Zoom lent respirant dédié CYBER & GRAFF (toujours >= 1.0 pour rester débordant)
+        scale *= 1.04 + 0.14 * (0.5 + 0.5 * Math.sin(now * 0.0007 + beat.phase));
       } else if (layer.anim === 'flash') {
         const activeFlash = now < beat.flashUntil;
         if (n > 1) {
@@ -467,21 +480,27 @@
         }
       } else if (layer.anim === 'derive') {
         const phase = beat.phase + (i / Math.max(1, n)) * Math.PI * 2;
-        dx += Math.sin(now * 0.00085 + phase) * width * 0.04;
-        dy += Math.cos(now * 0.00068 + phase) * height * 0.03;
-        spin += Math.sin(now * 0.0005 + phase) * 10;
+        if (isCG) {
+          // Dérive ample dans la marge débordante (sans jamais montrer les bords)
+          dx += Math.sin(now * 0.00038 + phase) * width * 0.07;
+          dy += Math.cos(now * 0.00031 + phase) * height * 0.055;
+          spin += Math.sin(now * 0.00024 + phase) * 4.5;
+        } else {
+          dx += Math.sin(now * 0.00085 + phase) * width * 0.04;
+          dy += Math.cos(now * 0.00068 + phase) * height * 0.03;
+          spin += Math.sin(now * 0.0005 + phase) * 10;
+        }
       } else if (layer.anim === 'glitch') {
         const strong = Math.max(0, 1 - (now - beat.glitchAt) / 220);
         dx += Math.sin(now * 0.055 + i * 1.9) * (3 + 20 * strong * energyFactor);
         alpha *= 0.72 + 0.28 * Math.sin(now * 0.03 + i);
-      } else if (layer.anim === 'defile') {
+      } else if (layer.anim === 'defile' && !isCG) {
         if (n > 1) {
           const active = beat.defileStep % n;
           const isOn = active === i;
           alpha *= isOn ? 1 : 0.12;
           if (isOn) scale *= 1.07;
         } else {
-          // Même sur 1 exemplaire : balayage rythmique horizontal
           dx += Math.sin(now * 0.0032) * width * 0.12;
         }
       } else if (layer.anim === 'tourne') {
@@ -502,7 +521,7 @@
       const cy = geom.y + geom.h / 2;
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      ctx.globalCompositeOperation = layer.blend || 'source-over';
+      ctx.globalCompositeOperation = forceSourceOver ? 'source-over' : layer.blend === 'mask' ? 'source-over' : layer.blend || 'source-over';
       ctx.translate(cx + dx, cy + dy);
       ctx.rotate((((layer.rotation || 0) + spin) * Math.PI) / 180);
       ctx.scale(scale, scale);
@@ -539,22 +558,115 @@
       ctx.restore();
     }
 
-    /** Dessine un calque d'image (logo, symbole, cyber, graff). */
-    function drawImageLayer(ctx, layer, state, width, height, now, dimFactor, energyFactor) {
+    /** Dessine un calque `symbole` (grilles 1/4/6/8/9, sans offset X/Y) ou `cyber-graff` (cover débordant + mode MASQUE). */
+    function drawImageLayer(ctx, sourceCanvas, layer, state, width, height, now, audioFrame, energyFactor) {
       const img = assets.image(layer.asset);
       if (!img) return;
       const info = assets.info(layer.asset);
-      const ratio = img.width / img.height;
-      const sceneId = (state.scene && state.scene.id) || 'particles';
-      const targetColor = resolveImageColor(layer, info, sceneId);
+      const isCG = layer.kind === 'cyber-graff';
 
+      // Mode MASQUE dédié à CYBER & GRAFF : découpe la composition existante à travers la silhouette alpha
+      if (isCG && layer.blend === 'mask') {
+        ensureFx(width, height);
+        grabFrame(sourceCanvas);
+
+        const cover = Math.max(width / img.width, height / img.height);
+        const effScale = Math.max(1.1, layer.scale || 1.45);
+        tempGeom.w = img.width * cover * effScale;
+        tempGeom.h = img.height * cover * effScale;
+        tempGeom.x = (width - tempGeom.w) / 2;
+        tempGeom.y = (height - tempGeom.h) / 2;
+
+        const tc = fx.tintCtx;
+        tc.setTransform(1, 0, 0, 1, 0, 0);
+        tc.globalCompositeOperation = 'source-over';
+        tc.globalAlpha = 1;
+        tc.clearRect(0, 0, fx.tint.width, fx.tint.height);
+
+        // Dessine la silhouette animée dans fx.tint
+        withLayerCanvas(
+          tc,
+          layer,
+          state,
+          tempGeom,
+          width,
+          height,
+          now,
+          audioFrame,
+          energyFactor,
+          (c, g) => {
+            c.globalAlpha = 1;
+            const src = info.alpha ? img : maskSprite(layer.asset, GVJ.PALETTE.white) || img;
+            c.drawImage(src, g.x, g.y, g.w, g.h);
+          },
+          0,
+          1,
+          true,
+        );
+
+        // Découpe la composition capturée dans la silhouette (source-in)
+        tc.setTransform(1, 0, 0, 1, 0, 0);
+        tc.globalAlpha = 1;
+        tc.globalCompositeOperation = 'source-in';
+        tc.drawImage(fx.canvas, 0, 0, fx.tint.width, fx.tint.height);
+        tc.globalCompositeOperation = 'source-over';
+
+        // Pose un fond noir #141414 à l'opacité du calque, puis la découpe masquée par-dessus
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = Math.max(0, Math.min(1, layer.opacity));
+        ctx.fillStyle = GVJ.PALETTE.black;
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(fx.tint, 0, 0, width, height);
+        ctx.restore();
+        return;
+      }
+
+      const targetColor = resolveImageColor(layer, info);
+
+      if (isCG) {
+        // CYBER & GRAFF : toujours vue unique débordante en mode cover * scale (>= 1.15)
+        const cover = Math.max(width / img.width, height / img.height);
+        const effScale = Math.max(1.1, layer.scale || 1.45);
+        tempGeom.w = img.width * cover * effScale;
+        tempGeom.h = img.height * cover * effScale;
+        tempGeom.x = (width - tempGeom.w) / 2;
+        tempGeom.y = (height - tempGeom.h) / 2;
+
+        withLayerCanvas(
+          ctx,
+          layer,
+          state,
+          tempGeom,
+          width,
+          height,
+          now,
+          audioFrame,
+          energyFactor,
+          (c, g) => {
+            if (!info.alpha) {
+              const sprite = maskSprite(layer.asset, targetColor || GVJ.PALETTE.pink);
+              if (sprite) {
+                c.drawImage(sprite, g.x, g.y, g.w, g.h);
+                return;
+              }
+            }
+            const source = targetColor ? tintedSprite(img, layer.asset, targetColor) : img;
+            c.drawImage(source, g.x, g.y, g.w, g.h);
+          },
+          0,
+          1,
+          false,
+        );
+        return;
+      }
+
+      // SYMBOLES : grilles 1 / 4 / 6 / 8 / 9, zéro offset X/Y
+      const ratio = img.width / img.height;
       const baseH = height * (layer.scale || 0.45);
       const baseW = baseH * ratio;
-
       const cells = LAYOUT_CELLS[layer.layout] || LAYOUT_CELLS.un;
       const single = cells.length === 1;
-      const offX = ((layer.posX || 0) / 100) * width;
-      const offY = ((layer.posY || 0) / 100) * height;
 
       for (let i = 0; i < cells.length; i += 1) {
         const cell = cells[i];
@@ -563,45 +675,45 @@
         if (single) {
           computePlacement(layer, width, height, tempGeom);
         } else {
-          tempGeom.x = cell[0] * width - tempGeom.w / 2 + offX;
-          tempGeom.y = cell[1] * height - tempGeom.h / 2 + offY;
+          tempGeom.x = cell[0] * width - tempGeom.w / 2;
+          tempGeom.y = cell[1] * height - tempGeom.h / 2;
         }
 
         withLayerCanvas(
           ctx,
           layer,
+          state,
           tempGeom,
           width,
           height,
           now,
-          dimFactor,
+          audioFrame,
           energyFactor,
           (c, g) => {
             if (!info.alpha) {
-              const spriteColor = targetColor || GVJ.PALETTE.pink;
-              const sprite = maskSprite(layer.asset, spriteColor);
+              const sprite = maskSprite(layer.asset, targetColor || GVJ.PALETTE.pink);
               if (sprite) {
                 c.drawImage(sprite, g.x, g.y, g.w, g.h);
                 return;
               }
-              if (info.dark) {
-                c.globalCompositeOperation = 'lighten';
-              }
             }
-            // PNG transparent (info.alpha === true) : pleine résolution nette via tintedSprite.
-            const source = targetColor
-              ? tintedSprite(img, layer.asset, targetColor, g.w, g.h)
-              : img;
+            const source = targetColor ? tintedSprite(img, layer.asset, targetColor) : img;
             c.drawImage(source, g.x, g.y, g.w, g.h);
           },
           i,
           cells.length,
+          false,
         );
       }
     }
 
-    /** Dessine un calque texte GOTHAM avec étirement vertical (`layer.scaleY`). */
-    function drawTextLayer(ctx, layer, state, width, height, now, dimFactor, energyFactor) {
+    /**
+     * Texte GOTHAM v1.0.0 :
+     *  - Style PLEIN uniquement, étirement vertical fixe à 1.8× (`TEXT_SCALE_Y`).
+     *  - Position de base LOCKÉE CENTRÉE en vue `1`, et multi-grilles (`1/4/6/8/9`) via `LAYOUT_CELLS`.
+     *  - Animations BPM complètes (`fixe / pulse / flash / derive / glitch / defile / tourne`).
+     */
+    function drawTextLayer(ctx, layer, state, width, height, now, audioFrame, energyFactor) {
       const content = layer.content;
       if (!content) return;
       const beat = beatStateOf(layer.id);
@@ -610,93 +722,136 @@
         beat.revealAt = now;
       }
 
-      const sy = typeof layer.scaleY === 'number' && isFinite(layer.scaleY) ? layer.scaleY : 1.15;
-      let size = height * 0.085 * (layer.scale || 1);
-      ctx.save();
-      ctx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
-      if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.14 + 'px';
-      const measured = ctx.measureText(content).width;
-      const maxWidth = width * 0.9;
-      if (measured > maxWidth && measured > 0) {
-        size *= maxWidth / measured;
+      const cells = LAYOUT_CELLS[layer.layout] || LAYOUT_CELLS.un;
+      const single = cells.length === 1;
+      const baseSize = height * 0.085 * (layer.scale || 1);
+      const reveal = Math.min(1, (now - beat.revealAt) / 340);
+      const eased = reveal * reveal * (3 - 2 * reveal);
+      const fill = resolveTextColor(layer);
+
+      for (let i = 0; i < cells.length; i += 1) {
+        const cell = cells[i];
+        let size = baseSize * cell[2];
+        ctx.save();
         ctx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
         if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.14 + 'px';
-      }
-      const textWidth = ctx.measureText(content).width;
-      ctx.restore();
-
-      const stretchedH = size * sy;
-      tempGeom.w = Math.max(1, textWidth);
-      tempGeom.h = Math.max(1, stretchedH * 1.18);
-      computePlacement(layer, width, height, tempGeom);
-
-      const reveal = Math.min(1, (now - beat.revealAt) / 360);
-      const eased = reveal * reveal * (3 - 2 * reveal);
-      const style = layer.style || 'plein';
-      const sceneId = (state.scene && state.scene.id) || 'particles';
-      const colors = resolveTextColors(layer, sceneId);
-
-      withLayerCanvas(ctx, layer, tempGeom, width, height, now, dimFactor, energyFactor, (c, g) => {
-        c.save();
-        c.translate(g.x + g.w / 2, g.y + g.h / 2);
-        c.scale(1, sy);
-        c.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
-        if ('letterSpacing' in c) c.letterSpacing = size * 0.14 + 'px';
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
-
-        const boxH = size * 1.2;
-        if (reveal < 1) {
-          c.beginPath();
-          c.rect(-textWidth, -boxH, textWidth * 2 * eased, boxH * 2);
-          c.clip();
+        const measured = ctx.measureText(content).width;
+        const maxWidth = single ? width * 0.9 : width * Math.min(0.46, cell[2] * 0.72);
+        if (measured > maxWidth && measured > 0) {
+          size *= maxWidth / measured;
+          ctx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
+          if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.14 + 'px';
         }
+        const textWidth = ctx.measureText(content).width;
+        ctx.restore();
 
-        if (style === 'inverse') {
-          c.fillStyle = colors.invBg;
-          const padX = size * 0.22;
-          const padY = size * 0.12;
-          c.fillRect(-textWidth / 2 - padX, -boxH / 2 - padY, textWidth + padX * 2, boxH + padY * 2);
-          c.fillStyle = colors.invText;
-          c.fillText(content, 0, 0);
+        tempGeom.w = Math.max(1, textWidth);
+        tempGeom.h = Math.max(1, size * TEXT_SCALE_Y * 1.1);
+        if (single) {
+          // Position de base LOCKÉE CENTRÉE (zéro offset X/Y)
+          tempGeom.x = (width - tempGeom.w) / 2;
+          tempGeom.y = (height - tempGeom.h) / 2;
         } else {
-          if (style === 'contour' || style === 'mixte') {
-            c.strokeStyle = colors.stroke;
-            c.lineWidth = Math.max(2, size * 0.04);
-            c.strokeText(content, 0, 0);
-          }
-          if (style === 'plein' || style === 'mixte') {
-            c.fillStyle = colors.fill;
-            c.fillText(content, 0, 0);
-          }
+          tempGeom.x = cell[0] * width - tempGeom.w / 2;
+          tempGeom.y = cell[1] * height - tempGeom.h / 2;
         }
-        c.restore();
-      });
+
+        withLayerCanvas(
+          ctx,
+          layer,
+          state,
+          tempGeom,
+          width,
+          height,
+          now,
+          audioFrame,
+          energyFactor,
+          (c, g) => {
+            c.save();
+            c.translate(g.x + g.w / 2, g.y + g.h / 2);
+            c.scale(1, TEXT_SCALE_Y);
+            c.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
+            if ('letterSpacing' in c) c.letterSpacing = size * 0.14 + 'px';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+
+            const boxH = size * 1.25;
+            if (reveal < 1) {
+              c.beginPath();
+              c.rect(-textWidth, -boxH, textWidth * 2 * eased, boxH * 2);
+              c.clip();
+            }
+
+            c.fillStyle = fill;
+            c.fillText(content, 0, 0);
+            c.restore();
+          },
+          i,
+          cells.length,
+          false,
+        );
+      }
     }
 
-    /** Dessine une couche filtre (texture ou effet généré). */
-    function drawFilterLayer(ctx, sourceCanvas, layer, width, height, now, dimFactor, energyFactor) {
-      ensureFx(width, height);
+    /**
+     * Rendu plein écran animé d'une texture overlay grunge (`assets/overlay/` ou `assets/textures/`).
+     * Surdimensionné à `1.12×` en mode `cover` pour que les mouvements (`derive`, `pulse`,
+     * `beat-flip`, `glitch`) ne découvrent jamais les bords de l'écran.
+     */
+    function drawOverlayTextureLayer(ctx, layer, width, height, now, energyFactor) {
+      const img = layer.asset ? assets.image(layer.asset) : null;
+      if (!img) return;
       const beat = beatStateOf(layer.id);
-      let alpha = layer.opacity * dimFactor;
+      const texture = screenTexture(img, layer.asset, width, height);
+
+      let alpha = layer.opacity;
       if (layer.beat === 'strobe' && now < beat.strobeUntil) alpha *= 0.15;
 
-      const img = layer.asset ? assets.image(layer.asset) : null;
-      if (img) {
-        const texture = screenTexture(img, layer.asset, width, height);
-        tempGeom.w = width;
-        tempGeom.h = height;
-        computePlacement(layer, width, height, tempGeom);
-        withLayerCanvas(ctx, layer, tempGeom, width, height, now, dimFactor, energyFactor, (c) => {
-          c.drawImage(texture, 0, 0, width, height);
-        });
-        return;
+      let scale = 1.12;
+      let dx = 0;
+      let dy = 0;
+      let flipX = 1;
+      let flipY = 1;
+
+      if (layer.anim === 'derive') {
+        dx = Math.sin(now * 0.00055 + beat.phase) * width * 0.045;
+        dy = Math.cos(now * 0.00042 + beat.phase) * height * 0.04;
+      } else if (layer.anim === 'pulse') {
+        const env = Math.max(0, 1 - (now - beat.pulseAt) / 300);
+        scale = 1.12 + 0.09 * energyFactor * env * env;
+      } else if (layer.anim === 'beat-flip') {
+        flipX = beat.flipStep === 1 || beat.flipStep === 2 ? -1 : 1;
+        flipY = beat.flipStep === 2 || beat.flipStep === 3 ? -1 : 1;
+      } else if (layer.anim === 'glitch') {
+        const strong = Math.max(0, 1 - (now - beat.glitchAt) / 220);
+        dx = Math.sin(now * 0.06 + beat.phase) * (4 + 22 * strong * energyFactor);
+        scale = 1.14;
       }
-      if (!layer.filter) return;
 
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      ctx.globalCompositeOperation = layer.blend || 'source-over';
+      ctx.globalCompositeOperation = layer.blend === 'mask' ? 'screen' : layer.blend || 'screen';
+      ctx.translate(width / 2 + dx, height / 2 + dy);
+      ctx.scale(scale * flipX, scale * flipY);
+      ctx.drawImage(texture, -width / 2, -height / 2, width, height);
+      ctx.restore();
+    }
+
+    function drawFilterLayer(ctx, sourceCanvas, layer, state, width, height, now, audioFrame, energyFactor) {
+      ensureFx(width, height);
+      const beat = beatStateOf(layer.id);
+      let alpha = layer.opacity;
+      if (layer.beat === 'strobe' && now < beat.strobeUntil) alpha *= 0.15;
+
+      if (layer.asset) {
+        drawOverlayTextureLayer(ctx, layer, width, height, now, energyFactor);
+        return;
+      }
+      if (!layer.filter || layer.filter === 'overlay-tex') return;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.globalCompositeOperation = layer.blend === 'mask' ? 'source-over' : layer.blend || 'source-over';
 
       if (layer.filter === 'scanlines') {
         if (!fx.scanlines) {
@@ -802,7 +957,6 @@
         ctx.fillStyle = '#808080';
         ctx.fillRect(0, 0, width, height);
       } else if (layer.filter === 'teinte-rose' || layer.filter === 'teinte-noir' || layer.filter === 'teinte-blanc') {
-        ctx.globalCompositeOperation = layer.blend || 'source-over';
         ctx.fillStyle =
           layer.filter === 'teinte-rose'
             ? GVJ.PALETTE.pink
@@ -815,14 +969,15 @@
     }
 
     /**
-     * Applique les 9 FX Pads actifs (Hold manuel + Auto-FX burst) en post-traitement 60 FPS.
+     * Applique les 9 FX Pads (Hold manuel + Auto-FX) à 60 FPS.
+     * FLASH ROSE, FLASH BLANC et FLASH NOIR s'appliquent STRICTEMENT en `overlay` Photoshop.
      */
     function drawFxPads(ctx, sourceCanvas, state, width, height, now, audioFrame) {
       ensureFx(width, height);
       const hold = (state.master && state.master.hold) || {};
       const isActive = (id) => Boolean(hold[id] || autoFxKey === id);
 
-      // 7. MIROIR : symétrie gauche/droite (ou 4 quadrants sur gros kick)
+      // 7. MIROIR
       if (isActive('miroir')) {
         grabFrame(sourceCanvas);
         const halfW = width / 2;
@@ -831,7 +986,6 @@
         ctx.save();
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
-        // Moitié droite = miroir de la moitié gauche
         ctx.save();
         ctx.translate(width, 0);
         ctx.scale(-1, 1);
@@ -848,7 +1002,7 @@
         ctx.restore();
       }
 
-      // 5. GLITCH CUT : cisaillement horizontal en 8 tranches + aberration rose/blanc
+      // 5. GLITCH CUT
       if (isActive('glitchCut')) {
         grabFrame(sourceCanvas);
         const slices = 8;
@@ -860,24 +1014,14 @@
         ctx.globalCompositeOperation = 'source-over';
         for (let s = 0; s < slices; s += 1) {
           const offset = Math.sin(now * 0.08 + s * 3.17) * amp;
-          ctx.drawImage(
-            fx.canvas,
-            0,
-            s * srcSliceH,
-            fx.canvas.width,
-            srcSliceH,
-            offset,
-            s * dstSliceH,
-            width,
-            dstSliceH + 1,
-          );
+          ctx.drawImage(fx.canvas, 0, s * srcSliceH, fx.canvas.width, srcSliceH, offset, s * dstSliceH, width, dstSliceH + 1);
         }
         drawTintedCopy(ctx, GVJ.PALETTE.pink, -10, 0.55, width, height);
         drawTintedCopy(ctx, GVJ.PALETTE.white, 10, 0.35, width, height);
         ctx.restore();
       }
 
-      // 8. DUOTONE : bichromie extrême GOTHAM (#141414 + #FF1AAC), 100 % GPU canvas
+      // 8. DUOTONE
       if (isActive('duotone')) {
         grabFrame(sourceCanvas);
         ctx.save();
@@ -895,7 +1039,7 @@
         ctx.restore();
       }
 
-      // 2. INVERT : négatif instantané plein cadre
+      // 2. INVERT
       if (isActive('invert')) {
         ctx.save();
         ctx.globalAlpha = 1;
@@ -905,55 +1049,74 @@
         ctx.restore();
       }
 
-      // 1. FLASH ROSE (Hold manuel direct ; Auto-FX passe par FlashGuard/StrobeBudget)
+      // 1. FLASH ROSE (calque OVERLAY Photoshop — 2 passes 0.95 + 0.55)
       if (hold.flash) {
         ctx.save();
-        ctx.globalAlpha = 0.96;
-        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalCompositeOperation = 'overlay';
         ctx.fillStyle = GVJ.PALETTE.pink;
+        ctx.globalAlpha = 0.95;
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = 0.55;
         ctx.fillRect(0, 0, width, height);
         ctx.restore();
       }
 
-      // 4. FLASH BLANC (Hold manuel direct ; Auto-FX passe par FlashGuard/StrobeBudget)
+      // 4. FLASH BLANC (calque OVERLAY Photoshop — 2 passes 0.95 + 0.55)
       if (hold.flashWhite) {
         ctx.save();
-        ctx.globalAlpha = 0.96;
-        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalCompositeOperation = 'overlay';
         ctx.fillStyle = GVJ.PALETTE.white;
+        ctx.globalAlpha = 0.95;
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = 0.55;
         ctx.fillRect(0, 0, width, height);
         ctx.restore();
       }
 
-      // 3. STROBE & bursts auto flash/flashWhite (strictement bridés par StrobeBudget)
-      if (flashGuard) flashGuard.draw(ctx, width, height);
-
-      // 9. BLACK CUT : coupure noire sèche instantanée
-      if (isActive('blackCut')) {
+      // 9. FLASH NOIR (calque OVERLAY Photoshop — 2 passes 1.0 + 0.7)
+      if (hold.blackCut) {
         ctx.save();
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalCompositeOperation = 'overlay';
         ctx.fillStyle = '#000000';
+        ctx.globalAlpha = 1.0;
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = 0.7;
         ctx.fillRect(0, 0, width, height);
         ctx.restore();
       }
+
+      // 3. STROBE & bursts auto flash / flashWhite / blackCut (mode OVERLAY + StrobeBudget)
+      if (flashGuard) flashGuard.draw(ctx, width, height);
     }
 
-    /** Dessine la pile de calques non-filtres + bandeau DJ de secours. */
-    function drawContentLayers(ctx, state, width, height, now, energyFactor) {
+    /**
+     * Pipeline de contenu v0.6.0 :
+     *   2. CYBER & GRAFF (`plane === 'back'`)
+     *   3. SYMBOLES & TEXTES (+ DJ de secours)
+     *   4. CYBER & GRAFF (`plane === 'front'`)
+     */
+    function drawContentLayers(ctx, sourceCanvas, state, width, height, now, audioFrame, energyFactor) {
+      // Passe 2 : CYBER & GRAFF DERRIÈRE
+      for (let i = 0; i < state.layers.length; i += 1) {
+        const layer = state.layers[i];
+        if (!layer.visible || layer.kind !== 'cyber-graff' || layer.plane === 'front') continue;
+        drawImageLayer(ctx, sourceCanvas, layer, state, width, height, now, audioFrame, energyFactor);
+      }
+
+      // Passe 3 : SYMBOLES & TEXTES
       let hasVisibleDjLayer = false;
       for (let i = 0; i < state.layers.length; i += 1) {
         const layer = state.layers[i];
-        if (!layer.visible || layer.kind === 'filtre') continue;
+        if (!layer.visible || layer.kind === 'filtre' || layer.kind === 'cyber-graff') continue;
         if (layer.dj && layer.content) hasVisibleDjLayer = true;
         if (layer.kind === 'texte') {
-          drawTextLayer(ctx, layer, state, width, height, now, 1, energyFactor);
+          drawTextLayer(ctx, layer, state, width, height, now, audioFrame, energyFactor);
         } else {
-          drawImageLayer(ctx, layer, state, width, height, now, 1, energyFactor);
+          drawImageLayer(ctx, sourceCanvas, layer, state, width, height, now, audioFrame, energyFactor);
         }
       }
 
-      // Bandeau DJ EN COURS de secours si les 6 calques sont pleins.
+      // Texte DJ EN COURS de secours (PLEIN, étiré 1.8) si les 6 calques sont occupés
       if (!hasVisibleDjLayer && state.dj && state.dj.visible && state.dj.name) {
         drawTextLayer(
           ctx,
@@ -961,36 +1124,49 @@
             id: '__dj_fallback__',
             kind: 'texte',
             content: state.dj.name,
-            pos: 'bottom',
+            pos: 'center',
             posX: 0,
             posY: 0,
             scale: 0.95,
-            scaleY: 1.15,
             rotation: 0,
             opacity: 1,
             blend: 'source-over',
             beat: 'none',
+            layout: 'un',
             anim: 'fixe',
             color: 'auto',
-            style: 'inverse',
+            style: 'plein',
+            dj: true,
           },
           state,
           width,
           height,
           now,
-          1,
+          audioFrame,
           1,
         );
       }
-    }
 
-    /** Dessine les couches filtres (si `master.bypassFx` est faux). */
-    function drawFilterLayers(ctx, sourceCanvas, state, width, height, now, energyFactor) {
-      if (state.master && state.master.bypassFx) return;
+      // Passe 4 : CYBER & GRAFF DEVANT (surcouche)
       for (let i = 0; i < state.layers.length; i += 1) {
         const layer = state.layers[i];
-        if (!layer.visible || layer.kind !== 'filtre') continue;
-        drawFilterLayer(ctx, sourceCanvas, layer, width, height, now, 1, energyFactor);
+        if (!layer.visible || layer.kind !== 'cyber-graff' || layer.plane !== 'front') continue;
+        drawImageLayer(ctx, sourceCanvas, layer, state, width, height, now, audioFrame, energyFactor);
+      }
+    }
+
+    function drawFilterLayers(ctx, sourceCanvas, state, width, height, now, audioFrame, energyFactor) {
+      // 1. Filtres de traitement (scanlines, halation, vhs, etc.)
+      for (let i = 0; i < state.layers.length; i += 1) {
+        const layer = state.layers[i];
+        if (!layer.visible || layer.kind !== 'filtre' || layer.asset) continue;
+        drawFilterLayer(ctx, sourceCanvas, layer, state, width, height, now, audioFrame, energyFactor);
+      }
+      // 2. Overlays grunge (`assets/overlay/` et textures) tout au-dessus avant Grain & 9 FX Pads
+      for (let i = 0; i < state.layers.length; i += 1) {
+        const layer = state.layers[i];
+        if (!layer.visible || layer.kind !== 'filtre' || !layer.asset) continue;
+        drawOverlayTextureLayer(ctx, layer, width, height, now, energyFactor);
       }
     }
 
@@ -1009,8 +1185,9 @@
 
   GVJ.Render = {
     LAYOUT_CELLS: LAYOUT_CELLS,
+    TEXT_SCALE_Y: TEXT_SCALE_Y,
     resolveImageColor: resolveImageColor,
-    resolveTextColors: resolveTextColors,
+    resolveTextColor: resolveTextColor,
     computePlacement: computePlacement,
     createRenderer: createRenderer,
   };

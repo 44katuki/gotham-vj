@@ -1,6 +1,6 @@
 /**
- * GOTHAM VJ — contrôleur : panneau Calques permanent (haut → bas, AZERTY A Z E R T Y)
- * et inspecteur compact côte à côte avec étirement vertical `scaleY`, couleur et auto-switch.
+ * GOTHAM VJ — contrôleur : panneau CALQUES permanent (AZERTY A Z E R T Y)
+ * et inspecteur 100 % icônes SVG façon Illustrator (ZÉRO menu déroulant `<select>`).
  */
 (function (GVJ) {
   'use strict';
@@ -8,6 +8,51 @@
   const C = GVJ.Ctrl;
   const $ = C.$;
   const AZERTY_KEYS = ['A', 'Z', 'E', 'R', 'T', 'Y'];
+
+  // --- Bibliothèque d'icônes SVG plates façon Illustrator (18x18 / 14x14) --
+
+  const LAYOUT_SVGS = {
+    un: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1" y="1" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.4"/><rect x="6" y="6" width="6" height="6"/></svg>',
+    coins: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1" y="1" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.4"/><rect x="3" y="3" width="4" height="4"/><rect x="11" y="3" width="4" height="4"/><rect x="3" y="11" width="4" height="4"/><rect x="11" y="11" width="4" height="4"/></svg>',
+    six: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="2" y="4" width="3.5" height="3.5"/><rect x="7.25" y="4" width="3.5" height="3.5"/><rect x="12.5" y="4" width="3.5" height="3.5"/><rect x="2" y="10.5" width="3.5" height="3.5"/><rect x="7.25" y="10.5" width="3.5" height="3.5"/><rect x="12.5" y="10.5" width="3.5" height="3.5"/></svg>',
+    huit: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1.5" y="4" width="2.8" height="3.5"/><rect x="5.6" y="4" width="2.8" height="3.5"/><rect x="9.7" y="4" width="2.8" height="3.5"/><rect x="13.8" y="4" width="2.8" height="3.5"/><rect x="1.5" y="10.5" width="2.8" height="3.5"/><rect x="5.6" y="10.5" width="2.8" height="3.5"/><rect x="9.7" y="10.5" width="2.8" height="3.5"/><rect x="13.8" y="10.5" width="2.8" height="3.5"/></svg>',
+    neuf: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="2" y="2" width="3.5" height="3.5"/><rect x="7.25" y="2" width="3.5" height="3.5"/><rect x="12.5" y="2" width="3.5" height="3.5"/><rect x="2" y="7.25" width="3.5" height="3.5"/><rect x="7.25" y="7.25" width="3.5" height="3.5"/><rect x="12.5" y="7.25" width="3.5" height="3.5"/><rect x="2" y="12.5" width="3.5" height="3.5"/><rect x="7.25" y="12.5" width="3.5" height="3.5"/><rect x="12.5" y="12.5" width="3.5" height="3.5"/></svg>',
+  };
+
+  const ALIGN_SVGS = {
+    tl: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1" y="1" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45"/><rect x="3" y="3" width="5" height="5"/></svg>',
+    center: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1" y="1" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45"/><line x1="9" y1="2" x2="9" y2="16" stroke="currentColor" stroke-width="1" opacity="0.45"/><line x1="2" y1="9" x2="16" y2="9" stroke="currentColor" stroke-width="1" opacity="0.45"/><rect x="6" y="6" width="6" height="6"/></svg>',
+    tr: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1" y="1" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45"/><rect x="10" y="3" width="5" height="5"/></svg>',
+    bl: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1" y="1" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45"/><rect x="3" y="10" width="5" height="5"/></svg>',
+    bottom: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1" y="1" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45"/><rect x="4" y="11" width="10" height="4"/></svg>',
+    br: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="1" y="1" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45"/><rect x="10" y="10" width="5" height="5"/></svg>',
+  };
+
+  const PLANE_SVGS = {
+    back: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="2" y="2" width="9" height="9"/><rect x="7" y="7" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+    front: '<svg viewBox="0 0 18 18" fill="currentColor"><rect x="2" y="2" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.65"/><rect x="7" y="7" width="9" height="9"/></svg>',
+  };
+
+  const ANIM_SVGS = {
+    fixe: '<svg viewBox="0 0 14 14" fill="currentColor"><rect x="4" y="4" width="6" height="6"/></svg>',
+    pulse: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="4.5" y="4.5" width="5" height="5" fill="currentColor"/><rect x="1.5" y="1.5" width="11" height="11"/></svg>',
+    flash: '<svg viewBox="0 0 14 14" fill="currentColor"><polygon points="8,1 2,8 7,8 6,13 12,6 7,6"/></svg>',
+    derive: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="1,9 4,4 9,10 13,5"/></svg>',
+    zoom: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><polyline points="1,5 1,1 5,1"/><polyline points="9,1 13,1 13,5"/><polyline points="13,9 13,13 9,13"/><polyline points="5,13 1,13 1,9"/></svg>',
+    glitch: '<svg viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="2" width="9" height="2.2"/><rect x="4" y="6" width="9" height="2.2"/><rect x="1" y="10" width="8" height="2.2"/></svg>',
+    defile: '<svg viewBox="0 0 14 14" fill="currentColor"><rect x="1" y="5" width="3" height="4" opacity="0.35"/><rect x="5.5" y="5" width="3" height="4" opacity="0.65"/><rect x="10" y="4" width="3" height="6"/></svg>',
+    tourne: '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M11 7A4 4 0 1 1 8.5 3.3"/><polyline points="8,1 11,3.5 8.5,5.5" fill="currentColor" stroke="none"/></svg>',
+    'beat-flip': '<svg viewBox="0 0 14 14" fill="currentColor"><polygon points="1,2 6,7 1,12"/><rect x="6.5" y="1" width="1" height="12" opacity="0.5"/><polygon points="13,2 8,7 13,12" opacity="0.55"/></svg>',
+  };
+
+  function makeIconBtn(svg, label, title, isMini) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'icon-btn' + (isMini ? ' mini' : '');
+    if (title) btn.title = title;
+    btn.innerHTML = svg + (label ? '<span>' + label + '</span>' : '');
+    return btn;
+  }
 
   function formatValue(value, step) {
     return step < 0.1 ? Number(value).toFixed(2) : String(Math.round(Number(value)));
@@ -44,20 +89,6 @@
     return wrap;
   }
 
-  function makeSelect(id, options, value, onChange) {
-    const select = document.createElement('select');
-    select.id = id;
-    for (const option of options) {
-      const node = document.createElement('option');
-      node.value = option.value;
-      node.textContent = option.label;
-      if (option.value === value) node.selected = true;
-      select.appendChild(node);
-    }
-    select.addEventListener('change', () => onChange(select.value));
-    return select;
-  }
-
   function renderLayerList() {
     const list = $('layer-list');
     if (!list) return;
@@ -67,12 +98,12 @@
     if (!total) {
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = 'Pile vide — ajouter un calque ci-dessus.';
+      empty.textContent = 'PILE VIDE — AJOUTER UN CALQUE CI-DESSUS.';
       list.appendChild(empty);
       return;
     }
 
-    // Ordre intuitif du HAUT vers le BAS : la couche du dessus est en haut.
+    // Ordre du HAUT vers le BAS (A Z E R T Y)
     for (let visual = 0; visual < total; visual += 1) {
       const index = total - 1 - visual;
       const layer = C.state.layers[index];
@@ -85,7 +116,7 @@
       const badgeKey = document.createElement('span');
       badgeKey.className = 'layer-key';
       badgeKey.textContent = AZERTY_KEYS[visual] || String(visual + 1);
-      badgeKey.title = 'Touche ' + badgeKey.textContent + ' : afficher / masquer';
+      badgeKey.title = 'TOUCHE ' + badgeKey.textContent + ' : AFFICHER / MASQUER';
 
       const swatch = document.createElement('span');
       swatch.className = 'swatch';
@@ -119,18 +150,17 @@
         djBadge.className = 'layer-badge';
         djBadge.textContent = 'DJ';
         row.appendChild(djBadge);
-      } else if (layer.autoSwitch && GVJ.ASSET_KINDS.indexOf(layer.kind) !== -1) {
-        const autoBadge = document.createElement('span');
-        autoBadge.className = 'layer-badge';
-        autoBadge.textContent = 'AUTO';
-        row.appendChild(autoBadge);
+      } else if (layer.kind === 'cyber-graff') {
+        const plBadge = document.createElement('span');
+        plBadge.className = 'layer-badge';
+        plBadge.textContent = layer.plane === 'front' ? 'DEVANT' : 'FOND';
+        row.appendChild(plBadge);
       }
 
       const vis = document.createElement('button');
       vis.type = 'button';
       vis.textContent = layer.visible ? 'ON' : 'OFF';
       vis.classList.toggle('active', layer.visible);
-      vis.title = 'Afficher / masquer (' + badgeKey.textContent + ')';
       vis.addEventListener('click', (event) => {
         event.stopPropagation();
         C.toggleVisible(layer.id);
@@ -139,7 +169,7 @@
       const up = document.createElement('button');
       up.type = 'button';
       up.textContent = '↑';
-      up.title = 'Monter (au-dessus)';
+      up.title = 'MONTER';
       up.disabled = index === total - 1;
       up.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -149,7 +179,7 @@
       const down = document.createElement('button');
       down.type = 'button';
       down.textContent = '↓';
-      down.title = 'Descendre (en dessous)';
+      down.title = 'DESCENDRE';
       down.disabled = index === 0;
       down.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -160,7 +190,7 @@
       del.type = 'button';
       del.textContent = '×';
       del.className = 'danger';
-      del.title = 'Supprimer le calque';
+      del.title = 'SUPPRIMER';
       del.addEventListener('click', (event) => {
         event.stopPropagation();
         C.removeLayer(layer.id);
@@ -175,6 +205,7 @@
     }
   }
 
+  /** Inspecteur de calque : 100 % icônes plates & boutons directs, ZÉRO `<select>`. */
   function renderLayerPanel(force) {
     const panel = $('layer-panel');
     if (!panel) return;
@@ -183,7 +214,7 @@
       panel.textContent = '';
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = 'Sélectionner un calque pour ses réglages.';
+      empty.textContent = 'SÉLECTIONNER UN CALQUE POUR SES RÉGLAGES.';
       panel.appendChild(empty);
       C.panelLayerId = '';
       return;
@@ -195,6 +226,7 @@
     C.panelLayerId = layer.id;
     panel.textContent = '';
 
+    // En-tête inspecteur
     const head = document.createElement('div');
     head.className = 'row nowrap';
     head.style.marginBottom = '6px';
@@ -202,7 +234,6 @@
     title.style.flex = '1';
     title.style.fontSize = '10px';
     title.style.letterSpacing = '0.14em';
-    title.style.textTransform = 'uppercase';
     title.textContent = (GVJ.KIND_LABELS[layer.kind] || layer.kind) + ' · ' + C.layerLabel(layer);
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -210,7 +241,7 @@
     remove.style.flex = '0 0 auto';
     remove.style.padding = '4px 8px';
     remove.style.fontSize = '9px';
-    remove.textContent = 'Suppr';
+    remove.textContent = 'SUPPR';
     remove.addEventListener('click', () => C.removeLayer(layer.id));
     head.appendChild(title);
     head.appendChild(remove);
@@ -219,113 +250,144 @@
     const grid = document.createElement('div');
     grid.className = 'inspector-grid';
 
-    // Effet pour les filtres
-    if (layer.kind === 'filtre') {
+    const isOverlayTex = layer.kind === 'filtre' && (layer.filter === 'overlay-tex' || Boolean(layer.asset));
+
+    // 1. FILTRE : grille directe de boutons d'effets (zéro <select>)
+    if (layer.kind === 'filtre' && !isOverlayTex) {
       const wrap = document.createElement('div');
       wrap.className = 'inspector-full';
       const label = document.createElement('span');
       label.className = 'field-label';
       label.textContent = 'EFFET';
-      const options = [{ value: '', label: 'Texture (asset)' }].concat(
-        GVJ.FILTERS.map((id) => ({ value: id, label: GVJ.FILTER_LABELS[id] })),
-      );
+      const fgrid = document.createElement('div');
+      fgrid.className = 'row tight';
+      fgrid.id = 'layer-filter-row';
+      for (const id of GVJ.FILTERS) {
+        if (id === 'overlay-tex') continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.filter = id;
+        btn.textContent = GVJ.FILTER_LABELS[id];
+        btn.style.padding = '4px 6px';
+        btn.style.fontSize = '8px';
+        btn.classList.toggle('active', layer.filter === id);
+        btn.addEventListener('click', () => C.patchSelected({ filter: id, asset: null }));
+        fgrid.appendChild(btn);
+      }
       wrap.appendChild(label);
-      wrap.appendChild(
-        makeSelect('layer-filter', options, layer.filter || '', (value) => {
-          C.patchSelected({ filter: value || null });
-        }),
-      );
+      wrap.appendChild(fgrid);
       grid.appendChild(wrap);
     }
 
-    // Champ texte + Style + Étirement vertical `scaleY` pour texte
+    // 2. TEXTE : champ texte atomique (style PLEIN + étirement 1.8 fixe)
     if (layer.kind === 'texte') {
       const wrap = document.createElement('div');
       wrap.className = 'inspector-full';
       const label = document.createElement('span');
       label.className = 'field-label';
-      label.textContent = layer.dj ? 'TEXTE (DJ PROTÉGÉ)' : 'TEXTE';
+      label.textContent = layer.dj ? 'TEXTE DJ (PROTÉGÉ · PLEIN 1.8)' : 'TEXTE (PLEIN · ÉTIREMENT 1.8)';
       const input = document.createElement('input');
       input.type = 'text';
       input.id = 'layer-content';
       input.className = 'text-input';
       input.maxLength = 120;
       input.value = layer.content;
-      input.placeholder = 'Taper un texte…';
-      input.addEventListener('input', () => {
-        C.patchSelected({ content: input.value });
-        if (layer.dj) C.commit({ dj: { name: input.value } });
-      });
+      input.placeholder = 'TAPER UN TEXTE…';
+      input.addEventListener('input', () => C.updateSelectedTextContent(input.value));
       input.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') input.blur();
       });
       wrap.appendChild(label);
       wrap.appendChild(input);
-
-      const styleLabel = document.createElement('span');
-      styleLabel.className = 'field-label';
-      styleLabel.textContent = 'STYLE';
-      const styles = document.createElement('div');
-      styles.className = 'row tight';
-      styles.id = 'layer-style-row';
-      for (const style of GVJ.STYLES) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.dataset.style = style;
-        btn.textContent = GVJ.STYLE_LABELS[style];
-        btn.style.padding = '4px 7px';
-        btn.style.fontSize = '9px';
-        btn.classList.toggle('active', layer.style === style);
-        btn.addEventListener('click', () => {
-          C.textStyle = style;
-          C.patchSelected({ style: style });
-        });
-        styles.appendChild(btn);
-      }
-      wrap.appendChild(styleLabel);
-      wrap.appendChild(styles);
-
-      // Slider ÉTIREMENT VERTICAL (scaleY) + bouton reset 1.15
-      const syRow = document.createElement('div');
-      syRow.className = 'row nowrap';
-      syRow.style.marginTop = '6px';
-      syRow.style.alignItems = 'flex-end';
-      const sySlider = makeSlider(
-        'layer-scaley',
-        'ÉTIREMENT VERTICAL',
-        typeof layer.scaleY === 'number' ? layer.scaleY : 1.15,
-        0.5,
-        3.0,
-        0.05,
-        (v) => C.patchSelected({ scaleY: v }),
-      );
-      sySlider.style.flex = '1';
-      sySlider.style.margin = '0';
-      const syReset = document.createElement('button');
-      syReset.type = 'button';
-      syReset.textContent = '1.15';
-      syReset.style.flex = '0 0 auto';
-      syReset.style.padding = '4px 7px';
-      syReset.style.fontSize = '9px';
-      syReset.title = 'Réinitialiser à 1.15';
-      syReset.addEventListener('click', () => C.patchSelected({ scaleY: 1.15 }));
-      syRow.appendChild(sySlider);
-      syRow.appendChild(syReset);
-      wrap.appendChild(syRow);
-
       grid.appendChild(wrap);
     }
 
-    // Couleur (Auto / Rose / Blanc / Noir) pour assets & textes
+    // 3. CYBER & GRAFF : PLAN (DERRIÈRE / DEVANT) avec icônes SVG
+    if (layer.kind === 'cyber-graff') {
+      const wrap = document.createElement('div');
+      wrap.className = 'inspector-full';
+      const label = document.createElement('span');
+      label.className = 'field-label';
+      label.textContent = 'PLAN (DERRIÈRE / DEVANT)';
+      const row = document.createElement('div');
+      row.className = 'row tight';
+      row.id = 'layer-plane-row';
+      for (const pl of GVJ.PLANES) {
+        const btn = makeIconBtn(PLANE_SVGS[pl], GVJ.PLANE_LABELS[pl], GVJ.PLANE_LABELS[pl], true);
+        btn.dataset.plane = pl;
+        btn.classList.toggle('active', (layer.plane || 'back') === pl);
+        btn.addEventListener('click', () => C.patchSelected({ plane: pl }));
+        row.appendChild(btn);
+      }
+      wrap.appendChild(label);
+      wrap.appendChild(row);
+      grid.appendChild(wrap);
+    }
+
+    // 4. SYMBOLES & TEXTE : DISPOSITION (5 icônes SVG 1 / 4 / 6 / 8 / 9)
+    if (layer.kind === 'symbole' || layer.kind === 'texte') {
+      const wrap = document.createElement('div');
+      wrap.className = 'inspector-full';
+      const label = document.createElement('span');
+      label.className = 'field-label';
+      label.textContent = 'DISPOSITION (GRILLE)';
+      const row = document.createElement('div');
+      row.className = 'row tight';
+      row.id = 'layer-layout-row';
+      for (const lid of GVJ.LAYOUTS) {
+        const btn = makeIconBtn(LAYOUT_SVGS[lid], GVJ.LAYOUT_LABELS[lid], 'GRILLE ' + GVJ.LAYOUT_LABELS[lid], false);
+        btn.dataset.layout = lid;
+        btn.classList.toggle('active', layer.layout === lid);
+        btn.addEventListener('click', () => C.patchSelected({ layout: lid }));
+        row.appendChild(btn);
+      }
+      wrap.appendChild(label);
+      wrap.appendChild(row);
+      grid.appendChild(wrap);
+    }
+
+    // 5. ALIGNEMENT façon Illustrator (SYMBOLES en vue 1 uniquement ; TEXTE toujours locké centré)
+    if (layer.kind === 'symbole') {
+      const wrap = document.createElement('div');
+      wrap.className = 'inspector-full';
+      wrap.id = 'layer-align-wrap';
+      if (layer.layout !== 'un') wrap.classList.add('hidden');
+      const label = document.createElement('span');
+      label.className = 'field-label';
+      label.textContent = 'ALIGNEMENT';
+      const row = document.createElement('div');
+      row.className = 'row tight';
+      row.id = 'layer-pos-row';
+      const alignTitles = {
+        tl: 'HAUT-GAUCHE',
+        center: 'CENTRE',
+        tr: 'HAUT-DROITE',
+        bl: 'BAS-GAUCHE',
+        bottom: 'BAS-CENTRE',
+        br: 'BAS-DROITE',
+      };
+      for (const pos of GVJ.POSITIONS) {
+        const btn = makeIconBtn(ALIGN_SVGS[pos], '', alignTitles[pos], false);
+        btn.dataset.pos = pos;
+        btn.classList.toggle('active', layer.pos === pos);
+        btn.addEventListener('click', () => C.patchSelected({ pos: pos }));
+        row.appendChild(btn);
+      }
+      wrap.appendChild(label);
+      wrap.appendChild(row);
+      grid.appendChild(wrap);
+    }
+
+    // 6. COULEUR (symboles, cyber-graff, texte)
     if (layer.kind !== 'filtre') {
-      const colorWrap = document.createElement('div');
-      colorWrap.className = 'inspector-full';
-      const colorLabel = document.createElement('span');
-      colorLabel.className = 'field-label';
-      colorLabel.textContent = 'COULEUR';
-      const colorRow = document.createElement('div');
-      colorRow.className = 'row tight';
-      colorRow.id = 'layer-color-row';
+      const wrap = document.createElement('div');
+      wrap.className = 'inspector-full';
+      const label = document.createElement('span');
+      label.className = 'field-label';
+      label.textContent = 'COULEUR';
+      const row = document.createElement('div');
+      row.className = 'row tight';
+      row.id = 'layer-color-row';
       for (const col of GVJ.COLORS) {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -335,186 +397,124 @@
         btn.style.fontSize = '9px';
         btn.classList.toggle('active', (layer.color || 'auto') === col);
         btn.addEventListener('click', () => C.patchSelected({ color: col }));
-        colorRow.appendChild(btn);
+        row.appendChild(btn);
       }
-      colorWrap.appendChild(colorLabel);
-      colorWrap.appendChild(colorRow);
-      grid.appendChild(colorWrap);
+      wrap.appendChild(label);
+      wrap.appendChild(row);
+      grid.appendChild(wrap);
     }
 
-    // Position rapide (non-filtres)
-    if (layer.kind !== 'filtre') {
-      const posWrap = document.createElement('div');
-      posWrap.className = 'inspector-full';
-      const posLabel = document.createElement('span');
-      posLabel.className = 'field-label';
-      posLabel.textContent = 'POSITION';
-      const positions = document.createElement('div');
-      positions.className = 'pos-row';
-      positions.id = 'layer-pos-row';
-      const zones = [
-        { id: 'tl', label: '↖' },
-        { id: 'center', label: '●' },
-        { id: 'tr', label: '↗' },
-        { id: 'bl', label: '↙' },
-        { id: 'bottom', label: '↓' },
-        { id: 'br', label: '↘' },
-      ];
-      for (const zone of zones) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'pos-btn';
-        btn.dataset.pos = zone.id;
-        btn.textContent = zone.label;
-        btn.classList.toggle('active', layer.pos === zone.id);
-        btn.addEventListener('click', () => C.patchSelected({ pos: zone.id }));
-        positions.appendChild(btn);
-      }
-      posWrap.appendChild(posLabel);
-      posWrap.appendChild(positions);
-      grid.appendChild(posWrap);
-    }
-
-    // Sliders 2 colonnes
+    // 7. SLIDERS propres selon le type (ZÉRO Offset X/Y sur SYMBOLE et CYBER & GRAFF)
     grid.appendChild(
-      makeSlider('layer-opacity', 'OPACITÉ', layer.opacity, 0, 1, 0.01, (v) => C.patchSelected({ opacity: v })),
+      makeSlider('layer-opacity', 'OPACITÉ (BASE)', layer.opacity, 0, 1, 0.01, (v) => C.patchSelected({ opacity: v })),
     );
-    if (layer.kind !== 'filtre') {
+    if (layer.kind === 'cyber-graff') {
       grid.appendChild(
-        makeSlider('layer-scale', 'ÉCHELLE', layer.scale, 0.05, 2, 0.01, (v) => C.patchSelected({ scale: v })),
+        makeSlider('layer-scale', 'ÉCHELLE (1.10 → 3.00)', Math.max(1.1, layer.scale), 1.1, 3.0, 0.05, (v) =>
+          C.patchSelected({ scale: v }),
+        ),
       );
       grid.appendChild(
-        makeSlider('layer-x', 'OFFSET X (%)', layer.posX, -50, 50, 1, (v) => C.patchSelected({ posX: v })),
+        makeSlider('layer-rotation', 'ROTATION (°)', layer.rotation, -45, 45, 1, (v) =>
+          C.patchSelected({ rotation: v }),
+        ),
+      );
+    } else if (layer.kind === 'symbole') {
+      grid.appendChild(
+        makeSlider('layer-scale', 'ÉCHELLE (BASE)', layer.scale, 0.05, 2.0, 0.01, (v) =>
+          C.patchSelected({ scale: v }),
+        ),
       );
       grid.appendChild(
-        makeSlider('layer-y', 'OFFSET Y (%)', layer.posY, -50, 50, 1, (v) => C.patchSelected({ posY: v })),
+        makeSlider('layer-rotation', 'ROTATION (°)', layer.rotation, -45, 45, 1, (v) =>
+          C.patchSelected({ rotation: v }),
+        ),
+      );
+    } else if (layer.kind === 'texte') {
+      grid.appendChild(
+        makeSlider('layer-scale', 'ÉCHELLE (0.20 → 2.50)', layer.scale, 0.2, 2.5, 0.02, (v) =>
+          C.patchSelected({ scale: v }),
+        ),
       );
       grid.appendChild(
-        makeSlider('layer-rotation', 'ROTATION (°)', layer.rotation, -45, 45, 1, (v) => C.patchSelected({ rotation: v })),
+        makeSlider('layer-rotation', 'ROTATION (°)', layer.rotation, -45, 45, 1, (v) =>
+          C.patchSelected({ rotation: v }),
+        ),
       );
     }
 
-    // Mode de fusion + Réaction beat
+    // 8. MODE DE FUSION (grille directe de boutons plats, zéro <select>)
     const blendWrap = document.createElement('div');
-    const blendLabel = document.createElement('span');
-    blendLabel.className = 'field-label';
-    blendLabel.textContent = 'FUSION [G]';
-    blendWrap.appendChild(blendLabel);
-    blendWrap.appendChild(
-      makeSelect(
-        'layer-blend',
-        GVJ.BLENDS.map((b) => ({ value: b.id, label: b.label })),
-        layer.blend,
-        (v) => C.patchSelected({ blend: v }),
-      ),
-    );
+    blendWrap.className = 'inspector-full';
+    const blendLbl = document.createElement('span');
+    blendLbl.className = 'field-label';
+    blendLbl.textContent = 'MODE DE FUSION [G]';
+    const blendGrid = document.createElement('div');
+    blendGrid.className = 'btn-grid-4';
+    blendGrid.id = 'layer-blend-row';
+    const blendList = isOverlayTex ? GVJ.OVERLAY_BLENDS : GVJ.BLENDS;
+    for (const b of blendList) {
+      if (b.id === 'mask' && layer.kind !== 'cyber-graff') continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.blend = b.id;
+      btn.textContent = b.label;
+      btn.classList.toggle('active', layer.blend === b.id);
+      btn.addEventListener('click', () => C.patchSelected({ blend: b.id }));
+      blendGrid.appendChild(btn);
+    }
+    blendWrap.appendChild(blendLbl);
+    blendWrap.appendChild(blendGrid);
     grid.appendChild(blendWrap);
 
-    const beatWrap = document.createElement('div');
-    const beatLabel = document.createElement('span');
-    beatLabel.className = 'field-label';
-    beatLabel.textContent = 'BEAT';
-    beatWrap.appendChild(beatLabel);
-    beatWrap.appendChild(
-      makeSelect(
-        'layer-beat',
-        GVJ.BEATS.map((b) => ({ value: b, label: GVJ.BEAT_LABELS[b] })),
-        layer.beat,
-        (v) => C.patchSelected({ beat: v }),
-      ),
-    );
-    grid.appendChild(beatWrap);
-
-    // Disposition & Animation + Auto-switch pour les calques d'assets
-    if (GVJ.ASSET_KINDS.indexOf(layer.kind) !== -1) {
-      const layoutWrap = document.createElement('div');
-      const layoutLabel = document.createElement('span');
-      layoutLabel.className = 'field-label';
-      layoutLabel.textContent = 'DISPOSITION';
-      layoutWrap.appendChild(layoutLabel);
-      layoutWrap.appendChild(
-        makeSelect(
-          'layer-layout',
-          GVJ.LAYOUTS.map((id) => ({ value: id, label: GVJ.LAYOUT_LABELS[id] })),
-          layer.layout,
-          (v) => C.patchSelected({ layout: v }),
-        ),
-      );
-      grid.appendChild(layoutWrap);
-
+    // 9. ANIMATION (icône SVG + mot court, adapté à SYMBOLE, TEXTE, CYBER & GRAFF, OVERLAY GRUNGE)
+    if (layer.kind === 'symbole' || layer.kind === 'texte' || layer.kind === 'cyber-graff' || isOverlayTex) {
+      const animList = isOverlayTex
+        ? GVJ.OVERLAY_ANIMS
+        : layer.kind === 'cyber-graff'
+          ? GVJ.CG_ANIMS
+          : GVJ.SYMBOLE_ANIMS;
       const animWrap = document.createElement('div');
-      const animLabel = document.createElement('span');
-      animLabel.className = 'field-label';
-      animLabel.textContent = 'ANIMATION';
-      animWrap.appendChild(animLabel);
-      animWrap.appendChild(
-        makeSelect(
-          'layer-anim',
-          GVJ.ANIMS.map((id) => ({ value: id, label: GVJ.ANIM_LABELS[id] })),
-          layer.anim,
-          (v) => C.patchSelected({ anim: v }),
-        ),
-      );
+      animWrap.className = 'inspector-full';
+      const animLbl = document.createElement('span');
+      animLbl.className = 'field-label';
+      animLbl.textContent = isOverlayTex ? 'ANIMATION OVERLAY' : 'ANIMATION';
+      const animRow = document.createElement('div');
+      animRow.className = 'row tight';
+      animRow.id = 'layer-anim-row';
+      for (const aid of animList) {
+        const btn = makeIconBtn(ANIM_SVGS[aid] || '', GVJ.ANIM_LABELS[aid], GVJ.ANIM_LABELS[aid], true);
+        btn.dataset.anim = aid;
+        btn.classList.toggle('active', layer.anim === aid);
+        btn.addEventListener('click', () => C.patchSelected({ anim: aid }));
+        animRow.appendChild(btn);
+      }
+      animWrap.appendChild(animLbl);
+      animWrap.appendChild(animRow);
       grid.appendChild(animWrap);
-
-      const autoWrap = document.createElement('div');
-      autoWrap.className = 'inspector-full';
-      autoWrap.style.borderTop = '1px solid #2E2E2E';
-      autoWrap.style.paddingTop = '6px';
-      autoWrap.style.marginTop = '4px';
-
-      const autoHead = document.createElement('div');
-      autoHead.className = 'row tight';
-      autoHead.style.marginBottom = '5px';
-
-      const chkAuto = document.createElement('label');
-      chkAuto.className = 'check-line';
-      const boxAuto = document.createElement('input');
-      boxAuto.type = 'checkbox';
-      boxAuto.id = 'layer-auto-switch';
-      boxAuto.checked = Boolean(layer.autoSwitch);
-      boxAuto.addEventListener('change', () => C.patchSelected({ autoSwitch: boxAuto.checked }));
-      chkAuto.appendChild(boxAuto);
-      chkAuto.appendChild(document.createTextNode("Auto-switch d'asset"));
-
-      const chkVary = document.createElement('label');
-      chkVary.className = 'check-line';
-      const boxVary = document.createElement('input');
-      boxVary.type = 'checkbox';
-      boxVary.id = 'layer-auto-vary';
-      boxVary.checked = Boolean(layer.autoVary);
-      boxVary.addEventListener('change', () => C.patchSelected({ autoVary: boxVary.checked }));
-      chkVary.appendChild(boxVary);
-      chkVary.appendChild(document.createTextNode('Varier dispo/anim'));
-
-      autoHead.appendChild(chkAuto);
-      autoHead.appendChild(chkVary);
-      autoWrap.appendChild(autoHead);
-
-      const autoSelects = document.createElement('div');
-      autoSelects.className = 'row';
-      autoSelects.appendChild(
-        makeSelect(
-          'layer-auto-beats',
-          GVJ.ASSET_AUTO_BEATS.map((n) => ({ value: String(n), label: n + ' beats' })),
-          String(layer.autoBeats || 8),
-          (v) => C.patchSelected({ autoBeats: Number(v) }),
-        ),
-      );
-      autoSelects.appendChild(
-        makeSelect(
-          'layer-auto-pool',
-          [
-            { value: 'same', label: 'Même catégorie' },
-            { value: 'mixed', label: 'Pool mixte' },
-          ],
-          layer.autoPool || 'same',
-          (v) => C.patchSelected({ autoPool: v }),
-        ),
-      );
-      autoWrap.appendChild(autoSelects);
-      grid.appendChild(autoWrap);
     }
+
+    // 10. RÉACTION BEAT (5 boutons plats directs)
+    const beatWrap = document.createElement('div');
+    beatWrap.className = 'inspector-full';
+    const beatLbl = document.createElement('span');
+    beatLbl.className = 'field-label';
+    beatLbl.textContent = 'RÉACTION BEAT';
+    const beatGrid = document.createElement('div');
+    beatGrid.className = 'btn-grid-5';
+    beatGrid.id = 'layer-beat-row';
+    for (const bid of GVJ.BEATS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.beat = bid;
+      btn.textContent = GVJ.BEAT_LABELS[bid];
+      btn.classList.toggle('active', layer.beat === bid);
+      btn.addEventListener('click', () => C.patchSelected({ beat: bid }));
+      beatGrid.appendChild(btn);
+    }
+    beatWrap.appendChild(beatLbl);
+    beatWrap.appendChild(beatGrid);
+    grid.appendChild(beatWrap);
 
     panel.appendChild(grid);
   }
@@ -523,8 +523,7 @@
     const sliders = [
       ['layer-x', layer.posX, 1],
       ['layer-y', layer.posY, 1],
-      ['layer-scale', layer.scale, 0.01],
-      ['layer-scaley', typeof layer.scaleY === 'number' ? layer.scaleY : 1.15, 0.05],
+      ['layer-scale', layer.scale, layer.kind === 'cyber-graff' ? 0.05 : 0.01],
       ['layer-rotation', layer.rotation, 1],
       ['layer-opacity', layer.opacity, 0.01],
     ];
@@ -537,52 +536,30 @@
       }
     }
 
-    const selects = [
-      ['layer-blend', layer.blend],
-      ['layer-beat', layer.beat],
-      ['layer-layout', layer.layout],
-      ['layer-anim', layer.anim],
-      ['layer-filter', layer.filter || ''],
-      ['layer-auto-beats', String(layer.autoBeats || 8)],
-      ['layer-auto-pool', layer.autoPool || 'same'],
-    ];
-    for (const [id, value] of selects) {
-      const el = $(id);
-      if (el && document.activeElement !== el) el.value = value;
-    }
-
-    const checks = [
-      ['layer-auto-switch', Boolean(layer.autoSwitch)],
-      ['layer-auto-vary', Boolean(layer.autoVary)],
-    ];
-    for (const [id, checked] of checks) {
-      const el = $(id);
-      if (el) el.checked = checked;
-    }
-
     const content = $('layer-content');
     if (content && document.activeElement !== content) content.value = layer.content || '';
 
-    const colorRow = $('layer-color-row');
-    if (colorRow) {
-      for (const btn of colorRow.querySelectorAll('button[data-color]')) {
-        btn.classList.toggle('active', btn.getAttribute('data-color') === (layer.color || 'auto'));
-      }
+    const alignWrap = $('layer-align-wrap');
+    if (alignWrap && layer.kind === 'symbole') {
+      alignWrap.classList.toggle('hidden', layer.layout !== 'un');
     }
 
-    const posRow = $('layer-pos-row');
-    if (posRow) {
-      for (const btn of posRow.querySelectorAll('button[data-pos]')) {
-        btn.classList.toggle('active', btn.getAttribute('data-pos') === layer.pos);
+    const syncRow = (rowId, attr, activeVal) => {
+      const row = $(rowId);
+      if (!row) return;
+      for (const btn of row.querySelectorAll('button[' + attr + ']')) {
+        btn.classList.toggle('active', btn.getAttribute(attr) === activeVal);
       }
-    }
+    };
 
-    const styleRow = $('layer-style-row');
-    if (styleRow) {
-      for (const btn of styleRow.querySelectorAll('button[data-style]')) {
-        btn.classList.toggle('active', btn.getAttribute('data-style') === layer.style);
-      }
-    }
+    syncRow('layer-color-row', 'data-color', layer.color || 'auto');
+    syncRow('layer-pos-row', 'data-pos', layer.pos);
+    syncRow('layer-layout-row', 'data-layout', layer.layout);
+    syncRow('layer-plane-row', 'data-plane', layer.plane || 'back');
+    syncRow('layer-blend-row', 'data-blend', layer.blend);
+    syncRow('layer-anim-row', 'data-anim', layer.anim);
+    syncRow('layer-beat-row', 'data-beat', layer.beat);
+    syncRow('layer-filter-row', 'data-filter', layer.filter || '');
   }
 
   function syncAddButtons() {
@@ -594,6 +571,13 @@
     }
   }
 
+  C.Icons = {
+    LAYOUT_SVGS: LAYOUT_SVGS,
+    ALIGN_SVGS: ALIGN_SVGS,
+    PLANE_SVGS: PLANE_SVGS,
+    ANIM_SVGS: ANIM_SVGS,
+    makeIconBtn: makeIconBtn,
+  };
   C.renderLayerList = renderLayerList;
   C.renderLayerPanel = renderLayerPanel;
   C.syncAddButtons = syncAddButtons;

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09 16:55",
+  "generated": "2026-12-09 18:46",
   "assets": [
     { "id": "sym-01", "type": "symbole", "name": "1.png", "file": "assets/symboles/1.png", "alpha": true, "dark": true },
     { "id": "sym-02", "type": "symbole", "name": "2.png", "file": "assets/symboles/2.png", "alpha": true, "dark": true },
@@ -43,6 +43,14 @@
     { "id": "graff-08", "type": "graff", "name": "8.png", "file": "assets/graff/8.png", "alpha": true, "dark": false },
     { "id": "graff-09", "type": "graff", "name": "9.png", "file": "assets/graff/9.png", "alpha": true, "dark": true },
     { "id": "graff-10", "type": "graff", "name": "10.png", "file": "assets/graff/10.png", "alpha": true, "dark": true },
+    { "id": "ov-annie-spratt-ur2dmifuc5c-unsplash", "type": "overlay", "name": "annie-spratt-UR2DMIFuc5c-unsplash.jpg", "file": "assets/overlay/annie-spratt-UR2DMIFuc5c-unsplash.jpg", "alpha": false, "dark": false },
+    { "id": "ov-dro-on-kupsacv2tzq-unsplash", "type": "overlay", "name": "dro-on-KupSaCv2tZQ-unsplash.jpg", "file": "assets/overlay/dro-on-KupSaCv2tZQ-unsplash.jpg", "alpha": false, "dark": true },
+    { "id": "ov-mehdi-shafaei-tdqtist6sng-unsplash", "type": "overlay", "name": "mehdi-shafaei-TDqtIst6SNg-unsplash.jpg", "file": "assets/overlay/mehdi-shafaei-TDqtIst6SNg-unsplash.jpg", "alpha": false, "dark": true },
+    { "id": "ov-mike-hindle-pc1yzqxutv8-unsplash", "type": "overlay", "name": "mike-hindle-pc1yzQXUtV8-unsplash.jpg", "file": "assets/overlay/mike-hindle-pc1yzQXUtV8-unsplash.jpg", "alpha": false, "dark": false },
+    { "id": "ov-nick-iliasov-i0fcuofgjv8-unsplash", "type": "overlay", "name": "nick-iliasov-i0fCUofGjV8-unsplash.jpg", "file": "assets/overlay/nick-iliasov-i0fCUofGjV8-unsplash.jpg", "alpha": false, "dark": true },
+    { "id": "ov-second-breakfast-0irpxm3vagu-unsplash", "type": "overlay", "name": "second-breakfast-0IrPxM3vaGU-unsplash.jpg", "file": "assets/overlay/second-breakfast-0IrPxM3vaGU-unsplash.jpg", "alpha": false, "dark": false },
+    { "id": "ov-valeria-reverdo-dwy2mebfqw8-unsplash", "type": "overlay", "name": "valeria-reverdo-dwy2meBFqW8-unsplash.jpg", "file": "assets/overlay/valeria-reverdo-dwy2meBFqW8-unsplash.jpg", "alpha": false, "dark": true },
+    { "id": "ov-yan-ots-uubr5kbvt4y-unsplash", "type": "overlay", "name": "yan-ots-UuBR5kbvt4Y-unsplash.jpg", "file": "assets/overlay/yan-ots-UuBR5kbvt4Y-unsplash.jpg", "alpha": false, "dark": false },
     { "id": "tex-1", "type": "texture", "name": "TEXTURE_1.png", "file": "assets/textures/TEXTURE_1.png", "alpha": true, "dark": true },
     { "id": "tex-2", "type": "texture", "name": "TEXTURE_2.png", "file": "assets/textures/TEXTURE_2.png", "alpha": true, "dark": true },
     { "id": "tex-3", "type": "texture", "name": "TEXTURE_3.png", "file": "assets/textures/TEXTURE_3.png", "alpha": false, "dark": false },

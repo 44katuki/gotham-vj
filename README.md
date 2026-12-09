@@ -1,134 +1,96 @@
-# GOTHAM VJ — v0.5.0
+# GOTHAM VJ — V1.0.0
 
-Logiciel de VJ **Autopilote-First** pour les soirées GOTHAM : visuels 2D générés en code, audio-réactifs (fichier local ou entrée micro/ligne), pilotés depuis une fenêtre « contrôleur » et affichés en plein écran sur une seconde fenêtre « live » (écran ou projecteur).
+LOGICIEL DE VJ **AUTOPILOT-FIRST** POUR LES SOIRÉES GOTHAM : VISUELS 2D AUDIO-RÉACTIFS (FICHIER LOCAL OU ENTRÉE MICRO / LIGNE), CONTRÔLEUR DIRECT DANS `index.html` EN APLATS STRICTS 100 % MAJUSCULES ET SORTIE LIVE PLEIN ÉCRAN DANS `live.html`.
 
-**100 % local, statique, hors-ligne et gratuit** : zéro build, zéro serveur, zéro module ES, zéro `fetch()` local, zéro dépendance externe. Fonctionne directement en double-cliquant `index.html` dans Chrome ou Edge sous Windows (`file://`).
-
----
-
-## 1. Démarrage rapide
-
-1. Double-cliquer `index.html`.
-2. Cliquer **Ouvrir le contrôleur** (`C`), puis **Ouvrir la sortie live** (`L`).
-3. Déplacer la fenêtre live sur l'écran 2 : **Windows + Maj + flèche droite**.
-4. Passer la live en plein écran : **F11** (l'écran reste allumé via Wake Lock).
-5. Dans le contrôleur :
-   - choisir **FICHIER** (MP3/WAV/M4A/OGG) ou **MICRO** (micro / entrée ligne, AGC activé par défaut, jamais relié aux haut-parleurs : zéro larsen) ;
-   - activer **AUTOPILOTE** (`Num 0`) et choisir un profil (**CALME**, **CLUB**, **ÉNERGIE**) ;
-   - jouer les **9 FX Pads** au clavier avec **Numpad 1–9** ;
-   - saisir le nom du DJ dans la barre haute **`DJ EN COURS`** et cliquer **AFFICHER / MASQUER** en un clic.
+**100 % LOCAL, STATIQUE, HORS-LIGNE ET GRATUIT (0 €)** : ZÉRO BUILD, ZÉRO SERVEUR, ZÉRO MODULE ES, ZÉRO `fetch()` LOCAL, ZÉRO DÉPENDANCE EXTERNE. FONCTIONNE DIRECTEMENT EN DOUBLE-CLIQUANT **`index.html`** DANS CHROME OU EDGE SOUS WINDOWS (`file://`).
 
 ---
 
-## 2. Récupérer et indexer les assets (`CYBER`, `GRAFF`, `SYMBOLES` PNG transparents)
+## 1. DÉMARRAGE RAPIDE
 
-1. Déposer vos fichiers PNG dans :
-   - `assets/symboles/` *(symboles et logos GOTHAM fusionnés)*
-   - `assets/cyber/` *(visuels CYBER)*
-   - `assets/graff/` *(visuels GRAFF)*
-   - `assets/textures/` et `assets/polices/`
-2. Dans `tools/`, **clic droit sur `fetch-assets.ps1` → « Exécuter avec PowerShell »**.
-3. Dans le contrôleur (onglet **ASSETS**), cliquer **Recharger les assets**.
+1. DOUBLE-CLIQUER **`index.html`** — LE CONTRÔLEUR S'OUVRE DIRECTEMENT SUR L'ONGLET **`AUTOPILOT`**.
+2. CLIQUER L'ICÔNE POP-OUT **`LIVE OFF`** SUR LE COIN SUPÉRIEUR DROIT DE LA PRÉVISUALISATION (OU TOUCHER **`L`**) POUR OUVRIR `live.html`.
+3. DÉPLACER LA FENÊTRE LIVE SUR L'ÉCRAN 2 : **WINDOWS + MAJ + FLÈCHE DROITE**, PUIS **F11** (PLEIN ÉCRAN + WAKE LOCK).
+4. DANS LE CONTRÔLEUR :
+   - CHOISIR **FICHIER** (MP3 / WAV / M4A / OGG) OU **MICRO** (ENTRÉE MICRO / LIGNE, AGC ACTIVÉ, ZÉRO LARSEN) ;
+   - ACTIVER **AUTOPILOT** (`NUM 0`) : L'AMBIANCE **`CHILL / GROOVE / KICKS`** S'ADAPTE AUTOMATIQUEMENT AUX DRUMS ET AUX PASSAGES CALMES ;
+   - JOUER LES **9 FX PADS** AU CLAVIER AVEC **NUMPAD 1–9** (FLASHS ROSE / BLANC / NOIR EN **`OVERLAY`** PHOTOSHOP) ;
+   - SAISIR LE NOM DU DJ DANS LA BARRE HAUTE **`DJ EN COURS`** ET CLIQUER **AFFICHER / MASQUER** EN UN CLIC (JAMAIS ÉCRASÉ PAR L'AUTOPILOT).
 
-Le script PowerShell natif :
-- ne télécharge plus `Titres PNG` (supprimés de l'interface en v0.5.0 ; les anciens états/sets restent rétrocompatibles) ;
-- supporte à la fois le téléchargement Drive (table d'IDs + dossiers partagés `$DriveFolders`) et le **scan local récursif automatique** (`.png`, `.jpg`, `.jpeg`, `.webp`) ;
-- détecte avec précision `alpha` (transparence réelle) et `dark` (calculé uniquement sur les pixels non transparents) afin d'appliquer les couleurs **Rose / Blanc / Noir** en pleine résolution nette sur tous les PNG transparents.
+*(L'ancien lien `controller.html` redirige automatiquement vers `index.html`.)*
 
 ---
 
-## 3. Interface 100 % aplats & Panneau Calques permanent
+## 2. ARCHITECTURE & FONCTIONNALITÉS V1.0.0
 
-Interface 100 % aplats francs (zéro glow, zéro dégradé, zéro `border-radius`), palette GOTHAM officielle (`#141414`, `#1B1B1B`, `#242424`, `#2E2E2E`, `#FFFFFF`, `#9A9A9A`, actif `#FF1AAC` + `#141414`, danger `#D92626`).
+### UI 100 % APLATS STRICTS, ZÉRO GLOW, 100 % MAJUSCULES
+- PALETTE GOTHAM OFFICIELLE : `#141414` (FOND), `#1B1B1B` (PANNEAUX), `#242424` (CONTRÔLES), `#2F2F2F` (SURVOL), `#2E2E2E` (BORDURES `1PX`), `#FFFFFF` / `#9A9A9A` (TEXTES), `#FF1AAC` + `#141414` GRAS (ACTIF), `#D92626` (DANGER).
+- ZÉRO `box-shadow`, ZÉRO `text-shadow`, ZÉRO DÉGRADÉ, ZÉRO `backdrop-filter`, ZÉRO `border-radius`, ZÉRO BLOC MAÎTRES (`BLACKOUT / FREEZE / PUNCH / BYPASS FX` SUPPRIMÉS).
+- **2 PANNEAUX INDÉPENDANTS À GAUCHE** :
+  - **HAUT** : 6 ONGLETS FIXES (**`AUTOPILOT`** · `FONDS` · `ASSETS` · `TEXTE` · `FILTRES & OVERLAYS` · `SETS`) + SCROLL INDÉPENDANT.
+  - **BAS** : PANNEAU **`CALQUES (A Z E R T Y)`** PERMANENT + INSPECTEUR 100 % **ICÔNES SVG PLATES FAÇON ILLUSTRATOR** (**0 `<select>`**).
 
-- **Colonne gauche en 2 panneaux indépendants** :
-  - **Haut (onglets fixes + contenu scrollable)** : `FONDS` · `ASSETS` · `TEXTE` · `FILTRES` · `SETS`. Changer d'onglet ou scroller ne déplace jamais les calques.
-  - **Bas (CALQUES permanent)** : pile de 6 calques de haut en bas (`A Z E R T Y`) à gauche + inspecteur détaillé à droite, chacun avec son propre scroll.
-- **Onglet ASSETS** : Symboles (incluant les logos), Cyber, Graff + indicateur **`Cible : ...`** + boutons directs **Couleur** (`Auto / Rose / Blanc / Noir`), **Disposition** (`Un / Quatre / Six / Huit / Neuf`), **Animation** (`Fixe / Pulse / Flash / Dérive / Glitch / Défilé / Rotation`) + Auto-switch d'assets.
-- **Onglet TEXTE & Inspecteur Texte** : 4 presets (`GOTHAM`, `GOTHAM SOUND SYSTEM`, `FREE`, `RESIDENCY`), 4 styles (`Plein`, `Contour`, `Inversé`, `Mixte`) et slider **`ÉTIREMENT VERTICAL`** (`0.50` → `3.00`, défaut `1.15` + bouton reset `1.15`).
-- **Colonne droite** :
-  1. **Mini-aperçu live fidèle** (dispositions, animations, couleurs, `scaleY`, bandeau DJ et 9 FX Pads en temps réel + bouton `APERÇU ON / OFF` persisté).
-  2. **AUTOPILOTE** : bouton maître `[Num0]`, 3 profils (**CALME** / **CLUB** / **ÉNERGIE**), 4 piliers (`FONDS`, `ASSETS`, `FILTRES`, `FX`) et barre de cadence en direct.
-  3. **RACK FX · NUMPAD 1–9** : 9 pads en mode Hold + coin `[A]` par pad pour l'inclure dans l'Autopilote FX (`Beats` / `Drops` / `Hybride`).
-  4. **Audio, AGC & BPM** : `FICHIER / MICRO`, VU-mètres plats, `GAIN AUTO (AGC)`, `INTENSITÉ`, détecteur BPM 12 s avec 3 carrés de confiance, `÷2`, `×2`, `TAP [M]`, `AUTO`.
-  5. **Maîtres** (`BLACKOUT [B]`, `FREEZE [F]`, `PUNCH [P]`, `BYPASS FX [X]`) + aide raccourcis repliable.
+### AUTOPILOTE CENTRAL INTELLIGENT (`CHILL / GROOVE / KICKS` + BLOCS D'ANIMATION)
+- **DÉTECTEUR TEMPS RÉEL `CHILL / GROOVE / KICKS`** (`drumScore` 0–100 %) :
+  - ANALYSE LA DENSITÉ KICK (30–140 HZ) & CAISSE CLAIRE (140–600 HZ) SUR 3 S + FACTEUR DE CRÊTE DES GRAVES + ÉNERGIE RELATIVE (MONTÉE RAPIDE `0,4 S` SUR DROP, DESCENTE DOUCE `2,5 S` SUR MÉLODIE).
+  - **`CHILL`** (`< 30 %`) : MET EN PAUSE LES FX AGRESSIFS, REDESCEND LES GRILLES DENSES EN `1 / 4`, LIMITE LES ANIMS AUX MOUVEMENTS DOUX, RALENTIT LA CADENCE ×2 ET RÉDUIT LA MODULATION À ~35 %.
+  - **`KICKS`** (`>= 68 %`) : DÉBLOQUE LES GRILLES `4 / 6 / 8 / 9`, PRIVILÉGIE LES ANIMS ÉNERGIQUES (`PULSE / GLITCH / FLASH / DÉFILÉ`), BOOST LA MODULATION (~125 %) ET AUTORISE LES IMPACTS FX PADS + CUT COULEUR SUR DROP.
+- **ANIMATIONS PAR BLOCS DE BEATS (`4 / 8 / 16 / 32 BEATS`)** : L'AUTOPILOTE MAINTIENT UNE SEULE ANIMATION PENDANT TOUT LE BLOC PUIS BASCULE SUR UNE AUTRE DIFFÉRENTE (OPTION **`ANIMER LE TEXTE`** SANS JAMAIS TOUCHER LE CONTENU NI LE NOM DU DJ).
+- **MODULATION SUR BASE MANUELLE** : TES SLIDERS MANUELS (`OPACITÉ`, `ÉCHELLE`, `ROTATION`) SERVENT DE BASE INTACTE ; L'AUTOPILOTE JOUE AUTOUR SANS LES ÉCRASER.
+- **HORLOGE AUTONOME SI SILENCE** : ACTIVE PAR DÉFAUT, TOURNE AU BPM AFFICHÉ MÊME SANS SON ET MÊME SI L'ONGLET PASSE EN ARRIÈRE-PLAN.
+
+### 2 FONDS : `GRUNGE` (NOIR + 8 COULEURS `OVERLAY`) & `CAMÉRA` (CORRIGÉE, ZÉRO CADRE ROSE)
+- **`GRUNGE`** : IMAGE MONOCHROME NOIRE MISE EN CACHE (`grayscale(1) contrast(115%)`) + PALETTE DE 8 COULEURS EN `OVERLAY` (`NOIR BRUT`, `ROSE GOTHAM`, `ROUGE SANG`, `VIOLET ULTRA`, `BLEU ÉLECTRIK`, `CYAN ACIDE`, `VERT ACIDE`, `AMBRE BRUT`) + INTENSITÉ RÉGLABLE.
+- **`CAMÉRA`** : ZÉRO RECTANGLE ROSE, ZÉRO VOILE ROSE, PRÉVISUALISATION CAMÉRA EN DIRECT (`GVJ.STATIC_THUMB` RÉSERVÉ AUX VIGNETTES STATIQUES), RÉSOLUTION PAR `deviceLabel` + `enumerateDevices()` ENTRE `index.html` ET `live.html`, PROBE LIBÉRÉ + 150 MS AVANT RETRY, REPLI UNIQUE `{ video: true }`, ET BOUTON TEMPORAIRE DISCRET SUR `live.html` SI LA 2E FENÊTRE DEMANDE UN CLIC D'AUTORISATION.
+
+### OVERLAYS GRUNGE (`assets/overlay/`), `SYMBOLES`, `CYBER & GRAFF` & `TEXTE`
+- **OVERLAYS GRUNGE (`assets/overlay/`)** : 8 TEXTURES SCANNÉES AUTOMATIQUEMENT PAR `tools/fetch-assets.ps1` (`type: "overlay"`), AFFICHÉES EN HAUT DE **`FILTRES & OVERLAYS`**, AJOUTÉES À **20 % EN MODE `ÉCRAN` (`screen`)** EN `COVER × 1.12` TOUT AU-DESSUS DES VISUELS, ANIMABLES SUR BEATS (`FIXE · DÉRIVE · PULSE · FLIP BEAT · GLITCH`) ET ROTATIFS EN AUTOPILOT (`4 / 8 / 16 / 32 BEATS`).
+- **`SYMBOLES`** : GRILLES `1 / 4 / 6 / 8 / 9`, 6 ALIGNEMENTS ILLUSTRATOR EN VUE `1`, COULEURS, ANIMATIONS, SANS `OFFSET X/Y`.
+- **`CYBER & GRAFF`** : FUSIONNÉS EN VUE UNIQUE DÉBORDANTE (`COVER × 1.10 → 3.00`, DÉFAUT `1.45`), PLAN **`DERRIÈRE / DEVANT`**, MODE **`MASQUE`** + FUSIONS.
+- **`TEXTE`** : STYLE **`PLEIN`** UNIQUEMENT, ÉTIREMENT VERTICAL FIXE **`1.8×`**, POSITION DE BASE **LOCKÉE CENTRÉE** (ZÉRO OFFSET X/Y), UN SEUL SLIDER `ÉCHELLE` (`0.20 → 2.50`), **DISPOSITIONS MULTIPLES `1 / 4 / 6 / 8 / 9`** ET **ANIMATIONS BPM** IDENTIQUES AUX SYMBOLES.
 
 ---
 
-## 4. Rack 9 FX Pads (Pavé Numérique + Autopilote FX)
+## 3. RACK 9 FX PADS (PAVÉ NUMÉRIQUE + FLASHS `OVERLAY`)
 
-| Touche | Effet | Comportement |
+| TOUCHE | EFFET | COMPORTEMENT |
 | --- | --- | --- |
-| `Num 1` | **FLASH ROSE** | Aplat `#FF1AAC` (burst auto 110 ms sous `StrobeBudget`) |
-| `Num 2` | **INVERT** | Négatif instantané plein cadre (`difference` `#FFFFFF`) |
-| `Num 3` | **STROBE** | Stroboscope blanc/rose strictement bridé (4 flashs/s max, 120 ms noir) |
-| `Num 4` | **FLASH BLANC** | Impact `#FFFFFF` (burst auto 90 ms sous `StrobeBudget`) |
-| `Num 5` | **GLITCH CUT** | Cisaillement horizontal 8 tranches + aberration rose/blanc |
-| `Num 6` | **ZOOM SLAM** | Coup de zoom brutal (`1.0 → 1.18`) + bascule `±2.5°` |
-| `Num 7` | **MIROIR** | Symétrie gauche/droite (4 quadrants sur gros kick) |
-| `Num 8` | **DUOTONE** | Bichromie extrême GOTHAM `#141414` + `#FF1AAC` (60 FPS) |
-| `Num 9` | **BLACK CUT** | Coupure noire sèche instantanée tant que maintenu |
+| `NUM 1` | **FLASH ROSE** | CALQUE **`OVERLAY`** `#FF1AAC` (DOUBLE PASSE PHOTOSHOP, BRIDÉ `StrobeBudget`) |
+| `NUM 2` | **INVERT** | NÉGATIF INSTANTANÉ PLEIN CADRE (`difference` `#FFFFFF`) |
+| `NUM 3` | **STROBE** | STROBOSCOPE BLANC/ROSE EN `OVERLAY` BRIDÉ (4 FLASHS/S MAX, 120 MS NOIR) |
+| `NUM 4` | **FLASH BLANC** | CALQUE **`OVERLAY`** `#FFFFFF` (BOOST HAUTES LUMIÈRES, BRIDÉ `StrobeBudget`) |
+| `NUM 5` | **GLITCH CUT** | CISAILLEMENT HORIZONTAL 8 TRANCHES + ABERRATION ROSE / BLANC |
+| `NUM 6` | **ZOOM SLAM** | COUP DE ZOOM BRUTAL (`1.0 → 1.18`) + BASCULE `±2.5°` |
+| `NUM 7` | **MIROIR** | SYMÉTRIE GAUCHE / DROITE (4 QUADRANTS SUR GROS KICK) |
+| `NUM 8` | **DUOTONE** | BICHROMIE EXTRÊME GOTHAM `#141414` + `#FF1AAC` |
+| `NUM 9` | **FLASH NOIR** | CALQUE **`OVERLAY`** `#000000` (DOUBLE PASSE CONTRASTE NOIR PHOTOSHOP) |
 
 ---
 
-## 5. Raccourcis clavier (AZERTY + Numpad)
+## 4. RACCOURCIS CLAVIER (AZERTY + PAVÉ NUMÉRIQUE)
 
-Désactivés automatiquement dans un champ texte ou une liste déroulante (sauf `Échap`).
-
-| Touche | Action |
+| TOUCHE | ACTION |
 | --- | --- |
-| `& é " ' ( -` (`Digit1`–`Digit6`) | Fonds 1 à 6 (`Particules`, `ASCII`, `Rose`, `Noir`, `Grunge`, `Caméra`) |
-| `Maj + 1` … `9` | Charger les Sets 1 à 9 |
-| `Num 1` … `Num 9` (maintenir) | 9 FX Pads en direct |
-| `Num 0` | Basculer **AUTOPILOTE ON / OFF** |
-| `Num .` | Basculer **BLACKOUT** |
-| `Num +` | Envoyer un **FLASH ROSE** court |
-| `A Z E R T Y` | Afficher / masquer les calques 1 à 6 (haut → bas) |
-| `0` | Masquer / réafficher tous les calques |
-| `Espace` | Lecture / pause (mode fichier) |
-| `M` | Tap Tempo |
-| `G` | Mode de fusion suivant sur le calque sélectionné |
-| `B` / `F` / `P` / `X` | Blackout / Freeze / Punch / Bypass FX |
-| `Suppr` | Supprimer le calque sélectionné |
-| `Entrée` | Appliquer le texte (uniquement dans un champ texte ou DJ) |
-| `Échap` | Quitter le champ en cours |
+| `L` | OUVRIR / RAMENER LA FENÊTRE **LIVE** PLEIN ÉCRAN |
+| `&` / `É` (`Digit1` / `Digit2`) | FOND **GRUNGE** / **CAMÉRA** |
+| `"` `'` `(` `-` `È` `_` (`Digit3`–`Digit8`) | BASCULE RAPIDE ENTRE 6 COULEURS DE LA PALETTE GRUNGE |
+| `MAJ + 1` … `9` | CHARGER LES SETS 1 À 9 |
+| `NUM 1` … `NUM 9` (MAINTENIR) | 9 FX PADS EN DIRECT |
+| `NUM 0` | BASCULER **AUTOPILOT ON / OFF** |
+| `NUM +` | ENVOYER UN **FLASH ROSE OVERLAY** COURT |
+| `A Z E R T Y` | AFFICHER / MASQUER LES CALQUES 1 À 6 (HAUT → BAS) |
+| `0` | MASQUER / RÉAFFICHER TOUS LES CALQUES |
+| `ESPACE` | LECTURE / PAUSE (MODE FICHIER) |
+| `M` | TAP TEMPO |
+| `G` | MODE DE FUSION SUIVANT SUR LE CALQUE SÉLECTIONNÉ |
+| `SUPPR` | SUPPRIMER LE CALQUE SÉLECTIONNÉ |
+| `ENTRÉE` | APPLIQUER LE TEXTE (DANS UN CHAMP TEXTE OU DJ) |
+| `ÉCHAP` | QUITTER LE CHAMP EN COURS |
 
 ---
 
-## 6. Structure du code
+## 5. INDEXER LES ASSETS LOCAUX
 
-```
-gotham-vj/
-  index.html                      portail plat (C / L)
-  controller.html                 contrôleur 2 panneaux indépendants + Rack 9 FX Pads
-  live.html                       sortie live plein écran
-  js/core/state.js                schéma v5, sanitize (compat v1–v4), FX Pads, profils autopilote
-  js/core/render-utils.js         moteur de rendu partagé (dispositions, couleurs, scaleY, 9 FX Pads)
-  js/core/sync.js                 SyncBus (BroadcastChannel + repli localStorage + instanceId)
-  js/core/assets.js               manifeste, cache masques 64×64, reload dynamique
-  js/core/scenes.js               registre des 6 fonds, transitions, StrobeBudget global
-  js/core/loop.js                 RAF, FPS glissant, paliers qualité
-  js/core/grain.js                grain 12 fps + vignette
-  js/core/audio/audio-module.js   interface commune AudioModule
-  js/core/audio/bands.js          bandes spectrales, lissage, DynamicAGC
-  js/core/audio/bpm.js            détection BPM 12 s multi-bandes, PLL, Tap Tempo, ÷2 / ×2
-  js/core/audio/file-module.js    entrée fichier (MP3/WAV/M4A/OGG) + décroissance pause
-  js/core/audio/mic-module.js     entrée micro / ligne (anti-larsen)
-  js/scenes/                      6 fonds : particles, ascii, rose, noir, grunge-fond, camera
-  js/ui/controller-state.js       état, ciblage asset, DJ rapide, sets, autopilote 4 piliers
-  js/ui/controller-layers.js      panneau calques permanent + inspecteur (scaleY, couleur, auto-switch)
-  js/ui/controller-panels.js      5 onglets, Rack 9 FX Pads, mini-aperçu fidèle via GVJ.Render
-  js/ui/controller.js             point d'entrée, audio, BPM, raccourcis AZERTY + Numpad
-  js/ui/live.js                   rendu live plein écran via GVJ.Render, Wake Lock, heartbeat
-  tools/fetch-assets.ps1          téléchargement Drive + scan local récursif + alpha/dark précis
-```
-
----
-
-## 7. Historique
-
-- **v0.5.0** — layout 2 panneaux indépendants (onglets / calques permanent), moteur de rendu partagé `render-utils.js` (mini-aperçu 100 % fidèle à la live, dispositions 1/4/6/8/9 et animations calibrées vivantes même sans audio), Rack 9 FX Pads sur Numpad 1–9 + 4e pilier Autopilote FX + 3 profils (`Calme / Club / Énergie`), slider d'étirement vertical texte (`scaleY`), BPM 12 s + confiance + `÷2 / ×2`, suppression Titres PNG, support complet `CYBER`, `GRAFF` et `SYMBOLES` PNG transparents.
-- **v0.4.0** — entrée micro/ligne + AGC dynamique + détection BPM multi-bandes / PLL / Tap Tempo, auto-switch d'assets par couche, UI aplats stricts, barre `DJ EN COURS`, raccourcis AZERTY.
-- **v0.3.0** — 6 fonds, dispositions, animations, 13 filtres, caméra, autopilote de base.
-- **v0.2.0** — pile de 6 couches, modes de fusion, sets JSON.
-- **v0.1.0** — première version minimale.
+1. DÉPOSER VOS FICHIERS DANS `assets/symboles/`, `assets/cyber/`, `assets/graff/`, `assets/overlay/`, `assets/textures/` ET `assets/polices/`.
+2. DANS `tools/`, CLIC DROIT SUR **`fetch-assets.ps1` → « EXÉCUTER AVEC POWERSHELL »**.
+3. DANS L'ONGLET **ASSETS**, CLIQUER **RECHARGER LES ASSETS**.

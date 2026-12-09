@@ -1,9 +1,8 @@
 /**
- * GOTHAM VJ — grain et vignette globaux de la live.
+ * GOTHAM VJ — grain global pur de la live (v1.0.0).
  *
- * Quatre tuiles de bruit 256×256 précalculées, cyclées à 12 fps, opacité 0,05.
- * Vignette radiale noire, bords assombris de 20 %.
- * Aucune allocation pendant la boucle : tout est calculé au démarrage.
+ * Quatre tuiles de bruit 256×256 précalculées, cyclées à 12 fps, opacité 0,045.
+ * Zéro vignette radiale et zéro cadre autour de l'écran.
  */
 (function (GVJ) {
   'use strict';
@@ -11,8 +10,7 @@
   const TILE = 256;
   const TILES = 4;
   const FPS = 12;
-  const OPACITY = 0.05;
-  const VIGNETTE = 0.2;
+  const OPACITY = 0.045;
 
   class Grain {
     constructor() {
@@ -24,7 +22,6 @@
       this.acc = 0;
       this.width = 0;
       this.height = 0;
-      this._gradient = null;
       this._built = false;
     }
 
@@ -56,18 +53,6 @@
       this.build();
       const ctx = this.tiles[0].getContext('2d');
       this.patterns = this.tiles.map((tile) => ctx.createPattern(tile, 'repeat'));
-      const gradient = ctx.createRadialGradient(
-        width / 2,
-        height / 2,
-        Math.min(width, height) * 0.28,
-        width / 2,
-        height / 2,
-        Math.max(width, height) * 0.72,
-      );
-      gradient.addColorStop(0, 'rgba(0,0,0,0)');
-      gradient.addColorStop(0.62, 'rgba(0,0,0,0)');
-      gradient.addColorStop(1, 'rgba(0,0,0,' + VIGNETTE + ')');
-      this._gradient = gradient;
     }
 
     /** @param {number} dt secondes */
@@ -86,18 +71,12 @@
       ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = this.patterns[this.frame];
       ctx.fillRect(0, 0, this.width, this.height);
-      ctx.globalAlpha = 1;
-      if (this._gradient) {
-        ctx.fillStyle = this._gradient;
-        ctx.fillRect(0, 0, this.width, this.height);
-      }
       ctx.restore();
     }
 
     destroy() {
       this.tiles.length = 0;
       this.patterns.length = 0;
-      this._gradient = null;
       this._built = false;
     }
   }

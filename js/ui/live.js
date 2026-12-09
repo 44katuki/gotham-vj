@@ -1,34 +1,34 @@
 /**
- * GOTHAM VJ — page live : rendu plein écran (v0.5.0).
+ * GOTHAM VJ — page live : rendu plein écran v1.0.0.
  *
- * S'appuie sur `GVJ.Render` (`js/core/render-utils.js`) pour garantir une
- * fidélité 100 % identique au mini-aperçu du contrôleur :
- *   - dispositions 1 / 4 / 6 / 8 / 9 + animations calibrées (y compris pulse autonome sans audio) ;
- *   - texte avec étirement vertical `scaleY` ;
- *   - 9 FX Pads (Numpad 1–9 + bursts Autopilote FX) sous StrobeBudget ;
- *   - aplats secs sans ombre, zéro mutation de `state.layers`, Wake Lock, heartbeat 2 s.
+ * Pipeline :
+ *   Fond (GRUNGE noir + couleur overlay / CAMÉRA sans cadre rose)
+ *   → CYBER & GRAFF derrière
+ *   → SYMBOLES & TEXTES (PLEIN, centrés/grilles, étirés 1.8×)
+ *   → CYBER & GRAFF devant
+ *   → Filtres + Overlays Grunge (`assets/overlay/` en `screen` 20 % animés)
+ *   → Grain pur → 9 FX Pads (flashs en `overlay` Photoshop).
+ *
+ * Inclut un bouton discret en coin sur `live.html` si la caméra nécessite un
+ * geste utilisateur d'autorisation dans cette 2e fenêtre (`file://`).
  */
 (function (GVJ) {
   'use strict';
 
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d', { alpha: false });
+  const camBtn = document.getElementById('live-cam-btn');
   const AUDIO_TIMEOUT_MS = 650;
   const HEARTBEAT_MS = 2000;
-  const PUNCH = 0.015;
-  const PUNCH_MS = 200;
 
   let state = GVJ.loadPersisted() || GVJ.defaultState();
   let lastVersion = state.v;
   let lastControllerId = '';
-  let dirty = true;
   let width = 0;
   let height = 0;
   let dpr = 1;
   let pendingBeat = false;
   let failureAt = 0;
-  let punchValue = 0;
-  let punchAt = -1e9;
   let wakeLock = null;
 
   const assets = new GVJ.Assets();
@@ -44,6 +44,8 @@
     mid: 0,
     high: 0,
     energy: 1,
+    drumScore: 0.4,
+    vibe: 'groove',
     beatE: 0,
     bpm: 125,
     beatPhase: 0,
@@ -56,6 +58,8 @@
     mid: 0,
     high: 0,
     energy: 1,
+    drumScore: 0.4,
+    vibe: 'groove',
     beat: false,
     clockBeat: false,
     beatE: 0,
@@ -65,6 +69,21 @@
   };
 
   const bus = new GVJ.SyncBus('live', { onMessage: handleMessage });
+
+  if (camBtn) {
+    camBtn.addEventListener('click', () => {
+      if (manager.current && typeof manager.current.retryNow === 'function') {
+        manager.current.retryNow();
+      }
+    });
+  }
+
+  function syncCameraPermissionButton() {
+    if (!camBtn) return;
+    const isCam = state.scene && state.scene.id === 'camera' && manager.current && manager.current.id === 'camera';
+    const show = Boolean(isCam && manager.current.hasFailed && !manager.current.isLive);
+    camBtn.classList.toggle('visible', show);
+  }
 
   // --- Wake Lock silencieux ------------------------------------------------
 
@@ -89,12 +108,10 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !wakeLock) {
-      requestWakeLock();
-    }
+    if (document.visibilityState === 'visible' && !wakeLock) requestWakeLock();
   });
 
-  // --- Audio (sans double lissage) -----------------------------------------
+  // --- Audio ---------------------------------------------------------------
 
   function nextAudio(dt, now) {
     if (now - received.at > AUDIO_TIMEOUT_MS) {
@@ -107,6 +124,8 @@
     liveAudio.mid += (received.mid - liveAudio.mid) * k;
     liveAudio.high += (received.high - liveAudio.high) * k;
     liveAudio.energy += (received.energy - liveAudio.energy) * k;
+    liveAudio.drumScore += (received.drumScore - liveAudio.drumScore) * k;
+    liveAudio.vibe = received.vibe;
     liveAudio.beat = pendingBeat;
     liveAudio.clockBeat = pendingBeat;
     liveAudio.beatE = received.beatE;
@@ -127,7 +146,6 @@
       assets.reload().then(() => {
         renderer.clearCaches();
         manager.rebuild();
-        dirty = true;
       });
       return;
     }
@@ -143,18 +161,16 @@
         state = GVJ.sanitize(state);
         renderer.pruneLayerBeat(state.layers);
       }
-      dirty = true;
       return;
     }
     if (msg.type === 'snapshot') {
       const snapshot = GVJ.sanitize(msg.state);
-      const newController = Boolean(senderId && senderId !== lastControllerId);
+      const newController = Boolean(senderId && lastControllerId && senderId !== lastControllerId);
       if (!newController && snapshot.v < lastVersion) return;
       if (senderId) lastControllerId = senderId;
       state = snapshot;
       lastVersion = state.v;
       renderer.pruneLayerBeat(state.layers);
-      dirty = true;
       return;
     }
     if (msg.type === 'audio') {
@@ -165,18 +181,23 @@
       received.mid = frame.mid || 0;
       received.high = frame.high || 0;
       received.energy = typeof frame.energy === 'number' ? frame.energy : 1;
+      received.drumScore = typeof frame.drumScore === 'number' ? frame.drumScore : 0.4;
+      received.vibe = frame.vibe || 'groove';
       received.beatE = frame.beatE || 0;
       received.bpm = frame.bpm || 125;
       received.beatPhase = frame.beatPhase || 0;
       received.t = frame.t || 0;
       received.at = performance.now();
-      // Prend en compte beat ET clockBeat (breaks et Tap Tempo).
       if (frame.beat || frame.clockBeat) pendingBeat = true;
       return;
     }
     if (msg.type === 'flash') {
-      flash.request(performance.now(), GVJ.PALETTE.pink);
-      dirty = true;
+      flash.request(performance.now(), GVJ.PALETTE.pink, {
+        mode: 'overlay',
+        durationMs: 120,
+        alpha: 0.95,
+        secondAlpha: 0.55,
+      });
     }
   }
 
@@ -194,25 +215,16 @@
     manager.resize(width, height);
     grain.resize(width, height);
     renderer.ensureFx(width, height);
-    dirty = true;
   }
 
   // --- Rendu ---------------------------------------------------------------
-
-  function hasAnyHoldOrAutoFx() {
-    const hold = (state.master && state.master.hold) || {};
-    for (let i = 0; i < GVJ.FX_PAD_IDS.length; i += 1) {
-      if (hold[GVJ.FX_PAD_IDS[i]]) return true;
-    }
-    return Boolean(renderer.getActiveAutoFx()) || flash.on;
-  }
 
   function draw(now, dt, audioFrame) {
     const energy = audioFrame && typeof audioFrame.energy === 'number' ? audioFrame.energy : 1;
     const energyFactor = Math.min(2.0, Math.max(0.75, 0.78 + 0.35 * energy));
 
     const slam = renderer.getZoomSlamTransform();
-    const zoom = 1 + punchValue + slam.zoom;
+    const zoom = 1 + slam.zoom;
     const rad = (slam.angleDeg * Math.PI) / 180;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -232,54 +244,28 @@
     }
 
     manager.draw(ctx, state, dt);
-    renderer.drawContentLayers(ctx, state, width, height, now, energyFactor);
-    renderer.drawFilterLayers(ctx, canvas, state, width, height, now, energyFactor);
+    renderer.drawContentLayers(ctx, canvas, state, width, height, now, audioFrame, energyFactor);
+    renderer.drawFilterLayers(ctx, canvas, state, width, height, now, audioFrame, energyFactor);
     ctx.restore();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     grain.draw(ctx);
 
-    // 9 FX Pads (Hold manuel + Auto-FX + Strobe sous StrobeBudget)
+    // 9 FX Pads (flashs en OVERLAY Photoshop + StrobeBudget)
     renderer.drawFxPads(ctx, canvas, state, width, height, now, audioFrame);
-
-    if (state.master.blackout) {
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, width, height);
-    }
   }
 
   function frame(dt, now) {
     try {
-      if (!state.master.freeze) {
-        const audio = nextAudio(dt, now);
-        manager.setScene(state.scene.id, state);
-        if (state.scene.instant) state.scene.instant = false;
-        manager.update(dt, audio, state, now / 1000);
-
-        if (punchValue > 0) {
-          const p = (now - punchAt) / PUNCH_MS;
-          punchValue = p >= 1 ? 0 : PUNCH * (1 - p);
-        }
-        if (state.master.punch && audio && audio.beat && !flash.on) {
-          punchValue = PUNCH;
-          punchAt = now;
-        }
-
-        renderer.updateReactions(state, audio, dt, now);
-        flash.update(now);
-        grain.update(dt);
-        draw(now, dt, audio);
-        dirty = false;
-        return;
-      }
-
-      // En FREEZE : les FX Pads, Strobe et Blackout restent instantanément réactifs.
-      renderer.updateReactions(state, null, 0, now);
+      const audio = nextAudio(dt, now);
+      manager.setScene(state.scene.id, state);
+      if (state.scene.instant) state.scene.instant = false;
+      manager.update(dt, audio, state, now / 1000);
+      syncCameraPermissionButton();
+      renderer.updateReactions(state, audio, dt, now);
       flash.update(now);
-      if (dirty || hasAnyHoldOrAutoFx()) {
-        draw(now, 0, null);
-        dirty = false;
-      }
+      grain.update(dt);
+      draw(now, dt, audio);
     } catch (error) {
       if (now - failureAt > 5000) {
         failureAt = now;
@@ -304,7 +290,6 @@
 
   assets.load().then(() => {
     manager.rebuild();
-    dirty = true;
   });
 
   bus.start();
@@ -314,7 +299,6 @@
   }, HEARTBEAT_MS);
   requestWakeLock();
 
-  // Point d'entrée de diagnostic (console, tests).
   window.GVJ_LIVE = {
     get state() {
       return state;
@@ -327,9 +311,6 @@
     },
     get audioLive() {
       return performance.now() - received.at < AUDIO_TIMEOUT_MS;
-    },
-    get punch() {
-      return punchValue;
     },
     bus: bus,
     assets: assets,

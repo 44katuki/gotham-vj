@@ -1,5 +1,5 @@
 ﻿<#
-    GOTHAM VJ — indexation locale récursive des assets (v0.5.0).
+    GOTHAM VJ — indexation locale récursive des assets (v1.0.0).
 
     Usage : clic droit sur ce fichier → « Exécuter avec PowerShell ».
     Sans aucun prérequis : PowerShell natif, aucune installation.
@@ -8,6 +8,7 @@
       - assets/symboles/  (symboles + logos fusionnés)
       - assets/cyber/     (visuels CYBER)
       - assets/graff/     (visuels GRAFF)
+      - assets/overlay/   (textures grunge overlay, alias assets/overlays/)
       - assets/textures/  (textures de filtres)
       - assets/polices/   (polices Gotham .otf/.ttf)
 
@@ -27,13 +28,16 @@ $ImageExtensions = @('.png', '.jpg', '.jpeg', '.webp')
 $FontExtensions = @('.otf', '.ttf')
 
 $ScanCategories = @(
-    [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles' },
-    [pscustomobject]@{ Type = 'cyber';   Dir = 'cyber' },
-    [pscustomobject]@{ Type = 'graff';   Dir = 'graff' },
-    [pscustomobject]@{ Type = 'texture'; Dir = 'textures' }
+    [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; Create = $true },
+    [pscustomobject]@{ Type = 'cyber';   Dir = 'cyber';    Create = $true },
+    [pscustomobject]@{ Type = 'graff';   Dir = 'graff';    Create = $true },
+    [pscustomobject]@{ Type = 'overlay'; Dir = 'overlay';  Create = $true },
+    [pscustomobject]@{ Type = 'overlay'; Dir = 'overlays'; Create = $false },
+    [pscustomobject]@{ Type = 'texture'; Dir = 'textures'; Create = $true }
 )
 
 foreach ($cat in $ScanCategories) {
+    if (-not $cat.Create) { continue }
     $catDir = Join-Path $AssetsDir $cat.Dir
     if (-not (Test-Path $catDir)) { New-Item -ItemType Directory -Path $catDir | Out-Null }
 }
@@ -68,6 +72,9 @@ function Get-AssetKey {
         'graff' {
             if ($base -match '^\d+$') { return 'graff-' + $base.PadLeft(2, '0') }
             return 'graff-' + (ConvertTo-Slug $Item.Name)
+        }
+        'overlay' {
+            return 'ov-' + (ConvertTo-Slug $Item.Name)
         }
         'texture' {
             $tbase = ($base -replace '^TEXTURE_', '')
@@ -172,7 +179,7 @@ function ConvertTo-JsonString {
 }
 
 Write-Host ''
-Write-Host '  GOTHAM VJ — scan local récursif des assets (v0.5.0)' -ForegroundColor Magenta
+Write-Host '  GOTHAM VJ — scan local récursif des assets (v1.0.0)' -ForegroundColor Magenta
 Write-Host '  ---------------------------------------------------' -ForegroundColor DarkGray
 Write-Host ''
 

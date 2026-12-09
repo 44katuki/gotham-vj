@@ -170,6 +170,121 @@
   }
 
   /**
+   * Détecteur temps réel CHILL / GROOVE / KICKS (v1.0.0).
+   *
+   * Combine :
+   *   1. Densité d'onsets kick (30–140 Hz) et caisse claire (140–600 Hz) sur les 3 dernières secondes ;
+   *   2. Facteur de crête des graves (pointes sèches de kick vs nappe mélodique plate) ;
+   *   3. Énergie relative (`energy`).
+   *
+   * Montée rapide (~0,4 s) sur drop / arrivée des drums, descente douce (~2,5 s)
+   * quand les drums disparaissent pour laisser place à une mélodie calme.
+   */
+  class DrumDetector {
+    constructor() {
+      this.hitTimes = [];
+      this.hitWeights = [];
+      this.lastKickAt = -1e9;
+      this.lastSnareAt = -1e9;
+      this.bassFastPeak = 0;
+      this.bassSlowAvg = 0.05;
+      this.drumScore = 0;
+      this.vibe = 'chill';
+    }
+
+    reset() {
+      this.hitTimes.length = 0;
+      this.hitWeights.length = 0;
+      this.lastKickAt = -1e9;
+      this.lastSnareAt = -1e9;
+      this.bassFastPeak = 0;
+      this.bassSlowAvg = 0.05;
+      this.drumScore = 0;
+      this.vibe = 'chill';
+    }
+
+    /**
+     * @param {{bass:number, energy:number, kickFlux?:number, snareFlux?:number, beat?:boolean, beatE?:number}} info
+     * @param {number} dt secondes
+     * @param {number} nowMs
+     * @param {boolean} hasSignal
+     * @returns {{drumScore:number, vibe:'chill'|'groove'|'peak'}}
+     */
+    update(info, dt, nowMs, hasSignal) {
+      const safeDt = Math.min(0.1, Math.max(0.001, dt || 1 / 60));
+
+      if (!hasSignal) {
+        this.hitTimes.length = 0;
+        this.hitWeights.length = 0;
+        const kOff = 1 - Math.exp(-safeDt / 1.5);
+        this.drumScore += (0 - this.drumScore) * kOff;
+        this.vibe = this.drumScore >= 0.68 ? 'peak' : this.drumScore >= 0.3 ? 'groove' : 'chill';
+        return { drumScore: this.drumScore, vibe: this.vibe };
+      }
+
+      const bass = info.bass || 0;
+      const energy = typeof info.energy === 'number' ? info.energy : 1;
+      const kickFlux = info.kickFlux || 0;
+      const snareFlux = info.snareFlux || 0;
+
+      // 1. Enregistrer les impacts kick & caisse claire sur fenêtre glissante de 3 s
+      if ((kickFlux > 0.032 || (info.beat && bass > 0.35)) && nowMs - this.lastKickAt >= 180) {
+        this.lastKickAt = nowMs;
+        this.hitTimes.push(nowMs);
+        this.hitWeights.push(Math.min(1.6, 0.8 + kickFlux * 5 + (info.beatE || 0) * 0.5));
+      }
+      if (snareFlux > 0.034 && nowMs - this.lastSnareAt >= 180) {
+        this.lastSnareAt = nowMs;
+        this.hitTimes.push(nowMs);
+        this.hitWeights.push(Math.min(1.2, 0.55 + snareFlux * 4));
+      }
+      while (this.hitTimes.length && nowMs - this.hitTimes[0] > 3000) {
+        this.hitTimes.shift();
+        this.hitWeights.shift();
+      }
+
+      let weightedHits = 0;
+      for (let i = 0; i < this.hitWeights.length; i += 1) weightedHits += this.hitWeights[i];
+      // 0 hits = 0, ~6-8 hits/3s (120-140 BPM 4-on-the-floor + snares) ≈ 0.8-1.0
+      const densityScore = Math.min(1, weightedHits / 7.5);
+
+      // 2. Facteur de crête des graves (kicks secs vs nappe plate)
+      const kPeak = 1 - Math.exp(-safeDt / (bass > this.bassFastPeak ? 0.03 : 0.35));
+      this.bassFastPeak += (bass - this.bassFastPeak) * kPeak;
+      const kAvg = 1 - Math.exp(-safeDt / 1.4);
+      this.bassSlowAvg += (bass - this.bassSlowAvg) * kAvg;
+      const crestRaw = (this.bassFastPeak - this.bassSlowAvg) / Math.max(0.08, this.bassSlowAvg + 0.08);
+      const crestScore = Math.min(1, Math.max(0, crestRaw * 1.15));
+
+      // 3. Contribution de l'énergie relative + présence des basses
+      const energyScore = Math.min(1, Math.max(0, (energy - 0.55) / 1.15));
+      const bassPresence = Math.min(1, bass * 1.35);
+
+      const rawTarget = Math.min(
+        1,
+        Math.max(0, densityScore * 0.48 + crestScore * 0.24 + energyScore * 0.16 + bassPresence * 0.12),
+      );
+
+      // Montée rapide (~0,4 s) sur drop / kicks, descente douce (~2,5 s) sur passage calme
+      const tau = rawTarget > this.drumScore ? 0.4 : 2.5;
+      const k = 1 - Math.exp(-safeDt / tau);
+      this.drumScore += (rawTarget - this.drumScore) * k;
+
+      // Hystérésis légère pour éviter le clignotement aux frontières 0.30 / 0.68
+      if (this.vibe === 'peak') {
+        if (this.drumScore < 0.62) this.vibe = this.drumScore < 0.28 ? 'chill' : 'groove';
+      } else if (this.vibe === 'chill') {
+        if (this.drumScore >= 0.33) this.vibe = this.drumScore >= 0.68 ? 'peak' : 'groove';
+      } else {
+        if (this.drumScore >= 0.68) this.vibe = 'peak';
+        else if (this.drumScore < 0.3) this.vibe = 'chill';
+      }
+
+      return { drumScore: this.drumScore, vibe: this.vibe };
+    }
+  }
+
+  /**
    * Lit un `AnalyserNode` et renvoie les trois bandes + le niveau.
    * @param {AnalyserNode} analyser
    * @param {Uint8Array} freqData
@@ -192,6 +307,7 @@
   GVJ.Audio.BANDS = BANDS;
   GVJ.Audio.Smoother = Smoother;
   GVJ.Audio.DynamicAGC = DynamicAGC;
+  GVJ.Audio.DrumDetector = DrumDetector;
   GVJ.Audio.averageBand = averageBand;
   GVJ.Audio.rms = rms;
   GVJ.Audio.read = read;

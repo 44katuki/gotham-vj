@@ -61,6 +61,8 @@
         beat: false,
         clockBeat: false,
         beatE: 0,
+        kickFlux: 0,
+        snareFlux: 0,
         bpm: this.bpm,
         beatPhase: 0,
         bpmMode: this.mode,
@@ -257,14 +259,16 @@
 
       let onset = false;
       let beatE = 0;
+      let kickFlux = 0;
+      let snareFlux = 0;
 
       if (hasSignal && freqData && sampleRate > 0 && fftSize > 0) {
         if (!this.prevFreq || this.prevFreq.length !== freqData.length) {
           this.prevFreq = new Float32Array(freqData.length);
         }
 
-        const kickFlux = this._bandFlux(freqData, sampleRate, fftSize, KICK_RANGE);
-        const snareFlux = this._bandFlux(freqData, sampleRate, fftSize, SNARE_RANGE);
+        kickFlux = this._bandFlux(freqData, sampleRate, fftSize, KICK_RANGE);
+        snareFlux = this._bandFlux(freqData, sampleRate, fftSize, SNARE_RANGE);
         const hatFlux = this._bandFlux(freqData, sampleRate, fftSize, HAT_RANGE);
         const flux = kickFlux * 0.58 + snareFlux * 0.26 + hatFlux * 0.16;
 
@@ -345,6 +349,8 @@
       this.out.beat = onset || (this.mode === 'tap' && clockBeat);
       this.out.clockBeat = clockBeat;
       this.out.beatE = onset ? Math.max(0.25, beatE) : clockBeat ? 0.45 : beatE;
+      this.out.kickFlux = kickFlux;
+      this.out.snareFlux = snareFlux;
       this.out.bpm = Math.round(activeBpm);
       this.out.beatPhase = this.beatPhase;
       this.out.bpmMode = this.mode;

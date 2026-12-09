@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GOTHAM VJ</title>
+<title>GOTHAM VJ · V1.0.0</title>
 <style>
   :root {
     --bg: #141414;
@@ -16,7 +16,7 @@
     --pink: #FF1AAC;
     --red: #D92626;
   }
-  * { box-sizing: border-box; border-radius: 0; }
+  * { box-sizing: border-box; border-radius: 0; text-transform: uppercase; }
   html, body { height: 100%; }
   body {
     margin: 0;
@@ -30,29 +30,46 @@
     overflow: hidden;
   }
 
-  /* Barre haute identique au contrôleur */
+  /* Exception JSON brut : ne pas altérer les clés exportées/importées */
+  #set-io { text-transform: none; }
+
+  /* Barre haute fixe (1 ligne, sans Maîtres) */
   header {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 14px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
     flex: 0 0 auto;
+    min-width: 0;
   }
   .mark {
     font-size: 15px;
     font-weight: 800;
     letter-spacing: 0.2em;
     color: var(--text);
-    text-transform: uppercase;
     white-space: nowrap;
   }
   .mark span { color: var(--pink); }
-  .pill {
+  .ver-badge {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    padding: 3px 6px;
+    background: var(--pink);
+    color: var(--bg);
+    white-space: nowrap;
+  }
+  .status-group {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .status {
     font-size: 10px;
     font-weight: 700;
-    text-transform: uppercase;
     letter-spacing: 0.1em;
     padding: 5px 8px;
     border: 1px solid var(--line);
@@ -60,334 +77,1128 @@
     color: var(--muted);
     white-space: nowrap;
   }
-  .pill.accent {
-    background: var(--pink);
-    border-color: var(--pink);
-    color: var(--bg);
-    font-weight: 800;
-  }
-  .hdr-right {
-    margin-left: auto;
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
+  .status.ok { background: var(--pink); border-color: var(--pink); color: var(--bg); font-weight: 800; }
+  .status.warn { background: var(--red); border-color: var(--red); color: var(--text); }
 
-  /* Zone centrale structurée en panneaux plats */
+  /* Champ rapide DJ EN COURS */
+  .dj-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    min-width: 0;
+    flex: 0 1 420px;
+  }
+  .dj-label {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: var(--pink);
+    white-space: nowrap;
+  }
+  .dj-bar input {
+    flex: 1 1 160px;
+    min-width: 100px;
+    padding: 6px 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  .dj-bar input:focus { outline: none; border-color: var(--pink); }
+  .dj-bar button { padding: 6px 10px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+
+  /* Layout principal : gauche (2 panneaux indépendants) + droite (~365px) */
   main {
     flex: 1 1 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    overflow-y: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 365px;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
     min-height: 0;
   }
-  .shell {
-    width: 100%;
-    max-width: 920px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .panel {
+  .col {
     background: var(--panel);
     border: 1px solid var(--line);
-    padding: 14px;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
   }
-  .panel.hero {
+  .col.left { overflow: hidden; padding: 0; }
+  .col.right { overflow-y: auto; overflow-x: hidden; padding: 8px; }
+
+  /* Panneau HAUT : 6 onglets fixes + contenu scrollable */
+  .tabs-pane {
+    flex: 1 1 56%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+    padding: 8px 10px 6px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    flex: 0 0 auto;
+  }
+  .tab {
+    padding: 9px 4px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+  }
+  .tab-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 10px;
+  }
+  .tab-panel { min-width: 0; }
+  .tab-panel.hidden { display: none; }
+
+  /* Panneau BAS : CALQUES permanent et indépendant */
+  .layers-pane {
+    flex: 0 0 44%;
+    min-height: 255px;
+    max-height: 460px;
     border-top: 2px solid var(--pink);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 8px 10px;
+    background: var(--panel);
   }
-  .panel-head {
+  .layer-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+    flex: 0 0 auto;
   }
-  .panel-head h1, .panel-head h2 {
+  .layer-head h2 {
     margin: 0;
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.18em;
-    text-transform: uppercase;
     color: var(--pink);
   }
-  .panel-head span {
-    font-size: 10px;
-    color: var(--muted);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+  .add-row { display: flex; gap: 4px; flex-wrap: wrap; }
+  .add-row button { padding: 4px 8px; font-size: 9px; font-weight: 700; }
+
+  .layer-split {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(250px, 1fr) minmax(300px, 1.25fr);
+    gap: 8px;
+    overflow: hidden;
+  }
+  .layer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .layer-panel {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    padding: 8px;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
   }
 
-  /* Cartes de lancement (identiques aux cartes & boutons du contrôleur) */
-  .launch-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    margin-bottom: 8px;
-  }
+  .col h2 { margin: 0 0 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: var(--muted); }
+  .col h3 { margin: 10px 0 5px; font-size: 10px; font-weight: 800; letter-spacing: 0.16em; color: var(--pink); }
+  .col h3:first-child { margin-top: 0; }
+
+  /* Boutons plats stricts */
   button {
     font: inherit;
-    text-transform: uppercase;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
     color: var(--text);
     background: var(--ctrl);
     border: 1px solid var(--line);
     border-radius: 0;
+    padding: 6px 8px;
     cursor: pointer;
     user-select: none;
   }
-  button:hover, button:focus-visible {
-    background: var(--hover);
-    outline: none;
-  }
-
-  .launch-card {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 18px 16px;
-    text-align: left;
-    background: var(--bg);
-    border: 1px solid var(--pink);
-  }
-  .launch-card:hover, .launch-card:focus-visible {
+  button:hover { background: var(--hover); }
+  button.active {
     background: var(--pink);
     border-color: var(--pink);
     color: var(--bg);
+    font-weight: 800;
   }
-  .launch-top {
-    width: 100%;
-    display: flex;
+  button.danger { border-color: var(--red); color: var(--text); }
+  button.danger:hover { background: var(--red); color: var(--text); }
+  button.danger.active { background: var(--red); border-color: var(--red); color: var(--text); font-weight: 800; }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button:disabled:hover { background: var(--ctrl); }
+
+  /* Boutons icônes SVG façon Illustrator */
+  .icon-btn {
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .launch-tag {
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 7px;
+    min-width: 32px;
+    min-height: 30px;
     font-size: 9px;
     font-weight: 800;
-    letter-spacing: 0.14em;
-    color: var(--pink);
   }
-  .launch-card:hover .launch-tag, .launch-card:focus-visible .launch-tag {
-    color: var(--bg);
-  }
-  .keycap {
-    display: inline-block;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    color: var(--bg);
-    background: var(--pink);
-    border: 1px solid var(--pink);
-    padding: 2px 6px;
-    min-width: 22px;
-    text-align: center;
-  }
-  .launch-card:hover .keycap, .launch-card:focus-visible .keycap {
+  .icon-btn svg { width: 16px; height: 16px; display: block; flex: 0 0 auto; }
+  .icon-btn.mini svg { width: 12px; height: 12px; }
+
+  /* Onglet AUTOPILOT */
+  .ap-banner {
+    padding: 10px;
     background: var(--bg);
-    border-color: var(--bg);
-    color: var(--pink);
+    border: 1px solid var(--pink);
+    margin-bottom: 8px;
   }
-  .launch-title {
-    font-size: 16px;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-  }
-  .launch-desc {
-    font-size: 10px;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    text-transform: none;
-    color: var(--muted);
-    line-height: 1.45;
-  }
-  .launch-card:hover .launch-desc, .launch-card:focus-visible .launch-desc {
-    color: var(--bg);
-  }
-
-  .launch-both {
-    width: 100%;
-    padding: 11px 14px;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.16em;
-    background: var(--ctrl);
-    border: 1px solid var(--line);
-    color: var(--text);
-  }
-  .launch-both:hover, .launch-both:focus-visible {
-    background: var(--pink);
-    border-color: var(--pink);
-    color: var(--bg);
-  }
-
-  /* 2 panneaux bas : Mise en place + Raccourcis */
-  .info-grid {
+  .ap-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .steps {
-    margin: 0;
-    padding: 0;
-    list-style: none;
+  .ap-card {
+    padding: 9px;
+    background: var(--bg);
+    border: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
-  .steps li {
+  .ap-card-head {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 6px 8px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ap-card-head h3 { margin: 0; }
+  .ap-card.full { grid-column: 1 / -1; }
+  .beat-strip { display: flex; gap: 3px; flex-wrap: wrap; }
+  .beat-strip button { padding: 4px 6px; font-size: 9px; min-width: 30px; }
+
+  /* Palette 8 couleurs GRUNGE */
+  .palette-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .color-swatch-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 6px;
     background: var(--bg);
     border: 1px solid var(--line);
-    font-size: 11px;
-    color: var(--muted);
-    line-height: 1.45;
-  }
-  .steps li b { color: var(--text); font-weight: 700; }
-  .step-num {
+    color: var(--text);
     font-size: 9px;
     font-weight: 800;
-    background: var(--ctrl);
-    border: 1px solid var(--line);
-    color: var(--pink);
-    padding: 2px 6px;
-    flex: 0 0 auto;
+    text-align: left;
+  }
+  .color-swatch-btn:hover { background: var(--hover); }
+  .color-swatch-btn.active {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+  .swatch-dot {
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--text);
+    flex: 0 0 16px;
+  }
+  .ap-color-pool { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ap-color-sq {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 2px solid var(--line);
+    opacity: 0.3;
+  }
+  .ap-color-sq.on {
+    border-color: var(--text);
+    opacity: 1;
   }
 
-  .keys-grid {
+  /* Fonds (2 grandes cartes : GRUNGE & CAMÉRA) */
+  .scene-list {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 5px 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .scene-card {
+    display: flex;
     align-items: center;
+    gap: 10px;
+    padding: 8px;
+    text-align: left;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+  }
+  .scene-card:hover { background: var(--hover); }
+  .scene-card.active { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .scene-thumb {
+    width: 96px;
+    height: 54px;
+    flex: 0 0 96px;
+    background: #000000;
+    border: 1px solid var(--line);
+    display: block;
+  }
+  .scene-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .scene-meta strong { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; }
+  .scene-meta em {
+    font-style: normal;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    background: var(--ctrl);
+    padding: 1px 6px;
+    align-self: flex-start;
+  }
+  .scene-card.active .scene-meta em { background: var(--bg); color: var(--pink); border-color: var(--bg); }
+
+  /* Grilles d'assets */
+  .asset-block {
     padding: 8px;
     background: var(--bg);
+    border: 1px solid var(--line);
+    margin-bottom: 8px;
+  }
+  .chip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+    gap: 5px;
+  }
+  .chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 3px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+  .chip:hover { background: var(--hover); }
+  .chip img { width: 38px; height: 38px; object-fit: contain; }
+  .chip.dark img { filter: invert(1); }
+  .chip.active { background: var(--pink); border-color: var(--pink); color: var(--bg); font-weight: 800; }
+  .chip.dark.active img { filter: none; }
+  .chip-missing {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     border: 1px solid var(--line);
     font-size: 10px;
     color: var(--muted);
   }
-  .k-badge {
+  .chip-label { font-size: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .target-pill {
+    display: inline-block;
+    margin-top: 7px;
+    padding: 3px 7px;
+    background: var(--panel);
+    border: 1px solid var(--pink);
+    color: var(--pink);
     font-size: 9px;
     font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  .empty { color: var(--muted); font-size: 10px; margin: 4px 0; }
+  .chip-grid .empty { grid-column: 1 / -1; }
+
+  /* Champs, lignes, sliders */
+  .text-input {
+    width: 100%;
+    padding: 7px 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
     color: var(--text);
+    font: inherit;
+    letter-spacing: 0.06em;
+  }
+  .text-input:focus { outline: none; border-color: var(--pink); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .row.tight { gap: 4px; }
+  .row.tight > * { flex: 0 0 auto; }
+  .row.nowrap { flex-wrap: nowrap; }
+
+  .slider { display: block; margin: 4px 0 0; }
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .slider-head output { color: var(--text); font-weight: 800; }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
     background: var(--ctrl);
     border: 1px solid var(--line);
-    padding: 2px 6px;
-    text-align: center;
-    white-space: nowrap;
+    outline: none;
   }
-  .k-badge.pink {
-    color: var(--pink);
-    border-color: var(--pink);
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 16px;
+    background: var(--text);
+    border: 2px solid var(--pink);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 16px;
+    background: var(--text);
+    border: 2px solid var(--pink);
+    border-radius: 0;
+    cursor: pointer;
+  }
+  select {
+    width: 100%;
+    padding: 6px 8px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    font: inherit;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  select:focus { outline: none; border-color: var(--pink); }
+  .field-label {
+    display: block;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--muted);
+    margin: 6px 0 3px;
   }
 
-  @media (max-width: 760px) {
-    .launch-grid, .info-grid { grid-template-columns: 1fr; }
-    .hdr-right { display: none; }
+  /* Presets filtres & sets */
+  .preset-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; }
+  .preset {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 7px;
+    text-align: left;
+  }
+  .preset strong { font-size: 10px; font-weight: 800; letter-spacing: 0.12em; color: var(--pink); }
+  .preset span { font-size: 9px; color: var(--muted); }
+  .preset.active strong, .preset.active span { color: var(--bg); }
+
+  .set-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+  .set-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .set-key {
+    font-size: 9px;
+    font-weight: 800;
+    color: var(--pink);
+    border: 1px solid var(--line);
+    background: var(--ctrl);
+    padding: 2px 5px;
+    white-space: nowrap;
+  }
+  .set-row .set-name {
+    flex: 1;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .set-row button { padding: 4px 8px; font-size: 9px; }
+  .io-box {
+    width: 100%;
+    height: 76px;
+    margin-top: 6px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    font: 10px/1.4 monospace;
+    padding: 6px;
+    resize: vertical;
+  }
+
+  /* Lignes de calques */
+  .layer-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+  .layer-row:hover { background: var(--hover); }
+  .layer-row.selected { border-color: var(--pink); background: var(--ctrl); }
+  .layer-row.off { opacity: 0.45; }
+  .layer-key {
+    font-size: 9px;
+    font-weight: 800;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 2px 5px;
+    min-width: 20px;
+    text-align: center;
+    flex: 0 0 auto;
+  }
+  .layer-row.selected .layer-key { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .layer-row .swatch {
+    width: 22px;
+    height: 18px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+    flex: 0 0 22px;
+  }
+  .layer-row .swatch.filter-swatch { background: var(--pink); border-color: var(--pink); }
+  .layer-row .swatch.text-swatch {
+    background: var(--ctrl);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .layer-kind {
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--pink);
+    width: 68px;
+    flex: 0 0 68px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .layer-name {
+    flex: 1 1 0;
+    font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .layer-badge {
+    font-size: 8px;
+    font-weight: 800;
+    padding: 1px 4px;
+    background: var(--pink);
+    color: var(--bg);
+    flex: 0 0 auto;
+  }
+  .layer-row button { padding: 3px 6px; font-size: 9px; line-height: 1.1; flex: 0 0 auto; }
+
+  .inspector-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .inspector-full { grid-column: 1 / -1; }
+  .btn-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+  .btn-grid-4 button { padding: 4px 2px; font-size: 8px; }
+  .btn-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+  .btn-grid-5 button { padding: 4px 2px; font-size: 8px; }
+
+  /* Colonne droite */
+  .right-block {
+    margin-bottom: 7px;
+    padding: 7px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .right-block.auto-hero { border-color: var(--pink); }
+  .right-block h3 { margin-top: 0; }
+
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 5px;
+  }
+  .preview-head span { font-size: 10px; font-weight: 800; letter-spacing: 0.16em; color: var(--muted); }
+  .preview-head button { padding: 3px 7px; font-size: 9px; }
+  #preview-canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000000;
+    border: 1px solid var(--line);
+  }
+  #preview-canvas.hidden { display: none; }
+
+  .auto-master-btn {
+    width: 100%;
+    padding: 9px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    border-color: var(--pink);
+  }
+  .pillar-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    margin: 5px 0;
+  }
+  .pillar-row button { padding: 5px 2px; font-size: 8px; font-weight: 800; }
+  .ap-progress { height: 6px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+  .ap-progress > i { display: block; height: 100%; background: var(--pink); transform-origin: left center; transform: scaleX(0); }
+
+  /* Rack 9 FX Pads (3x3) */
+  .fx-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 5px;
+  }
+  .fx-pad-wrap { position: relative; display: flex; flex-direction: column; }
+  .fx-pad {
+    width: 100%;
+    min-height: 44px;
+    padding: 5px 4px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    text-align: left;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    color: var(--text);
+  }
+  .fx-pad:hover { background: var(--hover); }
+  .fx-pad.held, .fx-pad.auto-active { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .fx-pad-num { font-size: 8px; font-weight: 800; color: var(--pink); letter-spacing: 0.08em; }
+  .fx-pad.held .fx-pad-num, .fx-pad.auto-active .fx-pad-num { color: var(--bg); }
+  .fx-pad-lbl { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; line-height: 1.1; }
+  .fx-auto-flag {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 17px;
+    height: 17px;
+    padding: 0;
+    font-size: 8px;
+    font-weight: 800;
+    line-height: 1;
+    text-align: center;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .fx-auto-flag.on { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+
+  /* Audio & BPM */
+  .audio-name { font-size: 10px; color: var(--muted); margin: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meter { height: 9px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; margin: 5px 0; }
+  .meter > i { display: block; height: 100%; background: var(--pink); transform-origin: left center; transform: scaleX(0); }
+  .gauges { display: flex; gap: 5px; margin-bottom: 5px; }
+  .gauge { flex: 1; text-align: center; }
+  .gauge .track {
+    height: 28px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+  }
+  .gauge .track > i { display: block; width: 100%; height: 100%; background: var(--pink); transform-origin: bottom center; transform: scaleY(0); }
+  .gauge span { display: block; font-size: 8px; font-weight: 700; color: var(--muted); letter-spacing: 0.1em; margin-top: 2px; }
+
+  .bpm-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px solid var(--line);
+  }
+  .bpm-led { width: 16px; height: 16px; background: var(--ctrl); border: 1px solid var(--line); flex: 0 0 16px; }
+  .bpm-led.beat { background: var(--pink); border-color: var(--pink); }
+  .bpm-readout { display: flex; flex-direction: column; min-width: 62px; }
+  .bpm-readout strong { font-size: 20px; font-weight: 800; line-height: 1; color: var(--text); }
+  .bpm-sub { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+  .bpm-sub small { font-size: 8px; font-weight: 700; color: var(--muted); letter-spacing: 0.08em; }
+  .bpm-conf { display: inline-flex; gap: 2px; }
+  .bpm-conf i { display: block; width: 6px; height: 6px; background: var(--ctrl); border: 1px solid var(--line); }
+  .bpm-conf i.on { background: var(--pink); border-color: var(--pink); }
+  .bpm-actions { display: flex; gap: 3px; margin-left: auto; }
+  .bpm-actions button { padding: 6px 6px; font-size: 9px; font-weight: 800; }
+
+  details.shortcuts { background: var(--bg); border: 1px solid var(--line); padding: 6px 8px; }
+  details.shortcuts summary { cursor: pointer; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; color: var(--muted); }
+  details.shortcuts p { margin: 6px 0 0; font-size: 9px; line-height: 1.7; color: var(--muted); }
+  details.shortcuts b { color: var(--text); }
+
+  footer {
+    display: none;
+    padding: 7px 12px;
+    background: var(--red);
+    border-top: 1px solid var(--line);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    flex: 0 0 auto;
+  }
+  footer.visible { display: block; }
+  .hint { color: var(--muted); font-size: 9px; line-height: 1.45; margin: 5px 0 0; }
+  .hidden { display: none !important; }
+
+  /* Prévisualisation 16:9 + bouton pop-out fenêtre live sur le coin supérieur droit */
+  .preview-stage {
+    position: relative;
+    width: 100%;
+    background: var(--bg);
+  }
+  .live-pop-btn {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--pink);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+  }
+  .live-pop-btn:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+  .live-pop-btn.live-on {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+  .live-pop-btn svg {
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+  }
+
+  /* Indicateur temps réel CHILL / GROOVE / KICKS + barre DRUMS */
+  .vibe-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 7px;
+    padding: 5px 7px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+  .vibe-badge {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    padding: 3px 7px;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .vibe-badge.groove {
+    border-color: var(--text);
+    color: var(--text);
+  }
+  .vibe-badge.peak {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+  .drum-meter {
+    flex: 1 1 auto;
+    height: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .drum-meter i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--pink);
+    transform-origin: left center;
+    transform: scaleX(0);
+  }
+  .drum-label {
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--muted);
+    min-width: 68px;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .overlay-chip img {
+    width: 100%;
+    height: 44px;
+    object-fit: cover;
+  }
+
+  @media (max-width: 1200px) {
+    main { grid-template-columns: minmax(0, 1fr) 330px; }
+    .ap-grid { grid-template-columns: 1fr; }
+    .layer-split { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <header>
   <div class="mark">GOTHAM <span>VJ</span></div>
-  <span class="pill accent">V0.5.0</span>
-  <div class="hdr-right">
-    <span class="pill">100 % LOCAL</span>
-    <span class="pill">HORS-LIGNE</span>
-    <span class="pill">AZERTY + NUMPAD</span>
+  <span class="ver-badge">V1.0.0</span>
+  <div class="status-group">
+    <span class="status" id="peer-status">LIVE OFF</span>
+    <span class="status" id="sync-status">SYNC : INIT</span>
+  </div>
+
+  <div class="dj-bar">
+    <span class="dj-label">DJ EN COURS</span>
+    <input id="dj-name-input" type="text" maxlength="80" placeholder="NOM DU DJ…" autocomplete="off" spellcheck="false">
+    <button type="button" id="dj-toggle-btn">AFFICHER</button>
   </div>
 </header>
 
 <main>
-  <div class="shell">
-    <section class="panel hero">
-      <div class="panel-head">
-        <h1>Portail de lancement</h1>
-        <span>Double écran · Autopilote-First</span>
+  <!-- Colonne gauche : 2 panneaux 100 % indépendants -->
+  <section class="col left">
+    <div class="tabs-pane">
+      <nav class="tabs" id="tabs">
+        <button type="button" class="tab active" data-tab="autopilot">AUTOPILOT</button>
+        <button type="button" class="tab" data-tab="scenes">FONDS</button>
+        <button type="button" class="tab" data-tab="assets">ASSETS</button>
+        <button type="button" class="tab" data-tab="texte">TEXTE</button>
+        <button type="button" class="tab" data-tab="filtres">FILTRES &amp; OVERLAYS</button>
+        <button type="button" class="tab" data-tab="sets">SETS</button>
+      </nav>
+
+      <div class="tab-scroll">
+        <!-- Onglet 1 : AUTOPILOT (ouvert par défaut, zéro <select>) -->
+        <div class="tab-panel" id="panel-autopilot">
+          <div id="autopilot-studio"></div>
+        </div>
+
+        <!-- Onglet 2 : FONDS (GRUNGE 8 couleurs en overlay + CAMÉRA) -->
+        <div class="tab-panel hidden" id="panel-scenes">
+          <div id="scene-list" class="scene-list"></div>
+
+          <h3>PALETTE COULEUR GRUNGE (CALQUE OVERLAY)</h3>
+          <div id="grunge-palette" class="palette-grid"></div>
+          <label class="slider" style="margin-top:8px;">
+            <span class="slider-head"><span>INTENSITÉ COULEUR OVERLAY</span><output id="grunge-color-opacity-out">85 %</output></span>
+            <input id="grunge-color-opacity" type="range" min="0" max="100" step="1" value="85">
+          </label>
+
+          <h3>TRANSITION</h3>
+          <div class="row tight" id="transition-row"></div>
+
+          <h3>CAMÉRA</h3>
+          <div class="row nowrap">
+            <select id="camera-select"></select>
+            <button type="button" id="camera-allow" style="flex:0 0 auto;">AUTORISER CAMÉRA</button>
+          </div>
+        </div>
+
+        <!-- Onglet 3 : ASSETS (SYMBOLES vs CYBER & GRAFF) -->
+        <div class="tab-panel hidden" id="panel-assets">
+          <div class="asset-block">
+            <div class="row nowrap" style="justify-content:space-between; margin-bottom:6px;">
+              <h3 style="margin:0;">SYMBOLES (GRILLES 1 / 4 / 6 / 8 / 9)</h3>
+              <button type="button" id="reload-assets" style="flex:0 0 auto; padding:5px 9px; font-size:9px;">RECHARGER LES ASSETS</button>
+            </div>
+            <div id="symbol-grid" class="chip-grid"></div>
+            <div class="target-pill" id="sym-target-label">CIBLE SYMBOLE : —</div>
+            <div class="field-label">COULEUR</div>
+            <div class="row tight" id="sym-color-row"></div>
+            <div class="field-label">DISPOSITION (GRILLE)</div>
+            <div class="row tight" id="sym-layout-row"></div>
+            <div class="field-label">ANIMATION</div>
+            <div class="row tight" id="sym-anim-row"></div>
+          </div>
+
+          <div class="asset-block">
+            <h3 style="margin-top:0;">CYBER &amp; GRAFF (PLEIN CADRE DÉBORDANT · SANS GRILLE)</h3>
+            <div id="cg-grid" class="chip-grid"></div>
+            <div class="target-pill" id="cg-target-label">CIBLE CYBER &amp; GRAFF : —</div>
+            <div class="field-label">PLAN</div>
+            <div class="row tight" id="cg-plane-row"></div>
+            <div class="field-label">COULEUR</div>
+            <div class="row tight" id="cg-color-row"></div>
+            <div class="field-label">FUSION / MASQUE</div>
+            <div class="row tight" id="cg-blend-row"></div>
+            <div class="field-label">ANIMATION</div>
+            <div class="row tight" id="cg-anim-row"></div>
+          </div>
+        </div>
+
+        <!-- Onglet 4 : TEXTE ULTRA ÉPURÉ (CENTRÉ / GRILLES · PLEIN · ÉTIREMENT 1.8×) -->
+        <div class="tab-panel hidden" id="panel-texte">
+          <h3>TEXTE LIVE (CENTRÉ / GRILLES · PLEIN · ÉTIREMENT 1.8×)</h3>
+          <input id="text-input" class="text-input" type="text" maxlength="120" placeholder="TAPER UN TEXTE PUIS ENTRÉE…" autocomplete="off" spellcheck="false">
+
+          <div class="field-label">COULEUR</div>
+          <div class="row tight" id="text-color-row"></div>
+
+          <div class="field-label">DISPOSITION (GRILLE)</div>
+          <div class="row tight" id="text-layout-row"></div>
+
+          <div class="field-label">ANIMATION BPM</div>
+          <div class="row tight" id="text-anim-row"></div>
+
+          <div class="row" style="margin-top:10px;">
+            <button type="button" id="text-apply">APPLIQUER (ENTRÉE)</button>
+            <button type="button" id="text-clear">EFFACER</button>
+          </div>
+        </div>
+
+        <!-- Onglet 5 : FILTRES & OVERLAYS -->
+        <div class="tab-panel hidden" id="panel-filtres">
+          <div class="asset-block">
+            <h3 style="margin-top:0;">OVERLAYS GRUNGE (ASSETS/OVERLAY · 20 % ÉCRAN)</h3>
+            <div id="overlay-grid" class="chip-grid"></div>
+            <div class="field-label">ANIMATION OVERLAY SUR BEATS</div>
+            <div class="row tight" id="overlay-anim-row"></div>
+          </div>
+
+          <h3>PRESETS FILTRES</h3>
+          <div id="filter-presets" class="preset-list"></div>
+
+          <h3>PILE ACTIVE</h3>
+          <div id="filter-list" class="layer-list"></div>
+
+          <h3>TOUS LES FILTRES</h3>
+          <div class="row tight" id="filter-grid"></div>
+        </div>
+
+        <!-- Onglet 6 : SETS -->
+        <div class="tab-panel hidden" id="panel-sets">
+          <h3>SAUVEGARDER UN SET</h3>
+          <div class="row nowrap">
+            <input id="set-name" class="text-input" type="text" maxlength="40" placeholder="NOM DU SET…" autocomplete="off">
+            <button type="button" id="set-save" style="flex:0 0 auto;">SAUVER</button>
+          </div>
+
+          <h3>SETS (RACCOURCI MAJ+1..9)</h3>
+          <div id="set-list" class="set-list"></div>
+
+          <h3>EXPORT / IMPORT JSON</h3>
+          <div class="row">
+            <button type="button" id="set-export">EXPORTER</button>
+            <button type="button" id="set-import">IMPORTER</button>
+          </div>
+          <textarea id="set-io" class="io-box" placeholder="JSON DU SET (EXPORTER / IMPORTER)"></textarea>
+        </div>
       </div>
-
-      <div class="launch-grid">
-        <button type="button" id="open-controller" class="launch-card">
-          <span class="launch-top">
-            <span class="launch-tag">FENÊTRE 1 · PILOTAGE</span>
-            <span class="keycap">C</span>
-          </span>
-          <span class="launch-title">Ouvrir le contrôleur</span>
-          <span class="launch-desc">Fonds, Symboles, Cyber, Graff, Autopilote 4 piliers, Rack 9 FX Pads, Audio Fichier/Micro &amp; BPM.</span>
-        </button>
-
-        <button type="button" id="open-live" class="launch-card">
-          <span class="launch-top">
-            <span class="launch-tag">FENÊTRE 2 · PROJECTION</span>
-            <span class="keycap">L</span>
-          </span>
-          <span class="launch-title">Ouvrir la sortie live</span>
-          <span class="launch-desc">Plein écran 60 FPS sur le projecteur ou l'écran 2. Synchronisation instantanée + Wake Lock.</span>
-        </button>
-      </div>
-
-      <button type="button" id="open-both" class="launch-both">Ouvrir contrôleur + live ensemble</button>
-    </section>
-
-    <div class="info-grid">
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Mise en place rapide</h2>
-          <span>4 étapes</span>
-        </div>
-        <ol class="steps">
-          <li><span class="step-num">01</span><span>Ouvrir le <b>contrôleur</b> puis la <b>sortie live</b>.</span></li>
-          <li><span class="step-num">02</span><span>Déplacer la live sur l'écran 2 : <b>Windows + Maj + →</b>.</span></li>
-          <li><span class="step-num">03</span><span>Passer la live en plein écran : <b>F11</b>.</span></li>
-          <li><span class="step-num">04</span><span>Choisir <b>FICHIER</b> ou <b>MICRO</b>, puis activer <b>AUTOPILOTE [Num0]</b>.</span></li>
-        </ol>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Raccourcis essentiels</h2>
-          <span>AZERTY + Numpad</span>
-        </div>
-        <div class="keys-grid">
-          <span class="k-badge pink">C / L</span><span>Ouvrir le contrôleur / la sortie live</span>
-          <span class="k-badge">&amp; é " ' ( -</span><span>Changer parmi les 6 fonds (1–6)</span>
-          <span class="k-badge">A Z E R T Y</span><span>Afficher / masquer les 6 calques</span>
-          <span class="k-badge pink">NUM 1–9</span><span>9 FX Pads en direct (maintenir)</span>
-          <span class="k-badge pink">NUM 0</span><span>Autopilote ON / OFF</span>
-          <span class="k-badge">M · B · F · X</span><span>Tap BPM · Blackout · Freeze · Bypass FX</span>
-        </div>
-      </section>
     </div>
-  </div>
+
+    <!-- PANNEAU BAS : CALQUES permanent avec icônes SVG façon Illustrator -->
+    <div class="layers-pane">
+      <div class="layer-head">
+        <h2>CALQUES (A Z E R T Y)</h2>
+        <div class="add-row" id="add-row">
+          <button type="button" data-add="symbole">+ SYMBOLE</button>
+          <button type="button" data-add="cyber-graff">+ CYBER / GRAFF</button>
+          <button type="button" data-add="texte">+ TEXTE</button>
+          <button type="button" data-add="filtre">+ FILTRE</button>
+        </div>
+      </div>
+
+      <div class="layer-split">
+        <div id="layer-list" class="layer-list"></div>
+        <div id="layer-panel" class="layer-panel"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Colonne droite (~365 px, sans bloc Maîtres) -->
+  <section class="col right">
+    <!-- 1. Prévisualisation live + bouton pop-out fenêtre live sur son coin supérieur droit -->
+    <div class="right-block">
+      <div class="preview-head">
+        <span>APERÇU LIVE</span>
+        <button type="button" id="preview-toggle">APERÇU ON</button>
+      </div>
+      <div class="preview-stage">
+        <canvas id="preview-canvas" width="256" height="144"></canvas>
+        <button type="button" id="open-live-btn" class="live-pop-btn" title="OUVRIR FENÊTRE LIVE PLEIN ÉCRAN [L]">
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6">
+            <polyline points="8,1 13,1 13,6"></polyline>
+            <line x1="13" y1="1" x2="6" y2="8"></line>
+            <polyline points="11,8 11,13 1,13 1,3 6,3"></polyline>
+          </svg>
+          <span class="live-pop-label">LIVE OFF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. Raccourci compact AUTOPILOT -->
+    <div class="right-block auto-hero">
+      <div class="row nowrap" style="margin-bottom:5px;">
+        <button type="button" id="auto-master" class="auto-master-btn" style="flex:1;">AUTOPILOT OFF [NUM 0]</button>
+        <button type="button" id="auto-skip-quick" style="flex:0 0 auto; padding:9px 8px; font-size:9px; font-weight:800;">SKIP</button>
+      </div>
+      <div class="pillar-row">
+        <button type="button" id="auto-quick-fonds">FOND</button>
+        <button type="button" id="auto-quick-sym">SYM</button>
+        <button type="button" id="auto-quick-cg">CYBER</button>
+        <button type="button" id="auto-quick-fx">FX</button>
+      </div>
+      <div class="ap-progress" title="CADENCE AVANT LE PROCHAIN SWITCH AUTOPILOT"><i id="ap-progress-fill"></i></div>
+    </div>
+
+    <!-- 3. RACK FX · NUMPAD 1–9 (Flashs en OVERLAY) -->
+    <div class="right-block">
+      <h3>RACK FX · NUMPAD 1–9 (OVERLAY)</h3>
+      <div class="fx-grid" id="fx-rack"></div>
+      <p class="hint">MAINTENIR PAD OU NUM 1–9 · COIN [A] = AUTORISÉ EN AUTOPILOT FX.</p>
+    </div>
+
+    <!-- 4. AUDIO, AGC & BPM -->
+    <div class="right-block">
+      <h3>AUDIO, AGC &amp; BPM</h3>
+      <div class="row" style="margin-bottom:5px;">
+        <button type="button" id="audio-mode-file" class="active">FICHIER</button>
+        <button type="button" id="audio-mode-mic">MICRO</button>
+      </div>
+
+      <div id="audio-file-controls">
+        <div class="row nowrap">
+          <button type="button" id="load-audio" style="font-size:10px; white-space:nowrap;">MP3</button>
+          <button type="button" id="play" style="font-size:10px;">PLAY</button>
+          <button type="button" id="loop" style="font-size:10px;" aria-pressed="true">BOUCLE</button>
+        </div>
+        <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.ogg,audio/*" hidden>
+      </div>
+
+      <div id="audio-mic-controls" class="hidden">
+        <div class="row nowrap">
+          <select id="mic-select"></select>
+          <button type="button" id="mic-toggle" style="flex:0 0 auto;">ACTIVER</button>
+        </div>
+      </div>
+
+      <p class="audio-name" id="audio-name">AUCUN FICHIER</p>
+
+      <div class="meter"><i id="level-bar"></i></div>
+      <div class="gauges">
+        <div class="gauge"><div class="track"><i id="gauge-bass"></i></div><span>GRAVES</span></div>
+        <div class="gauge"><div class="track"><i id="gauge-mid"></i></div><span>MÉDIUMS</span></div>
+        <div class="gauge"><div class="track"><i id="gauge-high"></i></div><span>AIGUS</span></div>
+      </div>
+
+      <div class="row" style="margin-bottom:5px;">
+        <button type="button" id="audio-agc">GAIN AUTO (AGC)</button>
+      </div>
+
+      <label class="slider">
+        <span class="slider-head"><span>INTENSITÉ</span><output id="reactivity-out">75</output></span>
+        <input id="reactivity" type="range" min="0" max="100" step="1" value="75">
+      </label>
+
+      <div class="bpm-box">
+        <div class="bpm-led" id="bpm-led"></div>
+        <div class="bpm-readout">
+          <strong id="bpm-value">125</strong>
+          <div class="bpm-sub">
+            <small id="bpm-mode-label">AUTO</small>
+            <span class="bpm-conf" id="bpm-conf" title="CONFIANCE BPM"><i></i><i></i><i></i></span>
+          </div>
+        </div>
+        <div class="bpm-actions">
+          <button type="button" id="bpm-half" title="DEMI-TEMPO">÷2</button>
+          <button type="button" id="bpm-double" title="DOUBLE-TEMPO">×2</button>
+          <button type="button" id="bpm-tap">TAP [M]</button>
+          <button type="button" id="bpm-auto" class="active">AUTO</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. RACCOURCIS CLAVIER (replié par défaut) -->
+    <details class="shortcuts">
+      <summary>RACCOURCIS CLAVIER (AZERTY + NUMPAD)</summary>
+      <p>
+        <b>L</b> : OUVRIR FENÊTRE LIVE PLEIN ÉCRAN<br>
+        <b>&amp; / É</b> (1–2) : GRUNGE / CAMÉRA<br>
+        <b>" ' ( - È _</b> (3–8) : COULEURS PALETTE GRUNGE<br>
+        <b>MAJ+1..9</b> : CHARGER SETS 1 À 9<br>
+        <b>NUM 1..9</b> (MAINTENIR) : 9 FX PADS OVERLAY<br>
+        <b>NUM 0</b> : AUTOPILOT ON/OFF · <b>NUM +</b> : FLASH ROSE<br>
+        <b>A Z E R T Y</b> : AFFICHER/MASQUER CALQUES 1 À 6<br>
+        <b>0</b> : MASQUER / RÉAFFICHER TOUS LES CALQUES<br>
+        <b>ESPACE</b> : PLAY/PAUSE · <b>M</b> : TAP BPM · <b>G</b> : FUSION<br>
+        <b>SUPPR</b> : SUPPRIMER LE CALQUE · <b>ÉCHAP</b> : QUITTER UN CHAMP
+      </p>
+    </details>
+  </section>
 </main>
 
-<script>
-  (function () {
-    'use strict';
-    function openLive() {
-      window.open('live.html', 'gotham-vj-live', 'popup=1,width=1280,height=720');
-    }
-    function openController() {
-      window.open('controller.html', 'gotham-vj-controller', 'popup=1,width=1500,height=920');
-    }
-    document.getElementById('open-controller').addEventListener('click', openController);
-    document.getElementById('open-live').addEventListener('click', openLive);
-    document.getElementById('open-both').addEventListener('click', function () {
-      openController();
-      openLive();
-    });
-    document.addEventListener('keydown', function (event) {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      var key = event.key.toLowerCase();
-      if (key === 'c') { openController(); event.preventDefault(); }
-      else if (key === 'l') { openLive(); event.preventDefault(); }
-    });
-  })();
-</script>
+<footer id="banner"></footer>
+<div id="audio-host" hidden></div>
+
+<script src="js/core/state.js"></script>
+<script src="js/core/sync.js"></script>
+<script src="js/core/assets.js"></script>
+<script src="assets/manifest.js"></script>
+<script src="assets/masks.js"></script>
+<script src="js/core/audio/audio-module.js"></script>
+<script src="js/core/audio/bands.js"></script>
+<script src="js/core/audio/bpm.js"></script>
+<script src="js/core/audio/file-module.js"></script>
+<script src="js/core/audio/mic-module.js"></script>
+<script src="js/core/scenes.js"></script>
+<script src="js/scenes/grunge-fond.js"></script>
+<script src="js/scenes/camera.js"></script>
+<script src="js/core/render-utils.js"></script>
+<script src="js/ui/controller-state.js"></script>
+<script src="js/ui/controller-layers.js"></script>
+<script src="js/ui/controller-panels.js"></script>
+<script src="js/ui/controller.js"></script>
 </body>
 </html>
