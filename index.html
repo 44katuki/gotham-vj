@@ -8,91 +8,105 @@
   :root {
     --pink: #FF1AAC;
     --black: #141414;
-    --line: #2e2e2e;
+    --panel: #1B1B1B;
+    --control: #242424;
+    --line: #2E2E2E;
+    --text: #FFFFFF;
+    --muted: #9A9A9A;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; border-radius: 0; }
   html, body { height: 100%; }
   body {
     margin: 0;
-    background: radial-gradient(circle at 50% 35%, #1c1c1c 0%, #0a0a0a 65%);
-    color: #EDEDED;
+    background: var(--black);
+    color: var(--text);
     font-family: "Gotham", "Helvetica Neue", Arial, sans-serif;
     letter-spacing: 0.06em;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 34px;
+    gap: 32px;
     padding: 40px 24px;
   }
   h1 {
     margin: 0;
-    font-size: clamp(34px, 7vw, 74px);
-    letter-spacing: 0.3em;
-    font-weight: 700;
-    color: #fff;
+    font-size: clamp(36px, 7vw, 76px);
+    letter-spacing: 0.28em;
+    font-weight: 800;
+    color: var(--text);
     text-align: center;
-    text-shadow: 0 0 34px rgba(255, 26, 172, 0.55);
   }
   h1 span { color: var(--pink); }
   .sub {
-    margin: -22px 0 0;
+    margin: -20px 0 0;
     font-size: 11px;
-    letter-spacing: 0.42em;
-    color: #8a8a8a;
+    letter-spacing: 0.36em;
+    color: var(--muted);
     text-transform: uppercase;
     text-align: center;
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 18px;
+    gap: 16px;
     justify-content: center;
   }
   button {
     font: inherit;
-    font-size: clamp(14px, 1.6vw, 19px);
+    font-size: clamp(14px, 1.5vw, 18px);
+    font-weight: 700;
     letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: #fff;
-    background: transparent;
+    color: var(--text);
+    background: var(--panel);
     border: 1px solid var(--pink);
-    border-radius: 3px;
-    padding: 26px 40px;
-    min-width: 260px;
+    border-radius: 0;
+    padding: 28px 42px;
+    min-width: 280px;
     cursor: pointer;
-    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    transition: background 0.1s, color 0.1s;
   }
   button:hover, button:focus-visible {
     background: var(--pink);
-    color: #141414;
-    box-shadow: 0 0 40px rgba(255, 26, 172, 0.45);
+    color: var(--black);
     outline: none;
   }
   button small {
     display: block;
     margin-top: 8px;
-    font-size: 9px;
-    letter-spacing: 0.22em;
-    color: #9a9a9a;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    color: var(--muted);
   }
-  button:hover small { color: #3a001f; }
+  button:hover small, button:focus-visible small {
+    color: var(--black);
+  }
   ol {
     margin: 0;
-    padding-left: 20px;
+    padding: 16px 20px 16px 36px;
     max-width: 640px;
-    color: #9a9a9a;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--muted);
     font-size: 12px;
     line-height: 1.9;
     letter-spacing: 0.02em;
   }
-  ol b { color: #ddd; font-weight: 500; }
-  .note { font-size: 11px; color: #5f5f5f; letter-spacing: 0.06em; text-align: center; }
+  ol b { color: var(--text); font-weight: 700; }
+  .note {
+    margin: 0;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-align: center;
+  }
 </style>
 </head>
 <body>
   <h1>GOTHAM <span>VJ</span></h1>
-  <p class="sub">Visuals · 100 % local · aucune connexion</p>
+  <p class="sub">v0.4.0 · Autopilote · 100 % local · hors-ligne</p>
 
   <div class="actions">
     <button type="button" id="open-controller">Ouvrir le contrôleur<small>pilotage · fenêtre 1</small></button>
@@ -101,12 +115,12 @@
 
   <ol>
     <li>Cliquer <b>Ouvrir le contrôleur</b>, puis <b>Ouvrir la sortie live</b>.</li>
-    <li>Glisser la fenêtre live sur l'écran 2 : <b>Windows + Maj + flèche droite</b>.</li>
-    <li>Plein écran sur la live : <b>F11</b>.</li>
-    <li>Charger un MP3 dans le contrôleur, puis jouer.</li>
+    <li>Déplacer la fenêtre live sur l'écran 2 : <b>Windows + Maj + flèche droite</b>.</li>
+    <li>Passer la live en plein écran : <b>F11</b>.</li>
+    <li>Choisir <b>FICHIER</b> ou <b>MICRO</b> dans le contrôleur, puis activer <b>AUTOPILOTE</b>.</li>
   </ol>
 
-  <p class="note" id="note">Astuce : C ouvre le contrôleur, L ouvre la live.</p>
+  <p class="note" id="note">Raccourcis : C ouvre le contrôleur · L ouvre la live.</p>
 
 <script>
   (function () {
@@ -115,7 +129,7 @@
       window.open('live.html', 'gotham-vj-live', 'popup=1,width=1280,height=720');
     }
     function openController() {
-      window.open('controller.html', 'gotham-vj-controller', 'popup=1,width=1440,height=900');
+      window.open('controller.html', 'gotham-vj-controller', 'popup=1,width=1500,height=920');
     }
     document.getElementById('open-controller').addEventListener('click', openController);
     document.getElementById('open-live').addEventListener('click', openLive);

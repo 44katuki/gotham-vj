@@ -25,10 +25,12 @@
 
   class Assets {
     constructor() {
-      /** @type {Array<{id:string,type:string,name:string,file:string}>} */
+      /** @type {Array<{id:string,type:string,name:string,file:string,alpha?:boolean,dark?:boolean}>} */
       this.entries = [];
       /** @type {Map<string, HTMLImageElement>} */
       this.images = new Map();
+      /** @type {Map<string, Uint8Array|null>} cache interne des masques 64×64 décodés */
+      this.maskCache = new Map();
       /** @type {Array<{id:string,type:string,name:string,file:string}>} */
       this.missing = [];
       this.hasManifest = false;
@@ -50,7 +52,7 @@
       );
     }
 
-    /** @param {string} type logo|symbole|texture|police */
+    /** @param {string} type logo|symbole|cyber|graff|titre|texture|police */
     list(type) {
       return this.entries.filter((entry) => entry.type === type);
     }
@@ -62,21 +64,35 @@
       return img && img.naturalWidth > 0 ? img : null;
     }
 
+    /** Indique si un masque 64×64 existe sans décoder le base64. */
+    hasMask(id) {
+      const store = window.GOTHAM_MASKS;
+      return Boolean(store && id && typeof store[id] === 'string' && store[id].length > 0);
+    }
+
     /**
-     * Masque de luminance 64×64 précalculé par le script de récupération
-     * (les pixels d'une image `file://` sont illisibles par canvas).
+     * Masque de luminance 64×64 précalculé par le script de récupération,
+     * mis en cache pour éviter de décoder le base64 à 60 Hz.
      * @param {string} id
      * @returns {Uint8Array|null}
      */
     mask(id) {
+      if (!id) return null;
+      if (this.maskCache.has(id)) return this.maskCache.get(id);
       const store = window.GOTHAM_MASKS;
-      if (!store || !id || typeof store[id] !== 'string') return null;
+      if (!store || typeof store[id] !== 'string') {
+        this.maskCache.set(id, null);
+        return null;
+      }
       try {
         const binary = window.atob(store[id]);
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-        return bytes.length === 64 * 64 ? bytes : null;
+        const valid = bytes.length === 64 * 64 ? bytes : null;
+        this.maskCache.set(id, valid);
+        return valid;
       } catch (error) {
+        this.maskCache.set(id, null);
         return null;
       }
     }
@@ -100,18 +116,50 @@
     }
 
     /**
-     * Charge polices puis images. Résout toujours, même si tout manque.
+     * Réinjecte dynamiquement `assets/manifest.js?t=...` et `assets/masks.js?t=...`
+     * puis recharge les images.
      * @param {() => void} [onProgress]
      * @returns {Promise<Assets>}
      */
-    load(onProgress) {
+    reload(onProgress) {
+      const stamp = Date.now();
+      const inject = (id, src) =>
+        new Promise((resolve) => {
+          const old = window.document.getElementById(id);
+          if (old) old.remove();
+          const script = window.document.createElement('script');
+          script.id = id;
+          script.src = src + '?t=' + stamp;
+          script.onload = () => resolve();
+          script.onerror = () => resolve();
+          window.document.body.appendChild(script);
+        });
+
+      return Promise.all([
+        inject('gvj-manifest-reload', 'assets/manifest.js'),
+        inject('gvj-masks-reload', 'assets/masks.js'),
+      ]).then(() => {
+        this.maskCache.clear();
+        this.images.clear();
+        return this.load(onProgress, stamp);
+      });
+    }
+
+    /**
+     * Charge polices puis images. Résout toujours, même si tout manque.
+     * @param {() => void} [onProgress]
+     * @param {number} [cacheBust]
+     * @returns {Promise<Assets>}
+     */
+    load(onProgress, cacheBust) {
+      this.missing = [];
       this.read();
       this._injectFonts();
 
       const jobs = [];
       for (const entry of this.entries) {
         if (entry.type === 'police') continue;
-        jobs.push(this._loadImage(entry));
+        jobs.push(this._loadImage(entry, cacheBust));
       }
 
       const timeout = new Promise((resolve) => {
@@ -154,13 +202,17 @@
           ';font-style:normal;font-display:swap}'
         );
       });
-      const style = window.document.createElement('style');
+      let style = window.document.getElementById('gvj-fonts');
+      if (!style) {
+        style = window.document.createElement('style');
+        style.id = 'gvj-fonts';
+        window.document.head.appendChild(style);
+      }
       style.textContent = rules.join('\n');
-      window.document.head.appendChild(style);
     }
 
-    /** @param {{id:string,file:string}} entry @returns {Promise<void>} */
-    _loadImage(entry) {
+    /** @param {{id:string,file:string}} entry @param {number} [cacheBust] @returns {Promise<void>} */
+    _loadImage(entry, cacheBust) {
       return new Promise((resolve) => {
         const img = new Image();
         img.decoding = 'async';
@@ -172,7 +224,7 @@
           this.missing.push(entry);
           resolve();
         };
-        img.src = encodeURI(entry.file);
+        img.src = encodeURI(entry.file) + (cacheBust ? '?t=' + cacheBust : '');
       });
     }
 

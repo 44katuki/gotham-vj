@@ -6,395 +6,1120 @@
 <title>GOTHAM VJ · Contrôleur</title>
 <style>
   :root {
+    --bg: #141414;
+    --panel: #1B1B1B;
+    --ctrl: #242424;
+    --hover: #2F2F2F;
+    --line: #2E2E2E;
+    --text: #FFFFFF;
+    --muted: #9A9A9A;
     --pink: #FF1AAC;
-    --black: #141414;
-    --panel: #1b1b1b;
-    --panel-2: #232323;
-    --line: #2e2e2e;
-    --text: #EDEDED;
-    --muted: #8a8a8a;
-    --red: #E02424;
+    --red: #D92626;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; border-radius: 0; }
   html, body { height: 100%; }
   body {
     margin: 0;
-    background: var(--black);
+    background: var(--bg);
     color: var(--text);
     font-family: "Gotham", "Helvetica Neue", Arial, sans-serif;
     font-size: 12px;
-    letter-spacing: 0.045em;
+    letter-spacing: 0.04em;
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
+
+  /* Barre haute fixe (1 ligne) */
   header {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 10px 14px;
+    gap: 10px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--line);
-    background: #101010;
+    background: var(--panel);
     flex: 0 0 auto;
+    min-width: 0;
   }
   .mark {
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: 0.22em;
-    color: var(--pink);
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    color: var(--text);
     text-transform: uppercase;
-  }
-  .mark small {
-    display: block;
-    font-size: 9px;
-    letter-spacing: 0.3em;
-    color: var(--muted);
-    font-weight: 400;
-  }
-  .status-group { margin-left: auto; display: flex; gap: 10px; }
-  .status {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    padding: 5px 9px;
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    color: #b9b9b9;
     white-space: nowrap;
   }
-  .status.warn { color: #ff8a8a; border-color: #5a2020; }
+  .mark span { color: var(--pink); }
+  .btn-live-open {
+    padding: 6px 10px;
+    font-size: 10px;
+    font-weight: 700;
+    border-color: var(--pink);
+    white-space: nowrap;
+  }
+  .status-group {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .status {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    background: var(--ctrl);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .status.ok {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+  .status.warn {
+    background: var(--red);
+    border-color: var(--red);
+    color: var(--text);
+  }
 
-  main {
-    flex: 1;
-    display: grid;
+  /* Champ rapide DJ EN COURS */
+  .dj-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
     min-width: 0;
-    grid-template-columns: minmax(620px, 1fr) 340px;
-    gap: 10px;
-    padding: 10px;
+    flex: 0 1 360px;
+  }
+  .dj-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--pink);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .dj-bar input {
+    flex: 1 1 140px;
+    min-width: 90px;
+    padding: 6px 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+  .dj-bar input:focus {
+    outline: none;
+    border-color: var(--pink);
+  }
+  .dj-bar button {
+    padding: 6px 10px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .hdr-actions {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .hdr-actions button {
+    padding: 7px 11px;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  /* Layout principal : 2 colonnes à scroll interne propre */
+  main {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 356px;
+    gap: 8px;
+    padding: 8px;
     overflow: hidden;
     min-height: 0;
   }
   .col {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 5px;
-    padding: 12px;
+    padding: 10px;
     min-height: 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
-  .col.right { overflow-y: auto; }
-  .col.left { overflow-y: auto; overflow-x: hidden; }
   .col h2 {
     margin: 0 0 8px;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
-    letter-spacing: 0.22em;
+    letter-spacing: 0.2em;
     text-transform: uppercase;
     color: var(--muted);
   }
   .col h3 {
     margin: 12px 0 6px;
     font-size: 10px;
-    letter-spacing: 0.18em;
+    font-weight: 700;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--pink);
   }
   .col h3:first-child { margin-top: 0; }
 
+  /* Boutons plats stricts */
   button {
     font: inherit;
+    font-size: 11px;
+    font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text);
-    background: var(--panel-2);
+    background: var(--ctrl);
     border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 8px 10px;
+    border-radius: 0;
+    padding: 7px 10px;
     cursor: pointer;
-    transition: border-color 0.12s, color 0.12s, background 0.12s;
+    user-select: none;
   }
-  button:hover { border-color: #4a4a4a; }
-  button:active { transform: translateY(1px); }
-  button.active { border-color: var(--pink); color: var(--pink); background: #241019; }
-  button.danger.active { border-color: var(--red); color: #fff; background: #4a1010; }
-  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button:hover { background: var(--hover); }
+  button.active {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+    font-weight: 800;
+  }
+  button.danger {
+    border-color: var(--red);
+    color: var(--text);
+  }
+  button.danger:hover {
+    background: var(--red);
+    color: var(--text);
+  }
+  button.danger.active {
+    background: var(--red);
+    border-color: var(--red);
+    color: var(--text);
+    font-weight: 800;
+  }
+  button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  button:disabled:hover { background: var(--ctrl); }
 
-  /* Onglets */
-  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex: 0 0 auto; }
-  .tab { flex: 1; padding: 9px 6px; font-size: 10px; }
-  .tab.active { border-color: var(--pink); color: var(--pink); }
-  .tab-panel { flex: 0 0 auto; min-height: 0; padding-right: 2px; }
+  /* 5 onglets plats */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    margin-bottom: 10px;
+    flex: 0 0 auto;
+  }
+  .tab {
+    padding: 9px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+  }
+  .tab-panel {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
   .tab-panel.hidden { display: none; }
 
-  /* Scènes */
-  .scene-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+  /* Fonds */
+  .scene-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
   .scene-card {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px;
+    gap: 8px;
+    padding: 6px;
     text-align: left;
-    background: #171717;
+    background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 4px;
+    color: var(--text);
   }
-  .scene-card.active { border-color: var(--pink); box-shadow: 0 0 0 1px var(--pink) inset; }
-  .scene-thumb { width: 96px; height: 54px; flex: 0 0 96px; background: #000; border-radius: 2px; display: block; }
-  .scene-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .scene-meta strong { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
-  .scene-card.active .scene-meta strong { color: var(--pink); }
-  .scene-meta em { font-style: normal; font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 1px 5px; align-self: flex-start; }
+  .scene-card:hover { background: var(--hover); }
+  .scene-card.active {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+  .scene-thumb {
+    width: 80px;
+    height: 45px;
+    flex: 0 0 80px;
+    background: #000000;
+    border: 1px solid var(--line);
+    display: block;
+  }
+  .scene-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .scene-meta strong {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .scene-meta em {
+    font-style: normal;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    background: var(--ctrl);
+    padding: 1px 5px;
+    align-self: flex-start;
+  }
+  .scene-card.active .scene-meta em {
+    background: var(--bg);
+    color: var(--pink);
+    border-color: var(--bg);
+  }
 
   /* Grilles d'assets */
-  .chip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; }
-  .chip {
-    display: flex; flex-direction: column; align-items: center; gap: 3px;
-    padding: 5px 3px; background: #171717; border: 1px solid var(--line);
-    border-radius: 4px; color: var(--muted); text-transform: none; letter-spacing: 0;
+  .chip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    gap: 5px;
   }
-  .chip img { width: 42px; height: 42px; object-fit: contain; filter: grayscale(1) opacity(0.75); }
-  .chip.dark img { filter: invert(1) grayscale(1) opacity(0.85); }
-  .chip.active { border-color: var(--pink); background: #241019; color: var(--pink); }
-  .chip.active img { filter: none; }
-  .chip.dark.active img { filter: invert(1) grayscale(1); }
-  .chip-missing { width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; border: 1px dashed #3a3a3a; border-radius: 3px; font-size: 9px; color: #666; }
-  .chip-label { font-size: 8px; letter-spacing: 0.06em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .empty { color: #7a7a7a; font-size: 11px; margin: 4px 0; }
+  .chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 3px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .chip:hover { background: var(--hover); }
+  .chip img { width: 40px; height: 40px; object-fit: contain; }
+  .chip.dark img { filter: invert(1); }
+  .chip.active {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+    font-weight: 700;
+  }
+  .chip.dark.active img { filter: none; }
+  .chip-missing {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .chip-label {
+    font-size: 9px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .empty { color: var(--muted); font-size: 11px; margin: 4px 0; }
 
-  /* Champs */
+  /* Champs, lignes, sliders plats géométriques */
   .text-input {
-    width: 100%; padding: 9px; background: #101010; border: 1px solid var(--line);
-    border-radius: 4px; color: var(--text); font: inherit; letter-spacing: 0.08em;
+    width: 100%;
+    padding: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font: inherit;
+    letter-spacing: 0.06em;
   }
   .text-input:focus { outline: none; border-color: var(--pink); }
-  .row { display: flex; gap: 8px; align-items: center; }
-  .row > * { flex: 1; }
-  .row.tight { gap: 5px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1 1 0; min-width: 0; }
+  .row.tight { gap: 4px; }
   .row.tight > * { flex: 0 0 auto; }
-  .slider { display: block; margin: 8px 0 0; }
-  .slider-head { display: flex; justify-content: space-between; font-size: 9px; letter-spacing: 0.14em; color: var(--muted); margin-bottom: 3px; }
-  .slider-head output { color: var(--text); }
-  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; background: #2c2c2c; border-radius: 2px; outline: none; }
-  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--pink); border: none; cursor: pointer; }
-  input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--pink); border: none; cursor: pointer; }
+  .row.nowrap { flex-wrap: nowrap; }
+
+  .slider { display: block; margin: 6px 0 0; }
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .slider-head output { color: var(--text); font-weight: 700; }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 16px;
+    background: var(--text);
+    border: 2px solid var(--pink);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 16px;
+    background: var(--text);
+    border: 2px solid var(--pink);
+    border-radius: 0;
+    cursor: pointer;
+  }
   select {
-    width: 100%; padding: 7px 8px; background: #101010; color: var(--text);
-    border: 1px solid var(--line); border-radius: 4px; font: inherit; letter-spacing: 0.04em;
+    width: 100%;
+    padding: 6px 8px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    font: inherit;
+    font-size: 11px;
   }
   select:focus { outline: none; border-color: var(--pink); }
-  .field-label { display: block; font-size: 9px; letter-spacing: 0.14em; color: var(--muted); margin: 8px 0 3px; }
-
-  /* Presets de filtres */
-  .preset-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
-  .preset {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-    padding: 8px; text-align: left; text-transform: none; letter-spacing: 0;
+  .field-label {
+    display: block;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--muted);
+    margin: 7px 0 3px;
+    text-transform: uppercase;
   }
-  .preset strong { font-size: 10px; letter-spacing: 0.14em; color: var(--pink); text-transform: uppercase; }
+  .check-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--text);
+    cursor: pointer;
+    user-select: none;
+    padding: 4px 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .check-line input[type="checkbox"] {
+    accent-color: var(--pink);
+    margin: 0;
+    width: 13px;
+    height: 13px;
+  }
+
+  /* Blocs autopilote par onglet */
+  .auto-box {
+    margin-top: 10px;
+    padding: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .auto-box h3 { margin-top: 0; }
+
+  /* Presets filtres */
+  .preset-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 5px;
+  }
+  .preset {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 7px;
+    text-align: left;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .preset strong {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--pink);
+    text-transform: uppercase;
+  }
   .preset span { font-size: 9px; color: var(--muted); }
+  .preset.active strong, .preset.active span { color: var(--bg); }
 
   /* Sets */
-  .set-list { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; max-height: 140px; overflow-y: auto; }
-  .set-row { display: flex; align-items: center; gap: 6px; }
-  .set-row .set-name { flex: 1; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
-  .set-row button { padding: 5px 8px; font-size: 9px; }
-  .io-box { width: 100%; height: 70px; background: #101010; color: #cfcfcf; border: 1px solid var(--line); border-radius: 4px; font: 10px/1.4 monospace; padding: 6px; resize: vertical; }
-
-  /* Pile de couches */
-  .layer-stack { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
-  .layer-stack .head { display: flex; align-items: center; gap: 8px; }
-  .layer-stack .head h2 { margin: 0; }
-  .add-row { display: flex; gap: 5px; margin: 6px 0 8px; flex-wrap: wrap; }
-  .add-row button { padding: 5px 8px; font-size: 9px; }
-  .layer-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; max-height: 132px; min-width: 0; }
-  .layer-row {
-    display: flex; align-items: center; gap: 6px; padding: 5px 6px;
-    background: #171717; border: 1px solid var(--line); border-radius: 4px;
+  .set-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0;
+    max-height: 210px;
+    overflow-y: auto;
   }
-  .layer-row.selected { border-color: var(--pink); }
+  .set-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .set-key {
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--pink);
+    border: 1px solid var(--line);
+    background: var(--ctrl);
+    padding: 2px 5px;
+    white-space: nowrap;
+  }
+  .set-row .set-name {
+    flex: 1;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .set-row button { padding: 4px 8px; font-size: 9px; }
+  .io-box {
+    width: 100%;
+    height: 76px;
+    margin-top: 6px;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--line);
+    font: 10px/1.4 monospace;
+    padding: 6px;
+    resize: vertical;
+  }
+
+  /* Bloc Couches toujours visible : 2 colonnes côte à côte */
+  .layer-section {
+    flex: 0 0 auto;
+    border-top: 2px solid var(--line);
+    margin-top: 12px;
+    padding-top: 10px;
+    min-width: 0;
+  }
+  .layer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .layer-head h2 { margin: 0; }
+  .add-row { display: flex; gap: 4px; flex-wrap: wrap; }
+  .add-row button { padding: 5px 7px; font-size: 9px; font-weight: 700; }
+
+  .layer-split {
+    display: grid;
+    grid-template-columns: minmax(250px, 1fr) minmax(290px, 1.15fr);
+    gap: 8px;
+    align-items: start;
+  }
+  .layer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .layer-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .layer-row:hover { background: var(--hover); }
+  .layer-row.selected {
+    border-color: var(--pink);
+    background: var(--ctrl);
+  }
   .layer-row.off { opacity: 0.45; }
-  .layer-kind { font-size: 9px; letter-spacing: 0.12em; color: var(--pink); text-transform: uppercase; width: 54px; }
-  .layer-name { flex: 1; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .layer-row button { padding: 3px 6px; font-size: 10px; line-height: 1; }
-  .layer-row .swatch { width: 26px; height: 18px; border-radius: 2px; background: #000; border: 1px solid #2a2a2a; flex: 0 0 26px; }
+  .layer-key {
+    font-size: 9px;
+    font-weight: 800;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 2px 5px;
+    min-width: 20px;
+    text-align: center;
+    flex: 0 0 auto;
+  }
+  .layer-row.selected .layer-key {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+  .layer-row .swatch {
+    width: 22px;
+    height: 18px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+    flex: 0 0 22px;
+  }
+  .layer-row .swatch.filter-swatch {
+    background: var(--pink);
+    border-color: var(--pink);
+  }
+  .layer-row .swatch.text-swatch {
+    background: var(--ctrl);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .layer-kind {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: var(--pink);
+    text-transform: uppercase;
+    width: 52px;
+    flex: 0 0 52px;
+  }
+  .layer-name {
+    flex: 1 1 0;
+    font-size: 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .layer-badge {
+    font-size: 8px;
+    font-weight: 800;
+    padding: 1px 4px;
+    background: var(--pink);
+    color: var(--bg);
+    flex: 0 0 auto;
+  }
+  .layer-row button {
+    padding: 3px 6px;
+    font-size: 9px;
+    line-height: 1.1;
+    flex: 0 0 auto;
+  }
+  .layer-panel {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    padding: 8px;
+    min-width: 0;
+  }
+  .inspector-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 10px;
+  }
+  .inspector-full { grid-column: 1 / -1; }
+  .pos-row { display: flex; gap: 3px; flex-wrap: wrap; }
+  .pos-btn { padding: 4px 7px; min-width: 28px; font-size: 11px; }
 
-  .layer-panel { overflow-y: auto; overflow-x: hidden; max-height: 46vh; padding: 2px; margin-top: 6px; min-width: 0; }
-  .layer-panel .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .layer-panel .pos-row { display: flex; gap: 4px; }
-  .layer-panel .pos-btn { padding: 5px 7px; min-width: 28px; font-size: 11px; }
-  .layer-panel .danger { color: #ff8a8a; border-color: #5a2020; }
-  .layer-panel .row button { flex: 0 0 auto; padding: 3px 8px; font-size: 9px; }
+  /* Colonne droite : Preview, Audio, BPM, Autopilote, Maîtres & Hold */
+  .preview-box {
+    margin-bottom: 7px;
+    padding: 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .preview-head span {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .preview-head button { padding: 4px 8px; font-size: 9px; }
+  #preview-canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000000;
+    border: 1px solid var(--line);
+  }
+  #preview-canvas.hidden { display: none; }
 
-  /* Audio */
-  .audio-name { font-size: 10px; color: var(--muted); margin: 6px 0; word-break: break-all; min-height: 13px; }
-  .meter { height: 12px; background: #0d0d0d; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; margin-bottom: 8px; }
-  .meter > i { display: block; height: 100%; background: linear-gradient(90deg, var(--pink), #ff7ad0); transform-origin: left center; transform: scaleX(0); }
-  .gauges { display: flex; gap: 8px; margin-bottom: 4px; }
+  .right-block {
+    margin-bottom: 7px;
+    padding: 7px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+  .right-block h3 { margin-top: 0; }
+  .audio-name {
+    font-size: 10px;
+    color: var(--muted);
+    margin: 5px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .meter {
+    height: 10px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    overflow: hidden;
+    margin: 6px 0;
+  }
+  .meter > i {
+    display: block;
+    height: 100%;
+    background: var(--pink);
+    transform-origin: left center;
+    transform: scaleX(0);
+  }
+  .gauges { display: flex; gap: 6px; margin-bottom: 6px; }
   .gauge { flex: 1; text-align: center; }
-  .gauge .track { height: 48px; background: #0d0d0d; border: 1px solid var(--line); border-radius: 2px; display: flex; align-items: flex-end; overflow: hidden; }
-  .gauge .track > i { display: block; width: 100%; height: 100%; background: var(--pink); transform-origin: bottom center; transform: scaleY(0); opacity: 0.85; }
-  .gauge span { display: block; font-size: 9px; color: var(--muted); letter-spacing: 0.12em; margin-top: 3px; }
-  .master { display: flex; flex-direction: column; gap: 6px; }
-  .wide { width: 100%; }
+  .gauge .track {
+    height: 30px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+  }
+  .gauge .track > i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--pink);
+    transform-origin: bottom center;
+    transform: scaleY(0);
+  }
+  .gauge span {
+    display: block;
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    margin-top: 2px;
+  }
 
-  footer { display: none; padding: 8px 14px; background: #2a0f1c; border-top: 1px solid var(--pink); color: #ffb8e2; font-size: 11px; flex: 0 0 auto; }
+  /* Bloc BPM */
+  .bpm-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  .bpm-led {
+    width: 18px;
+    height: 18px;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    flex: 0 0 18px;
+  }
+  .bpm-led.beat {
+    background: var(--pink);
+    border-color: var(--pink);
+  }
+  .bpm-readout {
+    display: flex;
+    flex-direction: column;
+    min-width: 68px;
+  }
+  .bpm-readout strong {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--text);
+  }
+  .bpm-readout small {
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .bpm-actions {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+  }
+  .bpm-actions button { padding: 7px 9px; font-size: 10px; font-weight: 700; }
+
+  /* Autopilote global */
+  .auto-master-btn {
+    width: 100%;
+    padding: 10px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    margin-bottom: 6px;
+  }
+
+  /* Maîtres & Hold */
+  .master-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+  .hold-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .hold-btn {
+    padding: 9px 4px;
+    font-size: 9px;
+    font-weight: 800;
+    border-color: var(--pink);
+  }
+  .hold-btn.held {
+    background: var(--pink);
+    color: var(--bg);
+  }
+
+  details.shortcuts {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    padding: 6px 8px;
+  }
+  details.shortcuts summary {
+    cursor: pointer;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  details.shortcuts p {
+    margin: 6px 0 0;
+    font-size: 10px;
+    line-height: 1.65;
+    color: var(--muted);
+  }
+  details.shortcuts b { color: var(--text); }
+
+  footer {
+    display: none;
+    padding: 7px 12px;
+    background: var(--red);
+    border-top: 1px solid var(--line);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    flex: 0 0 auto;
+  }
   footer.visible { display: block; }
-  .hint { color: #6f6f6f; font-size: 10px; line-height: 1.5; margin: 10px 0 0; }
+  .hint { color: var(--muted); font-size: 10px; line-height: 1.45; margin: 6px 0 0; }
+  .hidden { display: none !important; }
 
-  @media (max-width: 1280px) {
-    main { grid-template-columns: minmax(520px, 1fr) 300px; }
+  @media (max-width: 1200px) {
+    main { grid-template-columns: minmax(0, 1fr) 310px; }
+    .scene-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .layer-split { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <header>
-  <div class="mark">GOTHAM<small>VJ · CONTRÔLEUR</small></div>
+  <div class="mark">GOTHAM <span>VJ</span></div>
+  <button type="button" id="open-live-btn" class="btn-live-open">Ouvrir Live</button>
   <div class="status-group">
-    <span class="status" id="sync-status">sync : démarrage</span>
-    <span class="status" id="peer-status">live absente</span>
+    <span class="status" id="peer-status">LIVE ABSENTE</span>
+    <span class="status" id="sync-status">SYNC : INIT</span>
+  </div>
+
+  <div class="dj-bar">
+    <span class="dj-label">DJ EN COURS</span>
+    <input id="dj-name-input" type="text" maxlength="80" placeholder="Nom du DJ…" autocomplete="off" spellcheck="false">
+    <button type="button" id="dj-toggle-btn">AFFICHER</button>
+  </div>
+
+  <div class="hdr-actions">
+    <button type="button" id="hdr-bypass-fx">BYPASS FX [X]</button>
+    <button type="button" id="hdr-blackout" class="danger">BLACKOUT [B]</button>
   </div>
 </header>
 
 <main>
-  <section class="col">
+  <!-- Colonne gauche (~65 %, scroll interne propre) -->
+  <section class="col left">
     <nav class="tabs" id="tabs">
-      <button type="button" class="tab active" data-tab="scenes">Fonds</button>
-      <button type="button" class="tab" data-tab="assets">Assets</button>
-      <button type="button" class="tab" data-tab="texte">Texte</button>
-      <button type="button" class="tab" data-tab="filtres">Filtres</button>
+      <button type="button" class="tab active" data-tab="scenes">FONDS</button>
+      <button type="button" class="tab" data-tab="assets">ASSETS</button>
+      <button type="button" class="tab" data-tab="texte">TEXTE</button>
+      <button type="button" class="tab" data-tab="filtres">FILTRES</button>
+      <button type="button" class="tab" data-tab="sets">SETS</button>
     </nav>
 
+    <!-- Onglet 1 : FONDS -->
     <div class="tab-panel" id="panel-scenes">
       <div id="scene-list" class="scene-list"></div>
 
-      <h3>Sets</h3>
-      <div class="row">
-        <input id="set-name" class="text-input" type="text" maxlength="40" placeholder="Nom du set…" autocomplete="off">
-        <button type="button" id="set-save">Sauver</button>
+      <div class="row" style="margin-top:10px; align-items:flex-start;">
+        <div>
+          <h3>Transition</h3>
+          <div class="row tight" id="transition-row"></div>
+        </div>
+        <div>
+          <h3>Taille ASCII</h3>
+          <div class="row tight" id="ascii-size-row"></div>
+        </div>
       </div>
+
+      <h3>Caméra</h3>
+      <div class="row nowrap">
+        <select id="camera-select"></select>
+        <button type="button" id="camera-allow" style="flex:0 0 auto;">Autoriser / Réessayer</button>
+      </div>
+
+      <div class="auto-box" id="autopilot-fonds"></div>
+    </div>
+
+    <!-- Onglet 2 : ASSETS -->
+    <div class="tab-panel hidden" id="panel-assets">
+      <div class="row nowrap" style="justify-content:space-between; margin-bottom:6px;">
+        <h3 style="margin:0;">Logos</h3>
+        <button type="button" id="reload-assets" style="flex:0 0 auto; padding:5px 9px; font-size:10px;">Recharger les assets</button>
+      </div>
+      <div id="logo-grid" class="chip-grid"></div>
+
+      <h3>Symboles</h3>
+      <div id="symbol-grid" class="chip-grid"></div>
+
+      <h3>Cyber</h3>
+      <div id="cyber-grid" class="chip-grid"></div>
+
+      <h3>Graff</h3>
+      <div id="graff-grid" class="chip-grid"></div>
+
+      <h3>Titres PNG</h3>
+      <div id="title-grid" class="chip-grid"></div>
+
+      <h3>Disposition</h3>
+      <div class="row tight" id="layout-row"></div>
+
+      <h3>Animation</h3>
+      <div class="row tight" id="anim-row"></div>
+
+      <div class="auto-box" id="autopilot-assets"></div>
+    </div>
+
+    <!-- Onglet 3 : TEXTE -->
+    <div class="tab-panel hidden" id="panel-texte">
+      <h3>Texte live</h3>
+      <input id="text-input" class="text-input" type="text" maxlength="120" placeholder="Taper un texte puis Entrée…" autocomplete="off" spellcheck="false">
+
+      <div class="field-label">PRESETS RAPIDES</div>
+      <div class="row tight" id="text-presets-row"></div>
+
+      <div class="field-label">STYLE</div>
+      <div class="row tight" id="style-row"></div>
+
+      <div class="row" style="margin-top:8px;">
+        <button type="button" id="text-apply">Appliquer (Entrée)</button>
+        <button type="button" id="text-clear">Effacer</button>
+      </div>
+    </div>
+
+    <!-- Onglet 4 : FILTRES -->
+    <div class="tab-panel hidden" id="panel-filtres">
+      <h3>Presets</h3>
+      <div id="filter-presets" class="preset-list"></div>
+
+      <h3>Pile active</h3>
+      <div id="filter-list" class="layer-list"></div>
+
+      <h3>Tous les filtres</h3>
+      <div class="row tight" id="filter-grid"></div>
+
+      <div class="auto-box" id="autopilot-filtres"></div>
+    </div>
+
+    <!-- Onglet 5 : SETS -->
+    <div class="tab-panel hidden" id="panel-sets">
+      <h3>Sauvegarder un set</h3>
+      <div class="row nowrap">
+        <input id="set-name" class="text-input" type="text" maxlength="40" placeholder="Nom du set…" autocomplete="off">
+        <button type="button" id="set-save" style="flex:0 0 auto;">Sauver</button>
+      </div>
+
+      <h3>Sets (raccourci Maj+1..9)</h3>
       <div id="set-list" class="set-list"></div>
+
+      <h3>Export / Import JSON</h3>
       <div class="row">
         <button type="button" id="set-export">Exporter</button>
         <button type="button" id="set-import">Importer</button>
       </div>
       <textarea id="set-io" class="io-box" placeholder="JSON du set (exporter / importer)"></textarea>
-
-      <h3>Caméra</h3>
-      <div class="row">
-        <select id="camera-select" class="select"></select>
-        <button type="button" id="camera-allow">Autoriser</button>
-      </div>
-      <p class="hint">Choisir Caméra comme fond. Brancher une caméra puis Autoriser : le navigateur demande l'accès une fois.</p>
-
-      <div id="autopilot-fonds"></div>
     </div>
 
-    <div class="tab-panel hidden" id="panel-assets">
-      <h3>Logos</h3>
-      <div id="logo-grid" class="chip-grid"></div>
-      <h3>Symboles</h3>
-      <div id="symbol-grid" class="chip-grid"></div>
-      <h3>Titres</h3>
-      <div id="title-grid" class="chip-grid"></div>
-      <div class="row" style="margin-top:8px">
-        <button type="button" id="reload-titles">Recharger les titres</button>
+    <!-- Bloc Couches toujours visible : 2 colonnes côte à côte -->
+    <div class="layer-section">
+      <div class="layer-head">
+        <h2>Couches (haut → bas · A Z E R T Y)</h2>
+        <div class="add-row" id="add-row">
+          <button type="button" data-add="logo">+ Logo</button>
+          <button type="button" data-add="symbole">+ Symbole</button>
+          <button type="button" data-add="cyber">+ Cyber</button>
+          <button type="button" data-add="graff">+ Graff</button>
+          <button type="button" data-add="titre">+ Titre</button>
+          <button type="button" data-add="texte">+ Texte</button>
+          <button type="button" data-add="filtre">+ Filtre</button>
+        </div>
       </div>
 
-      <h3>Disposition</h3>
-      <div class="row tight" id="layout-row"></div>
-      <h3>Animation</h3>
-      <div class="row tight" id="anim-row"></div>
-      <p class="hint">Choisir un asset, puis une disposition (une fois, quatre coins, six, huit, neuf), puis une animation. Ces réglages s'appliquent à la couche d'asset sélectionnée.</p>
-
-      <div id="autopilot-assets"></div>
-    </div>
-
-    <div class="tab-panel hidden" id="panel-texte">
-      <h3>Texte live</h3>
-      <input id="text-input" class="text-input" type="text" maxlength="120" placeholder="Taper un texte puis Entrée…" autocomplete="off" spellcheck="false">
-      <div class="field-label">STYLE</div>
-      <div class="row tight" id="style-row"></div>
-      <div class="row" style="margin-top:10px">
-        <button type="button" id="text-apply">Appliquer (Entrée)</button>
-        <button type="button" id="text-clear">Effacer</button>
+      <div class="layer-split">
+        <div id="layer-list" class="layer-list"></div>
+        <div id="layer-panel" class="layer-panel"></div>
       </div>
-      <p class="hint">Gotham Medium étirée, letterSpacing élargi. Le style s'applique à la couche texte sélectionnée ou au titre actif.</p>
-    </div>
-
-    <div class="tab-panel hidden" id="panel-filtres">
-      <h3>Presets</h3>
-      <div id="filter-presets" class="preset-list"></div>
-      <h3>Pile de filtres</h3>
-      <div id="filter-list" class="filter-list"></div>
-      <h3>Tous les filtres</h3>
-      <div class="row tight" id="filter-grid"></div>
-      <p class="hint">Cliquer un filtre l'ajoute (ou le retire) ; trois maximum. Les teintes unies prennent le mode de fusion réglé sur la couche.</p>
-      <div id="autopilot-filtres"></div>
-    </div>
-
-    <div class="layer-stack">
-      <div class="head">
-        <h2>Pile de couches</h2>
-      </div>
-      <div class="add-row" id="add-row">
-        <button type="button" data-add="logo">+ Logo</button>
-        <button type="button" data-add="symbole">+ Symbole</button>
-        <button type="button" data-add="titre">+ Titre</button>
-        <button type="button" data-add="texte">+ Texte</button>
-        <button type="button" data-add="filtre">+ Filtre</button>
-      </div>
-      <div id="layer-list" class="layer-list"></div>
-      <div id="layer-panel" class="layer-panel"></div>
     </div>
   </section>
 
+  <!-- Colonne droite (~356 px, scroll interne propre) -->
   <section class="col right">
-    <h2>Audio &amp; maîtres</h2>
-
-    <div class="row">
-      <button type="button" id="load-audio">Charger MP3</button>
-    </div>
-    <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.ogg,audio/*" hidden>
-    <p class="audio-name" id="audio-name">aucun fichier</p>
-
-    <div class="row">
-      <button type="button" id="play">PLAY</button>
-      <button type="button" id="loop" aria-pressed="true">BOUCLE</button>
-    </div>
-
-    <div class="meter"><i id="level-bar"></i></div>
-    <div class="gauges">
-      <div class="gauge"><div class="track"><i id="gauge-bass"></i></div><span>GRAVES</span></div>
-      <div class="gauge"><div class="track"><i id="gauge-mid"></i></div><span>MÉDIUMS</span></div>
-      <div class="gauge"><div class="track"><i id="gauge-high"></i></div><span>AIGUS</span></div>
-    </div>
-
-    <label class="slider">
-      <span class="slider-head"><span>INTENSITÉ</span><output id="reactivity-out">70</output></span>
-      <input id="reactivity" type="range" min="0" max="100" step="1" value="70">
-    </label>
-
-    <h3>Maîtres</h3>
-    <div class="master">
-      <div class="row">
-        <button type="button" id="blackout" class="danger" aria-pressed="false">BLACKOUT</button>
-        <button type="button" id="freeze" aria-pressed="false">FREEZE</button>
+    <!-- Mini-aperçu en direct -->
+    <div class="preview-box">
+      <div class="preview-head">
+        <span>Aperçu live</span>
+        <button type="button" id="preview-toggle">APERÇU ON</button>
       </div>
-      <button type="button" id="punch">PUNCH</button>
-      <button type="button" id="flash" class="wide">FLASH</button>
+      <canvas id="preview-canvas" width="256" height="144"></canvas>
     </div>
 
-    <p class="hint">
-      Flash plafonné à 4 par seconde, 120 ms de noir minimum entre deux : sécurité
-      photosensibilité globale (écran, couches strobe, bouton).
-    </p>
+    <!-- Audio & Rythme -->
+    <div class="right-block">
+      <h3>Audio &amp; Rythme</h3>
+      <div class="row" style="margin-bottom:6px;">
+        <button type="button" id="audio-mode-file" class="active">FICHIER</button>
+        <button type="button" id="audio-mode-mic">MICRO</button>
+      </div>
 
-    <h3>Raccourcis</h3>
-    <p class="hint">
-      1-6 fonds · Q W E R T couches 1-5 · G mode de fusion · Espace lecture ·
-      B blackout · F freeze · P punch · Entrée appliquer le texte · 0 tout masquer
-    </p>
+      <div id="audio-file-controls">
+        <div class="row nowrap">
+          <button type="button" id="load-audio" style="font-size:10px; white-space:nowrap;">MP3</button>
+          <button type="button" id="play" style="font-size:10px;">PLAY</button>
+          <button type="button" id="loop" style="font-size:10px;" aria-pressed="true">BOUCLE</button>
+        </div>
+        <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.ogg,audio/*" hidden>
+      </div>
+
+      <div id="audio-mic-controls" class="hidden">
+        <div class="row nowrap">
+          <select id="mic-select"></select>
+          <button type="button" id="mic-toggle" style="flex:0 0 auto;">ACTIVER</button>
+        </div>
+      </div>
+
+      <p class="audio-name" id="audio-name">aucun fichier</p>
+
+      <div class="meter"><i id="level-bar"></i></div>
+      <div class="gauges">
+        <div class="gauge"><div class="track"><i id="gauge-bass"></i></div><span>GRAVES</span></div>
+        <div class="gauge"><div class="track"><i id="gauge-mid"></i></div><span>MÉDIUMS</span></div>
+        <div class="gauge"><div class="track"><i id="gauge-high"></i></div><span>AIGUS</span></div>
+      </div>
+
+      <div class="row" style="margin-bottom:6px;">
+        <button type="button" id="audio-agc">GAIN AUTO (AGC)</button>
+      </div>
+
+      <label class="slider">
+        <span class="slider-head"><span>INTENSITÉ</span><output id="reactivity-out">70</output></span>
+        <input id="reactivity" type="range" min="0" max="100" step="1" value="70">
+      </label>
+
+      <div class="bpm-box">
+        <div class="bpm-led" id="bpm-led"></div>
+        <div class="bpm-readout">
+          <strong id="bpm-value">125</strong>
+          <small id="bpm-mode-label">BPM · AUTO</small>
+        </div>
+        <div class="bpm-actions">
+          <button type="button" id="bpm-tap">TAP [M]</button>
+          <button type="button" id="bpm-auto" class="active">AUTO</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Autopilote global -->
+    <div class="right-block">
+      <h3>Autopilote global</h3>
+      <button type="button" id="auto-master" class="auto-master-btn">AUTOPILOTE OFF</button>
+      <div class="row tight" style="width:100%;">
+        <button type="button" id="auto-quick-fonds" style="flex:1;">FONDS</button>
+        <button type="button" id="auto-quick-assets" style="flex:1;">ASSETS</button>
+        <button type="button" id="auto-quick-filtres" style="flex:1;">FILTRES</button>
+      </div>
+    </div>
+
+    <!-- Maîtres & Hold -->
+    <div class="right-block">
+      <h3>Maîtres &amp; Hold</h3>
+      <div class="master-grid">
+        <button type="button" id="blackout" class="danger" aria-pressed="false">BLACKOUT [B]</button>
+        <button type="button" id="freeze" aria-pressed="false">FREEZE [F]</button>
+        <button type="button" id="punch" aria-pressed="false">PUNCH [P]</button>
+        <button type="button" id="bypass-fx" aria-pressed="false">BYPASS FX [X]</button>
+      </div>
+      <div class="hold-grid">
+        <button type="button" id="hold-flash" class="hold-btn">FLASH ROSE</button>
+        <button type="button" id="hold-invert" class="hold-btn">INVERT</button>
+        <button type="button" id="hold-strobe" class="hold-btn">STROBE</button>
+      </div>
+      <p class="hint">Hold : maintenir appuyé. Strobe bridé à 4 flashs/s max (120 ms noir).</p>
+    </div>
+
+    <!-- Raccourcis AZERTY (replié par défaut) -->
+    <details class="shortcuts">
+      <summary>Raccourcis clavier (AZERTY)</summary>
+      <p>
+        <b>1..6</b> (&amp; é " ' ( -) : fonds 1 à 6<br>
+        <b>Maj+1..9</b> : charger Sets 1 à 9<br>
+        <b>A Z E R T Y</b> : afficher/masquer couches 1 à 6 (haut → bas)<br>
+        <b>0</b> : masquer / réafficher toutes les couches<br>
+        <b>Espace</b> : Play / Pause (fichier)<br>
+        <b>M</b> : Tap Tempo · <b>G</b> : mode de fusion<br>
+        <b>B</b> Blackout · <b>F</b> Freeze · <b>P</b> Punch · <b>X</b> Bypass FX<br>
+        <b>Suppr</b> : supprimer la couche · <b>Échap</b> : quitter un champ
+      </p>
+    </details>
   </section>
 </main>
 
@@ -405,9 +1130,12 @@
 <script src="js/core/sync.js"></script>
 <script src="js/core/assets.js"></script>
 <script src="assets/manifest.js"></script>
+<script src="assets/masks.js"></script>
 <script src="js/core/audio/audio-module.js"></script>
 <script src="js/core/audio/bands.js"></script>
+<script src="js/core/audio/bpm.js"></script>
 <script src="js/core/audio/file-module.js"></script>
+<script src="js/core/audio/mic-module.js"></script>
 <script src="js/core/scenes.js"></script>
 <script src="js/scenes/particles.js"></script>
 <script src="js/scenes/rose.js"></script>
@@ -415,7 +1143,9 @@
 <script src="js/scenes/grunge-fond.js"></script>
 <script src="js/scenes/camera.js"></script>
 <script src="js/scenes/ascii.js"></script>
-<script src="assets/masks.js"></script>
+<script src="js/ui/controller-state.js"></script>
+<script src="js/ui/controller-layers.js"></script>
+<script src="js/ui/controller-panels.js"></script>
 <script src="js/ui/controller.js"></script>
 </body>
 </html>

@@ -5,14 +5,16 @@
  * Repli : `storage` events sur `localStorage` si BroadcastChannel est absent
  * ou muet (aucun message reçu 500 ms après la sonde de démarrage).
  *
- * Chaque message de contrôle porte un compteur `v` (voir `js/core/state.js`) :
- * le récepteur ignore tout message plus vieux que le dernier appliqué.
+ * Chaque instance possède un `instanceId` aléatoire pour empêcher la perte de
+ * synchronisation `localStorage` après un F5 (les séquences `seen` sont
+ * indexées par `from + ':' + instanceId`).
  *
  * Messages :
  *   { type:'patch',    v, patch }        action utilisateur
  *   { type:'snapshot', state }           état complet (2 s et après scène)
  *   { type:'audio',    f }               frame audio (~60 Hz, canal seulement)
  *   { type:'hello' }                     la live demande l'état au contrôleur
+ *   { type:'ping' }                      heartbeat live toutes les 2 s
  *   { type:'flash' }                     flash manuel du contrôleur
  *   { type:'probe' }                     sonde de démarrage
  */
@@ -24,19 +26,28 @@
   const STORAGE_PREFIX = 'gotham-vj-msg-';
   const AUDIO_STORAGE_MS = 66;
 
+  function makeInstanceId() {
+    return (
+      Math.random().toString(36).slice(2, 8) +
+      '-' +
+      Date.now().toString(36).slice(-5)
+    );
+  }
+
   class SyncBus {
     /**
      * @param {'controller'|'live'} role
-     * @param {{onMessage?: (msg: any) => void, onMode?: (mode: string) => void}} [handlers]
+     * @param {{onMessage?: (msg: any, meta?: {instanceId:string, from:string}) => void, onMode?: (mode: string) => void}} [handlers]
      */
     constructor(role, handlers) {
       this.role = role;
       this.handlers = handlers || {};
+      this.instanceId = makeInstanceId();
       /** Mode de réception réellement utilisé : 'channel' ou 'storage'. */
       this.mode = 'init';
       this.channel = null;
       this.seq = 0;
-      /** @type {Record<string, number>} dernier numéro de séquence vu, par émetteur */
+      /** @type {Record<string, number>} dernier numéro de séquence vu par émetteur+instance */
       this.seen = Object.create(null);
       /** Horodatage du dernier message reçu d'un pair. */
       this.peerAt = 0;
@@ -86,7 +97,12 @@
       if (this.closed) return;
       if (this.channel) {
         try {
-          this.channel.postMessage(msg);
+          this.channel.postMessage({
+            __gvj: 1,
+            instanceId: this.instanceId,
+            from: this.role,
+            msg: msg,
+          });
         } catch (error) {
           this.channel = null;
           this._setMode('storage');
@@ -111,7 +127,13 @@
       try {
         window.localStorage.setItem(
           this.outboxKey,
-          JSON.stringify({ seq: this.seq, from: this.role, at: Date.now(), msg: msg }),
+          JSON.stringify({
+            instanceId: this.instanceId,
+            seq: this.seq,
+            from: this.role,
+            at: Date.now(),
+            msg: msg,
+          }),
         );
       } catch (error) {
         /* quota ou mode privé : le canal reste la seule voie */
@@ -120,9 +142,16 @@
 
     /** @param {MessageEvent} event */
     _onChannel(event) {
+      const data = event.data;
+      if (!data) return;
       this.answered = true;
       if (this.mode !== 'channel') this._setMode('channel');
-      this._deliver(event.data);
+      if (data.__gvj === 1 && data.msg) {
+        if (data.from === this.role && data.instanceId === this.instanceId) return;
+        this._deliver(data.msg, { instanceId: data.instanceId || '', from: data.from || '' });
+        return;
+      }
+      this._deliver(data, { instanceId: '', from: '' });
     }
 
     /** @param {StorageEvent} event */
@@ -135,23 +164,27 @@
         return;
       }
       if (!envelope || envelope.from === this.role) return;
-      const last = this.seen[envelope.from] || 0;
+      const senderKey = envelope.from + ':' + (envelope.instanceId || '0');
+      const last = this.seen[senderKey] || 0;
       if (envelope.seq <= last) return;
-      this.seen[envelope.from] = envelope.seq;
+      this.seen[senderKey] = envelope.seq;
       this.answered = true;
-      this._deliver(envelope.msg);
+      this._deliver(envelope.msg, {
+        instanceId: envelope.instanceId || '',
+        from: envelope.from || '',
+      });
     }
 
-    /** @param {any} msg */
-    _deliver(msg) {
+    /** @param {any} msg @param {{instanceId:string, from:string}} meta */
+    _deliver(msg, meta) {
       if (!msg || typeof msg.type !== 'string') return;
       this.peerAt = performance.now();
-      if (typeof this.handlers.onMessage === 'function') this.handlers.onMessage(msg);
+      if (typeof this.handlers.onMessage === 'function') this.handlers.onMessage(msg, meta);
     }
 
     /** Un pair a-t-il parlé récemment ? (bandeau du contrôleur) */
     hasPeer() {
-      return this.peerAt > 0 && performance.now() - this.peerAt < 5000;
+      return this.peerAt > 0 && performance.now() - this.peerAt < 5500;
     }
 
     close() {

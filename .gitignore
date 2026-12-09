@@ -1,9 +1,29 @@
-# Assets binaires : téléchargés par tools/fetch-assets.ps1, jamais versionnés.
+# Assets binaires : téléchargés par tools/fetch-assets.ps1 ou déposés en local, jamais versionnés.
 assets/logos/*.png
+assets/logos/*.jpg
+assets/logos/*.jpeg
+assets/logos/*.webp
 assets/symboles/*.png
+assets/symboles/*.jpg
+assets/symboles/*.jpeg
+assets/symboles/*.webp
+assets/cyber/*.png
+assets/cyber/*.jpg
+assets/cyber/*.jpeg
+assets/cyber/*.webp
+assets/graff/*.png
+assets/graff/*.jpg
+assets/graff/*.jpeg
+assets/graff/*.webp
 assets/textures/*.png
+assets/textures/*.jpg
+assets/textures/*.jpeg
+assets/textures/*.webp
 assets/polices/*.otf
 assets/titres/*.png
+assets/titres/*.jpg
+assets/titres/*.jpeg
+assets/titres/*.webp
 
 # Divers Windows
 Thumbs.db

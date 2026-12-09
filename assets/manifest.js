@@ -1,5 +1,5 @@
 window.GOTHAM_ASSETS = {
-  "generated": "2026-12-09 00:53",
+  "generated": "2026-12-09 13:11",
   "assets": [
     { "id": "logo-no-text", "type": "logo", "name": "GTHM_LOGO NO_TEXT.png", "file": "assets/logos/GTHM_LOGO NO_TEXT.png", "alpha": true, "dark": true },
     { "id": "logo-text", "type": "logo", "name": "GTHM_LOGO TEXT.png", "file": "assets/logos/GTHM_LOGO TEXT.png", "alpha": true, "dark": true },

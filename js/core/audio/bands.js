@@ -1,10 +1,11 @@
 /**
- * GOTHAM VJ — analyse spectrale, lissage et détection de beat.
+ * GOTHAM VJ — analyse spectrale, lissage et Gain Auto à dynamique préservée (AGC).
  *
  * Bandes : graves 20-250 Hz, médiums 250-2000 Hz, aigus 2000-16000 Hz.
- * Le lissage attaque 50 ms / relâchement 400 ms est appliqué deux fois :
- * côté contrôleur (publication) et côté live (réception), pour que les
- * chiffres affichés dans le contrôleur soient déjà stables.
+ * L'AGC normalise lentement le volume moyen (fenêtre ~5 s, gain borné 0,4×..6×)
+ * SANS compresser ni écraser les pics ni les drops : le ratio `energy`
+ * (énergie instantanée / moyenne longue) monte nettement quand le DJ pousse
+ * les basses ou envoie un drop.
  */
 (function (GVJ) {
   'use strict';
@@ -19,12 +20,15 @@
   /** Gains d'affichage : les aigus sont naturellement plus faibles. */
   const GAINS = { bass: 1.25, mid: 1.9, high: 2.8 };
 
-  const ATTACK_MS = 50;
-  const RELEASE_MS = 400;
-  const BEAT_WINDOW = 43; // ~0,7 s à 60 fps
-  const BEAT_RATIO = 1.4;
-  const BEAT_FLOOR = 0.12;
-  const BEAT_REFRACTORY_MS = 250;
+  const ATTACK_MS = 40;
+  const RELEASE_MS = 320;
+
+  // AGC lent à dynamique préservée
+  const AGC_TARGET = 0.34;
+  const AGC_MIN_GAIN = 0.4;
+  const AGC_MAX_GAIN = 6.0;
+  const AGC_TAU_S = 5.0; // fenêtre lente 4-6 s : ne compresse pas les transitoires
+  const AGC_NOISE_FLOOR = 0.015;
 
   /**
    * Moyenne d'une plage de fréquences dans un spectre `getByteFrequencyData`.
@@ -62,7 +66,7 @@
     return Math.min(1, Math.sqrt(sum / timeData.length) * 2.2);
   }
 
-  /** Lissage asymétrique : montée rapide, descente lente. */
+  /** Lissage asymétrique : montée rapide, descente contrôlée. */
   class Smoother {
     /** @param {number} [attackMs] @param {number} [releaseMs] */
     constructor(attackMs, releaseMs) {
@@ -90,56 +94,78 @@
   }
 
   /**
-   * Détection de beat : énergie des graves comparée à sa moyenne sur 43 frames,
-   * seuil 1,4× et plancher minimal, réfractaire 250 ms.
+   * Gain Auto à dynamique préservée + calculateur d'énergie relative (`energy`).
+   *
+   * La moyenne lente suit le niveau sur ~5 s. Le gain s'adapte lentement pour
+   * compenser un micro faible ou une table trop forte, tandis que les pics,
+   * kicks et drops passent intégralement et font grimper `energy`.
    */
-  class BeatDetector {
+  class DynamicAGC {
     constructor() {
-      this.history = new Float32Array(BEAT_WINDOW);
-      this.index = 0;
-      this.count = 0;
-      this.sum = 0;
-      this.lastBeatAt = -1e9;
-      this.out = { beat: false, beatE: 0 };
+      this.slowRms = AGC_TARGET;
+      this.slowEnergy = 0.25;
+      this.gain = 1;
+      this.energy = 1;
     }
 
     reset() {
-      this.history.fill(0);
-      this.index = 0;
-      this.count = 0;
-      this.sum = 0;
-      this.lastBeatAt = -1e9;
+      this.slowRms = AGC_TARGET;
+      this.slowEnergy = 0.25;
+      this.gain = 1;
+      this.energy = 1;
     }
 
     /**
-     * @param {number} bass 0-1
-     * @param {number} nowMs horodatage `performance.now()`
-     * @returns {{beat:boolean, beatE:number}} objet réutilisé, ne pas conserver
+     * Applique l'AGC si `enabled` est vrai, et calcule `out.energy` dans tous les cas.
+     * @param {{bass:number, mid:number, high:number, level:number, energy?:number}} levels
+     * @param {number} dt secondes
+     * @param {boolean} enabled
+     * @returns {{gain:number, energy:number}}
      */
-    push(bass, nowMs) {
-      const average = this.count ? this.sum / this.count : 0;
-      let beatE = 0;
-      if (average > 0.002) {
-        beatE = Math.min(1, Math.max(0, (bass - average) / (average * 1.6 + 0.02)));
+    process(levels, dt, enabled) {
+      const rawLevel = levels.level || 0;
+      const rawBass = levels.bass || 0;
+      const rawEnergy = rawLevel * 0.52 + rawBass * 0.48;
+
+      // Fenêtre lente ~5 s : n'écrase pas les transitoires ni les drops.
+      const kSlow = 1 - Math.exp(-dt / AGC_TAU_S);
+      if (rawLevel > AGC_NOISE_FLOOR) {
+        this.slowRms += (rawLevel - this.slowRms) * kSlow;
       }
-      let beat = false;
-      if (
-        this.count >= BEAT_WINDOW &&
-        bass > average * BEAT_RATIO &&
-        bass > BEAT_FLOOR &&
-        nowMs - this.lastBeatAt > BEAT_REFRACTORY_MS
-      ) {
-        beat = true;
-        this.lastBeatAt = nowMs;
+      if (rawEnergy > AGC_NOISE_FLOOR) {
+        this.slowEnergy += (rawEnergy - this.slowEnergy) * kSlow;
       }
-      this.sum -= this.history[this.index];
-      this.history[this.index] = bass;
-      this.sum += bass;
-      this.index = (this.index + 1) % BEAT_WINDOW;
-      if (this.count < BEAT_WINDOW) this.count += 1;
-      this.out.beat = beat;
-      this.out.beatE = beatE;
-      return this.out;
+
+      if (enabled) {
+        const desiredGain = Math.min(
+          AGC_MAX_GAIN,
+          Math.max(AGC_MIN_GAIN, AGC_TARGET / Math.max(0.03, this.slowRms)),
+        );
+        // Transition très douce du gain pour préserver la dynamique de la piste.
+        const kGain = 1 - Math.exp(-dt / 3.5);
+        this.gain += (desiredGain - this.gain) * kGain;
+      } else {
+        this.gain = 1;
+      }
+
+      const g = this.gain;
+      if (enabled) {
+        levels.level = Math.min(1, levels.level * g);
+        levels.bass = Math.min(1, levels.bass * g);
+        levels.mid = Math.min(1, levels.mid * g);
+        levels.high = Math.min(1, levels.high * g);
+      }
+
+      // Ratio instantané / moyenne longue (~1.0 en croisière, 1.5-2.5 sur un drop).
+      const ratio = rawEnergy > AGC_NOISE_FLOOR
+        ? rawEnergy / Math.max(0.05, this.slowEnergy)
+        : 0;
+      const clamped = Math.min(2.6, Math.max(0, ratio));
+      const kE = 1 - Math.exp(-dt / (clamped > this.energy ? 0.08 : 0.45));
+      this.energy += (clamped - this.energy) * kE;
+      levels.energy = this.energy;
+
+      return { gain: this.gain, energy: this.energy };
     }
   }
 
@@ -149,7 +175,6 @@
    * @param {Uint8Array} freqData
    * @param {Uint8Array} timeData
    * @param {{bass:number,mid:number,high:number,level:number}} out objet réutilisé
-   * @returns {{bass:number,mid:number,high:number,level:number}}
    */
   function read(analyser, freqData, timeData, out) {
     analyser.getByteFrequencyData(freqData);
@@ -166,7 +191,7 @@
   GVJ.Audio = GVJ.Audio || {};
   GVJ.Audio.BANDS = BANDS;
   GVJ.Audio.Smoother = Smoother;
-  GVJ.Audio.BeatDetector = BeatDetector;
+  GVJ.Audio.DynamicAGC = DynamicAGC;
   GVJ.Audio.averageBand = averageBand;
   GVJ.Audio.rms = rms;
   GVJ.Audio.read = read;

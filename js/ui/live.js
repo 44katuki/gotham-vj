@@ -1,28 +1,27 @@
 /**
- * GOTHAM VJ — page live : rendu plein écran (schéma v2, pile de couches).
+ * GOTHAM VJ — page live : rendu plein écran (v0.4.0).
  *
- * Une seule page dessine les scènes. Elle applique l'état reçu du contrôleur,
- * lisse les frames audio (attaque 50 ms / relâchement 400 ms) et bascule en
- * mode autonome (LFO lentes) dès que le contrôleur se tait.
+ * Ordre de rendu : fond → couches non-filtres (bas → haut) → couches filtres
+ * (sauf si `master.bypassFx`) → grain 12 fps + vignette → hold (invert / flash)
+ * → strobe (sous StrobeBudget) → blackout.
  *
- * Ordre de rendu : scène → couches (bas → haut, ordre du tableau) → grain +
- * vignette → blackout. Les couches `filtre` se dessinent après les autres,
- * donc au-dessus, et sous le grain.
- *
- * Réactions au beat par couche : pulse / drift / glitch / strobe. Le strobe
- * partage le budget photosensibilité global (4 flashs/s, 120 ms de noir).
+ * Aplats secs en projection : zéro `shadowBlur` / `shadowColor` sur les textes
+ * et logos (les filtres `halation` et `bloom` restent optionnels dans la pile).
+ * Aucune mutation de `state.layers` pendant le rendu.
  */
 (function (GVJ) {
   'use strict';
 
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d', { alpha: false });
-  const SMOOTH_MS = 600;
+  const AUDIO_TIMEOUT_MS = 650;
+  const HEARTBEAT_MS = 2000;
   const PUNCH = 0.015;
   const PUNCH_MS = 200;
 
   let state = GVJ.loadPersisted() || GVJ.defaultState();
   let lastVersion = state.v;
+  let lastControllerId = '';
   let dirty = true;
   let width = 0;
   let height = 0;
@@ -31,23 +30,26 @@
   let failureAt = 0;
   let punchValue = 0;
   let punchAt = -1e9;
+  let wakeLock = null;
 
   const assets = new GVJ.Assets();
   const grain = new GVJ.Grain();
   const budget = new GVJ.Scenes.StrobeBudget();
   const flash = new GVJ.Scenes.FlashGuard(budget);
   const manager = new GVJ.Scenes.manager(canvas, assets);
-  /** @type {Map<string, {pulseAt:number, glitchAt:number, strobeUntil:number, phase:number, revealAt:number, lastContent:string}>} */
+
+  /** @type {Map<string, {pulseAt:number, glitchAt:number, strobeUntil:number, flashUntil:number, flashSlot:number, phase:number, revealAt:number, lastContent:string}>} */
   const layerBeat = new Map();
-  /** @type {Map<string, HTMLCanvasElement>} */
+  /** Cache sprites teintés : clé `id|color|w|h` (aucune allocation par frame). */
   const tintCache = new Map();
-  /** Textures de filtre réduites à la taille écran, une fois pour toutes. */
+  /** Cache masques teintés : clé `id|color`. */
+  const maskSpriteCache = new Map();
+  /** Textures de filtre réduites à la taille écran. */
   const textureCache = new Map();
 
-  /**
-   * Dispositions : [x, y, facteur] en fractions du cadre, centre de l'instance.
-   * « un » garde le placement libre choisi par l'opérateur.
-   */
+  /** Géométrie temporaire réutilisée : aucune mutation de `state.layers`. */
+  const tempGeom = { x: 0, y: 0, w: 0, h: 0 };
+
   const LAYOUT_CELLS = {
     un: [[0.5, 0.5, 1]],
     coins: [
@@ -87,7 +89,7 @@
     ],
   };
 
-  /** Buffers réutilisés : aucune allocation dans la boucle. */
+  /** Buffers réutilisés pour les filtres. */
   const fx = {
     canvas: null,
     ctx: null,
@@ -102,60 +104,139 @@
     vlines: null,
   };
 
-  const received = { level: 0, bass: 0, mid: 0, high: 0, beatE: 0, t: 0, at: -1e9 };
-  const smoothed = { level: 0, bass: 0, mid: 0, high: 0, beat: false, beatE: 0, t: 0 };
-  const smooths = {
-    level: new GVJ.Audio.Smoother(50, 400),
-    bass: new GVJ.Audio.Smoother(50, 400),
-    mid: new GVJ.Audio.Smoother(50, 400),
-    high: new GVJ.Audio.Smoother(50, 400),
+  // Pas de double lissage : lecture directe (ou micro-lissage <= 16 ms) pour préserver le punch.
+  const received = {
+    level: 0,
+    bass: 0,
+    mid: 0,
+    high: 0,
+    energy: 1,
+    beatE: 0,
+    bpm: 120,
+    beatPhase: 0,
+    t: 0,
+    at: -1e9,
+  };
+  const liveAudio = {
+    level: 0,
+    bass: 0,
+    mid: 0,
+    high: 0,
+    energy: 1,
+    beat: false,
+    beatE: 0,
+    bpm: 120,
+    beatPhase: 0,
+    t: 0,
   };
 
   const bus = new GVJ.SyncBus('live', { onMessage: handleMessage });
 
-  // --- Audio ---------------------------------------------------------------
+  // --- Wake Lock silencieux ------------------------------------------------
+
+  function requestWakeLock() {
+    try {
+      if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        navigator.wakeLock
+          .request('screen')
+          .then((sentinel) => {
+            wakeLock = sentinel;
+            if (wakeLock && typeof wakeLock.addEventListener === 'function') {
+              wakeLock.addEventListener('release', () => {
+                wakeLock = null;
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    } catch (error) {
+      /* silencieux */
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !wakeLock) {
+      requestWakeLock();
+    }
+  });
+
+  // --- Audio (sans double lissage) -----------------------------------------
 
   /**
    * @param {number} dt
    * @param {number} now
    */
   function nextAudio(dt, now) {
-    if (now - received.at > SMOOTH_MS) {
+    if (now - received.at > AUDIO_TIMEOUT_MS) {
       pendingBeat = false;
       return null;
     }
-    smoothed.level = smooths.level.push(received.level, dt);
-    smoothed.bass = smooths.bass.push(received.bass, dt);
-    smoothed.mid = smooths.mid.push(received.mid, dt);
-    smoothed.high = smooths.high.push(received.high, dt);
-    smoothed.beat = pendingBeat;
-    smoothed.beatE = received.beatE;
-    smoothed.t = received.t;
+    // Micro-lissage <= 15 ms pour absorber le jitter IPC sans perdre les transitoires.
+    const k = Math.min(1, 1 - Math.exp((-dt * 1000) / 14));
+    liveAudio.level += (received.level - liveAudio.level) * k;
+    liveAudio.bass += (received.bass - liveAudio.bass) * k;
+    liveAudio.mid += (received.mid - liveAudio.mid) * k;
+    liveAudio.high += (received.high - liveAudio.high) * k;
+    liveAudio.energy += (received.energy - liveAudio.energy) * k;
+    liveAudio.beat = pendingBeat;
+    liveAudio.beatE = received.beatE;
+    liveAudio.bpm = received.bpm;
+    liveAudio.beatPhase = received.beatPhase;
+    liveAudio.t = received.t;
     pendingBeat = false;
-    return smoothed;
+    return liveAudio;
   }
 
-  /** @param {any} msg */
-  function handleMessage(msg) {
+  function pruneLayerBeat() {
+    const validIds = new Set();
+    for (let i = 0; i < state.layers.length; i += 1) {
+      validIds.add(state.layers[i].id);
+    }
+    for (const key of layerBeat.keys()) {
+      if (!validIds.has(key)) layerBeat.delete(key);
+    }
+  }
+
+  /** @param {any} msg @param {{instanceId?:string, from?:string}} [meta] */
+  function handleMessage(msg, meta) {
+    const senderId = (meta && meta.instanceId) || '';
     if (msg.type === 'probe' || msg.type === 'hello') {
       bus.send({ type: 'hello' });
       return;
     }
+    if (msg.type === 'reload-assets') {
+      assets.reload().then(() => {
+        tintCache.clear();
+        maskSpriteCache.clear();
+        textureCache.clear();
+        manager.rebuild();
+        dirty = true;
+      });
+      return;
+    }
     if (msg.type === 'patch') {
       const version = typeof msg.v === 'number' ? msg.v : 0;
-      if (version <= lastVersion) return;
+      const newController = Boolean(senderId && lastControllerId && senderId !== lastControllerId);
+      if (!newController && version <= lastVersion) return;
+      if (senderId) lastControllerId = senderId;
       lastVersion = version;
       state.v = version;
       GVJ.applyPatch(state, msg.patch);
-      if (msg.patch && Array.isArray(msg.patch.layers)) state = GVJ.sanitize(state);
+      if (msg.patch && Array.isArray(msg.patch.layers)) {
+        state = GVJ.sanitize(state);
+        pruneLayerBeat();
+      }
       dirty = true;
       return;
     }
     if (msg.type === 'snapshot') {
       const snapshot = GVJ.sanitize(msg.state);
-      if (snapshot.v < lastVersion) return;
+      const newController = Boolean(senderId && senderId !== lastControllerId);
+      if (!newController && snapshot.v < lastVersion) return;
+      if (senderId) lastControllerId = senderId;
       state = snapshot;
       lastVersion = state.v;
+      pruneLayerBeat();
       dirty = true;
       return;
     }
@@ -166,7 +247,10 @@
       received.bass = frame.bass || 0;
       received.mid = frame.mid || 0;
       received.high = frame.high || 0;
+      received.energy = typeof frame.energy === 'number' ? frame.energy : 1;
       received.beatE = frame.beatE || 0;
+      received.bpm = frame.bpm || 120;
+      received.beatPhase = frame.beatPhase || 0;
       received.t = frame.t || 0;
       received.at = performance.now();
       if (frame.beat) pendingBeat = true;
@@ -211,6 +295,140 @@
     fx.scanlines = null;
   }
 
+  // --- Couleurs & caches de sprites ----------------------------------------
+
+  function isRoseBackground() {
+    return state.scene && state.scene.id === 'rose';
+  }
+
+  function hexToRgb(hex) {
+    if (hex === GVJ.PALETTE.pink) return [255, 26, 172];
+    if (hex === GVJ.PALETTE.black) return [20, 20, 20];
+    return [255, 255, 255];
+  }
+
+  /**
+   * Résout la couleur hex finale d'une couche image (ou null pour conserver l'image brute).
+   * @param {any} layer
+   * @param {{alpha:boolean, dark:boolean}} info
+   * @returns {string|null}
+   */
+  function resolveImageColor(layer, info) {
+    const choice = layer.color || 'auto';
+    if (choice === 'white') return GVJ.PALETTE.white;
+    if (choice === 'pink') return GVJ.PALETTE.pink;
+    if (choice === 'black') return GVJ.PALETTE.black;
+
+    // Mode 'auto' : lisibilité garantie selon le fond actif.
+    const onRose = isRoseBackground();
+    if (!info.alpha) {
+      return onRose ? GVJ.PALETTE.black : GVJ.PALETTE.pink;
+    }
+    if (info.dark) {
+      return onRose ? GVJ.PALETTE.black : GVJ.PALETTE.white;
+    }
+    // Asset déjà clair avec alpha : intact sur fond sombre, noir sur fond rose pour le contraste.
+    return onRose ? GVJ.PALETTE.black : null;
+  }
+
+  /**
+   * Résout les couleurs d'un texte selon `layer.color` et le fond actif.
+   * @param {any} layer
+   */
+  function resolveTextColors(layer) {
+    const choice = layer.color || 'auto';
+    const onRose = isRoseBackground();
+
+    if (choice === 'white') {
+      return {
+        fill: GVJ.PALETTE.white,
+        stroke: onRose ? GVJ.PALETTE.black : GVJ.PALETTE.pink,
+        invBg: GVJ.PALETTE.white,
+        invText: GVJ.PALETTE.black,
+      };
+    }
+    if (choice === 'pink') {
+      return {
+        fill: GVJ.PALETTE.pink,
+        stroke: GVJ.PALETTE.white,
+        invBg: GVJ.PALETTE.pink,
+        invText: GVJ.PALETTE.black,
+      };
+    }
+    if (choice === 'black') {
+      return {
+        fill: GVJ.PALETTE.black,
+        stroke: GVJ.PALETTE.white,
+        invBg: GVJ.PALETTE.black,
+        invText: GVJ.PALETTE.white,
+      };
+    }
+    // Mode 'auto'
+    if (onRose) {
+      return {
+        fill: GVJ.PALETTE.black,
+        stroke: GVJ.PALETTE.white,
+        invBg: GVJ.PALETTE.black,
+        invText: GVJ.PALETTE.white,
+      };
+    }
+    return {
+      fill: GVJ.PALETTE.white,
+      stroke: GVJ.PALETTE.pink,
+      invBg: GVJ.PALETTE.pink,
+      invText: GVJ.PALETTE.black,
+    };
+  }
+
+  /**
+   * Silhouette 64×64 construite depuis le masque de luminance, mise en cache par `id|color`.
+   */
+  function maskSprite(id, colorHex) {
+    const key = id + '|' + colorHex;
+    const cached = maskSpriteCache.get(key);
+    if (cached) return cached;
+    const mask = assets.mask(id);
+    if (!mask) return null;
+    const rgb = hexToRgb(colorHex);
+    const sprite = document.createElement('canvas');
+    sprite.width = 64;
+    sprite.height = 64;
+    const c = sprite.getContext('2d');
+    const image = c.createImageData(64, 64);
+    for (let i = 0; i < 64 * 64; i += 1) {
+      image.data[i * 4] = rgb[0];
+      image.data[i * 4 + 1] = rgb[1];
+      image.data[i * 4 + 2] = rgb[2];
+      image.data[i * 4 + 3] = mask[i];
+    }
+    c.putImageData(image, 0, 0);
+    if (maskSpriteCache.size > 64) maskSpriteCache.clear();
+    maskSpriteCache.set(key, sprite);
+    return sprite;
+  }
+
+  /**
+   * Sprite teinté par `source-in`, mis en cache par `id|color|w|h`.
+   */
+  function tintedSprite(img, id, colorHex, dw, dh) {
+    const rw = Math.max(1, Math.round(dw));
+    const rh = Math.max(1, Math.round(dh));
+    const key = id + '|' + colorHex + '|' + rw + 'x' + rh;
+    const cached = tintCache.get(key);
+    if (cached) return cached;
+    const tinted = document.createElement('canvas');
+    tinted.width = rw;
+    tinted.height = rh;
+    const c = tinted.getContext('2d');
+    c.drawImage(img, 0, 0, rw, rh);
+    c.globalCompositeOperation = 'source-in';
+    c.fillStyle = colorHex;
+    c.fillRect(0, 0, rw, rh);
+    if (tintCache.size > 48) tintCache.clear();
+    tintCache.set(key, tinted);
+    return tinted;
+  }
+
   // --- Couches -------------------------------------------------------------
 
   /** @param {string} id */
@@ -221,6 +439,8 @@
         pulseAt: -1e9,
         glitchAt: -1e9,
         strobeUntil: 0,
+        flashUntil: 0,
+        flashSlot: 0,
         phase: Math.random() * Math.PI * 2,
         revealAt: -1e9,
         lastContent: '',
@@ -230,40 +450,41 @@
     return entry;
   }
 
-  /** @param {any} layer */
-  function placement(layer) {
+  /**
+   * Calcule la géométrie dans `out` sans jamais muter `layer`.
+   * @param {any} layer
+   * @param {{x:number,y:number,w:number,h:number}} out
+   * @param {string} [posOverride]
+   */
+  function computePlacement(layer, out, posOverride) {
+    const pos = posOverride || layer.pos;
     const margin = Math.min(width, height) * 0.05;
-    let x = (width - layer.w) / 2;
-    let y = (height - layer.h) / 2;
-    if (layer.pos === 'tl') {
+    let x = (width - out.w) / 2;
+    let y = (height - out.h) / 2;
+    if (pos === 'tl') {
       x = margin;
       y = margin;
-    } else if (layer.pos === 'tr') {
-      x = width - layer.w - margin;
+    } else if (pos === 'tr') {
+      x = width - out.w - margin;
       y = margin;
-    } else if (layer.pos === 'bl') {
+    } else if (pos === 'bl') {
       x = margin;
-      y = height - layer.h - margin;
-    } else if (layer.pos === 'br') {
-      x = width - layer.w - margin;
-      y = height - layer.h - margin;
-    } else if (layer.pos === 'bottom') {
-      y = height * 0.88 - layer.h;
+      y = height - out.h - margin;
+    } else if (pos === 'br') {
+      x = width - out.w - margin;
+      y = height - out.h - margin;
+    } else if (pos === 'bottom') {
+      y = height * 0.88 - out.h;
     }
-    layer.x = x + (layer.posX / 100) * width;
-    layer.y = y + (layer.posY / 100) * height;
-    return layer;
+    out.x = x + ((layer.posX || 0) / 100) * width;
+    out.y = y + ((layer.posY || 0) / 100) * height;
+    return out;
   }
 
   /**
-   * Applique l'échelle, la rotation, le blend et la réaction au beat, puis
-   * laisse le callback dessiner dans le repère local.
-   * @param {any} layer
-   * @param {number} now
-   * @param {number} dimFactor
-   * @param {(ctx: CanvasRenderingContext2D, layer: any, now: number) => void} paint
+   * Applique échelle, rotation, blend, animation et réaction beat sans muter `layer`.
    */
-  function withLayerCanvas(layer, now, dimFactor, paint, index, total) {
+  function withLayerCanvas(layer, geom, now, dimFactor, energyFactor, paint, index, total) {
     const beat = beatStateOf(layer.id);
     const i = index || 0;
     const n = total || 1;
@@ -273,43 +494,46 @@
     let dy = 0;
     let spin = 0;
 
-    // Animation choisie dans le contrôleur (disposition animée).
     if (layer.anim === 'pulse') {
       const env = Math.max(0, 1 - (now - beat.pulseAt) / 420);
-      scale *= 1 + 0.08 * env * env;
+      scale *= 1 + 0.09 * energyFactor * env * env;
     } else if (layer.anim === 'flash') {
-      const slot = Math.floor(now / 120) % Math.max(1, n);
-      alpha *= slot === i ? 1 : 0.12;
-      if (beat.pulseAt > 0 && now - beat.pulseAt < 55) alpha = Math.min(1, alpha * 1.4);
+      // Plafonné par StrobeBudget : l'allumage flash ne se déclenche que si budget.allow(now).
+      const activeFlash = now < beat.flashUntil;
+      if (n > 1) {
+        const slot = beat.flashSlot % n;
+        alpha *= slot === i ? (activeFlash ? 1 : 0.65) : 0.12;
+      } else {
+        alpha *= activeFlash ? 1 : 0.18;
+      }
     } else if (layer.anim === 'derive') {
       const phase = beat.phase + (i / Math.max(1, n)) * Math.PI * 2;
       dx += Math.sin(now * 0.00034 + phase) * width * 0.018;
       dy += Math.cos(now * 0.00027 + phase) * height * 0.014;
       spin += Math.sin(now * 0.0002 + phase) * 6;
     } else if (layer.anim === 'glitch') {
-      const strong = Math.max(0, 1 - (now - beat.glitchAt) / 180);
-      dx += Math.sin(now * 0.04 + i * 1.7) * (2 + 14 * strong);
-      alpha *= 0.75 + 0.25 * Math.sin(now * 0.02 + i);
+      const strong = Math.max(0, 1 - (now - beat.glitchAt) / 200);
+      dx += Math.sin(now * 0.04 + i * 1.7) * (2 + 16 * strong * energyFactor);
+      alpha *= 0.78 + 0.22 * Math.sin(now * 0.02 + i);
     } else if (layer.anim === 'defile') {
-      const active = Math.floor(now / 220) % Math.max(1, n);
+      const active = Math.floor(now / 260) % Math.max(1, n);
       alpha *= active === i ? 1 : 0.14;
     } else if (layer.anim === 'tourne') {
       spin += now * 0.012 + (i / Math.max(1, n)) * 30;
     }
 
-    // Réactions au beat, cumulables avec l'animation.
     if (layer.beat === 'pulse') {
       const p = (now - beat.pulseAt) / 400;
-      if (p >= 0 && p < 1) scale *= 1 + 0.03 * Math.sin(Math.PI * p);
+      if (p >= 0 && p < 1) scale *= 1 + 0.04 * energyFactor * Math.sin(Math.PI * p);
     } else if (layer.beat === 'drift') {
       dx += Math.sin(now * 0.00025 + beat.phase) * width * 0.02;
-      scale *= 1 + 0.01 * Math.sin(now * 0.0004 + beat.phase);
+      scale *= 1 + 0.012 * Math.sin(now * 0.0004 + beat.phase);
     } else if (layer.beat === 'strobe' && now < beat.strobeUntil) {
       alpha *= 0.15;
     }
 
-    const cx = layer.x + layer.w / 2;
-    const cy = layer.y + layer.h / 2;
+    const cx = geom.x + geom.w / 2;
+    const cy = geom.y + geom.h / 2;
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.globalCompositeOperation = layer.blend;
@@ -318,92 +542,52 @@
     ctx.scale(scale, scale);
     ctx.translate(-cx, -cy);
 
-    if (layer.anim === 'glitch' || (layer.beat === 'glitch' && now - beat.glitchAt < 150)) {
-      // Glitch : 4 bandes horizontales décalées, la couche est redessinée.
+    const glitchActive =
+      (layer.anim === 'glitch' && now - beat.glitchAt < 220) ||
+      (layer.beat === 'glitch' && now - beat.glitchAt < 180) ||
+      layer.anim === 'glitch';
+    if (glitchActive) {
       const bands = 4;
-      const bandH = layer.h / bands;
-      const decay = layer.beat === 'glitch' ? Math.max(0, 1 - (now - beat.glitchAt) / 150) : 1;
-      for (let band = 0; band < bands; band += 1) {
-        const offset = Math.sin(now * 0.05 + band * 2.1) * 12 * decay;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(layer.x, layer.y + band * bandH, layer.w, bandH + 1);
-        ctx.clip();
-        ctx.translate(offset, 0);
-        paint(ctx, layer, now);
-        ctx.restore();
+      const bandH = geom.h / bands;
+      const decay =
+        now - beat.glitchAt < 200
+          ? Math.max(0.35, 1 - (now - beat.glitchAt) / 200)
+          : layer.anim === 'glitch'
+            ? 0.28
+            : 0;
+      if (decay > 0) {
+        for (let band = 0; band < bands; band += 1) {
+          const offset = Math.sin(now * 0.05 + band * 2.1) * 13 * decay * energyFactor;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(geom.x, geom.y + band * bandH, geom.w, bandH + 1);
+          ctx.clip();
+          ctx.translate(offset, 0);
+          paint(ctx, geom, now);
+          ctx.restore();
+        }
+      } else {
+        paint(ctx, geom, now);
       }
     } else {
-      paint(ctx, layer, now);
+      paint(ctx, geom, now);
     }
     ctx.restore();
   }
 
-  const maskCache = new Map();
-
   /**
-   * Silhouette rose construite depuis le masque de luminance (64×64) : les
-   * symboles ont un fond opaque qui laisserait un carré sur les fonds clairs.
-   * @param {string} id
-   * @returns {HTMLCanvasElement|null}
+   * Dessine une image de couche (logo, symbole, cyber, graff, titre PNG).
    */
-  function maskSprite(id) {
-    const cached = maskCache.get(id);
-    if (cached) return cached;
-    const mask = assets.mask(id);
-    if (!mask) return null;
-    const canvas3 = document.createElement('canvas');
-    canvas3.width = 64;
-    canvas3.height = 64;
-    const c = canvas3.getContext('2d');
-    const image = c.createImageData(64, 64);
-    for (let i = 0; i < 64 * 64; i += 1) {
-      const alpha = mask[i];
-      image.data[i * 4] = 255;
-      image.data[i * 4 + 1] = 26;
-      image.data[i * 4 + 2] = 172;
-      image.data[i * 4 + 3] = alpha;
-    }
-    c.putImageData(image, 0, 0);
-    if (maskCache.size > 40) maskCache.clear();
-    maskCache.set(id, canvas3);
-    return canvas3;
-  }
-
-  /** @param {string} id @param {HTMLImageElement} img @param {number} dw @param {number} dh */
-  function silhouette(img, id, dw, dh) {
-    const key = id + '|' + Math.round(dw) + 'x' + Math.round(dh);
-    const cached = tintCache.get(key);
-    if (cached) return cached;
-    const tinted = document.createElement('canvas');
-    tinted.width = Math.max(1, Math.round(dw));
-    tinted.height = Math.max(1, Math.round(dh));
-    const c = tinted.getContext('2d');
-    c.drawImage(img, 0, 0, tinted.width, tinted.height);
-    c.globalCompositeOperation = 'source-in';
-    c.fillStyle = GVJ.PALETTE.white;
-    c.fillRect(0, 0, tinted.width, tinted.height);
-    if (tintCache.size > 16) tintCache.clear();
-    tintCache.set(key, tinted);
-    return tinted;
-  }
-
-  /**
-   * Dessine une image de couche (logo, symbole, titre PNG).
-   * @param {any} layer
-   * @param {number} now
-   * @param {number} dimFactor
-   */
-  function drawImageLayer(layer, now, dimFactor) {
+  function drawImageLayer(layer, now, dimFactor, energyFactor) {
     const img = assets.image(layer.asset);
     if (!img) return;
     const info = assets.info(layer.asset);
     const ratio = img.width / img.height;
+    const targetColor = resolveImageColor(layer, info);
 
     let baseW = 0;
     let baseH = 0;
     if (layer.kind === 'titre') {
-      // Auto-fit : 80 % du cadre, proportions conservées.
       const fit = Math.min((width * 0.8) / img.width, (height * 0.8) / img.height);
       baseW = img.width * fit * layer.scale;
       baseH = img.height * fit * layer.scale;
@@ -414,36 +598,44 @@
 
     const cells = LAYOUT_CELLS[layer.layout] || LAYOUT_CELLS.un;
     const single = cells.length === 1;
+    const offX = ((layer.posX || 0) / 100) * width;
+    const offY = ((layer.posY || 0) / 100) * height;
 
     for (let i = 0; i < cells.length; i += 1) {
       const cell = cells[i];
-      layer.w = baseW * cell[2];
-      layer.h = baseH * cell[2];
+      tempGeom.w = baseW * cell[2];
+      tempGeom.h = baseH * cell[2];
       if (single) {
-        placement(layer);
+        computePlacement(layer, tempGeom);
       } else {
-        layer.x = cell[0] * width - layer.w / 2;
-        layer.y = cell[1] * height - layer.h / 2;
+        // Applique posX / posY aussi quand layout !== 'un'.
+        tempGeom.x = cell[0] * width - tempGeom.w / 2 + offX;
+        tempGeom.y = cell[1] * height - tempGeom.h / 2 + offY;
       }
 
       withLayerCanvas(
         layer,
+        tempGeom,
         now,
         dimFactor,
-        (c) => {
-          const sprite = info.alpha ? null : maskSprite(layer.asset);
-          if (sprite) {
-            c.drawImage(sprite, layer.x, layer.y, layer.w, layer.h);
-            return;
+        energyFactor,
+        (c, g) => {
+          if (!info.alpha) {
+            const spriteColor = targetColor || GVJ.PALETTE.pink;
+            const sprite = maskSprite(layer.asset, spriteColor);
+            if (sprite) {
+              c.drawImage(sprite, g.x, g.y, g.w, g.h);
+              return;
+            }
+            if (info.dark) {
+              c.globalCompositeOperation = 'lighten';
+            }
           }
-          if (!info.alpha && info.dark) {
-            c.globalCompositeOperation = 'lighten';
-          } else if (info.alpha && info.dark) {
-            c.shadowColor = GVJ.PALETTE.pink;
-            c.shadowBlur = layer.h * 0.06;
-          }
-          const source = info.alpha && info.dark ? silhouette(img, layer.asset, layer.w, layer.h) : img;
-          c.drawImage(source, layer.x, layer.y, layer.w, layer.h);
+          // Aplats secs : aucun shadowBlur / shadowColor.
+          const source = targetColor
+            ? tintedSprite(img, layer.asset, targetColor, g.w, g.h)
+            : img;
+          c.drawImage(source, g.x, g.y, g.w, g.h);
         },
         i,
         cells.length,
@@ -452,12 +644,9 @@
   }
 
   /**
-   * Texte GOTHAM (titre tapé ou texte live), 4 styles.
-   * @param {any} layer
-   * @param {number} now
-   * @param {number} dimFactor
+   * Texte GOTHAM (titre tapé, texte live ou nom du DJ), 4 styles, aplats secs (zéro shadowBlur).
    */
-  function drawTextLayer(layer, now, dimFactor) {
+  function drawTextLayer(layer, now, dimFactor, energyFactor) {
     const content = layer.content;
     if (!content) return;
     const beat = beatStateOf(layer.id);
@@ -470,63 +659,60 @@
     let size = isTitre ? height * 0.2 : height * 0.085;
     size *= layer.scale;
     ctx.save();
-    ctx.font = '500 ' + size + 'px ' + GVJ.FONT_STACK;
-    if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.16 + 'px';
+    ctx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.14 + 'px';
     const measured = ctx.measureText(content).width;
     const maxWidth = width * (isTitre ? 0.8 : 0.9);
     if (measured > maxWidth && measured > 0) {
       size *= maxWidth / measured;
-      ctx.font = '500 ' + size + 'px ' + GVJ.FONT_STACK;
-      if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.16 + 'px';
+      ctx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.14 + 'px';
     }
     const textWidth = ctx.measureText(content).width;
     const textHeader = size * 1.15;
     ctx.restore();
 
-    layer.w = Math.max(1, textWidth);
-    layer.h = Math.max(1, size * 1.25);
-    if (isTitre) {
-      layer.pos = layer.pos === 'bottom' ? 'center' : layer.pos;
-    }
-    placement(layer);
+    tempGeom.w = Math.max(1, textWidth);
+    tempGeom.h = Math.max(1, size * 1.25);
+    const effectivePos = isTitre && layer.pos === 'bottom' ? 'center' : layer.pos;
+    computePlacement(layer, tempGeom, effectivePos);
 
-    const reveal = Math.min(1, (now - beat.revealAt) / 600);
+    const reveal = Math.min(1, (now - beat.revealAt) / 380);
     const eased = reveal * reveal * (3 - 2 * reveal);
     const style = layer.style || 'plein';
+    const colors = resolveTextColors(layer);
 
-    withLayerCanvas(layer, now, dimFactor, (c) => {
+    withLayerCanvas(layer, tempGeom, now, dimFactor, energyFactor, (c, g) => {
       c.save();
-      c.translate(layer.x + layer.w / 2, layer.y + textHeader / 2);
+      c.translate(g.x + g.w / 2, g.y + textHeader / 2);
       c.scale(1, 1.15);
-      c.font = '500 ' + size + 'px ' + GVJ.FONT_STACK;
-      if ('letterSpacing' in c) c.letterSpacing = size * 0.16 + 'px';
+      c.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
+      if ('letterSpacing' in c) c.letterSpacing = size * 0.14 + 'px';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
 
-      // Révélation « encre » : masque progressif + léger flou.
-      c.beginPath();
-      c.rect(-textWidth, -textHeader, textWidth * 2 * eased, textHeader * 2);
-      c.clip();
-      if (reveal < 1) c.filter = 'blur(' + (1 - reveal) * 6 + 'px)';
+      // Révélation nette par découpe (zéro blur, zéro shadow).
+      if (reveal < 1) {
+        c.beginPath();
+        c.rect(-textWidth, -textHeader, textWidth * 2 * eased, textHeader * 2);
+        c.clip();
+      }
 
       if (style === 'inverse') {
-        c.fillStyle = GVJ.PALETTE.pink;
-        const padX = size * 0.18;
-        const padY = size * 0.12;
+        c.fillStyle = colors.invBg;
+        const padX = size * 0.22;
+        const padY = size * 0.14;
         c.fillRect(-textWidth / 2 - padX, -textHeader / 2 - padY, textWidth + padX * 2, textHeader + padY * 2);
-        c.filter = 'none';
-        c.fillStyle = GVJ.PALETTE.black;
+        c.fillStyle = colors.invText;
         c.fillText(content, 0, 0);
       } else {
         if (style === 'contour' || style === 'mixte') {
-          c.strokeStyle = GVJ.PALETTE.pink;
-          c.lineWidth = Math.max(2, size * 0.035);
+          c.strokeStyle = colors.stroke;
+          c.lineWidth = Math.max(2, size * 0.04);
           c.strokeText(content, 0, 0);
         }
         if (style === 'plein' || style === 'mixte') {
-          c.shadowColor = GVJ.PALETTE.pink;
-          c.shadowBlur = size * 0.35;
-          c.fillStyle = GVJ.PALETTE.white;
+          c.fillStyle = colors.fill;
           c.fillText(content, 0, 0);
         }
       }
@@ -534,18 +720,7 @@
     });
   }
 
-  /**
-   * Filtre de couche : asset (texture) ou effet généré en code.
-   * @param {any} layer
-   * @param {number} now
-   * @param {number} dimFactor
-   */
-  /**
-   * Réduit une texture 8000×4500 à la taille de l'écran une seule fois :
-   * la dessiner à chaque frame coûtait 6 fps.
-   * @param {HTMLImageElement} img
-   * @param {string} id
-   */
+  /** Réduit une texture haute résolution à la taille écran une seule fois. */
   function screenTexture(img, id) {
     const key = id + '|' + width + 'x' + height;
     const cached = textureCache.get(key);
@@ -563,7 +738,7 @@
     return canvas2;
   }
 
-  function drawFilterLayer(layer, now, dimFactor) {
+  function drawFilterLayer(layer, now, dimFactor, energyFactor) {
     const beat = beatStateOf(layer.id);
     let alpha = layer.opacity * dimFactor;
     if (layer.beat === 'strobe' && now < beat.strobeUntil) alpha *= 0.15;
@@ -571,10 +746,10 @@
     const img = layer.asset ? assets.image(layer.asset) : null;
     if (img) {
       const texture = screenTexture(img, layer.asset);
-      layer.h = height;
-      layer.w = width;
-      placement(layer);
-      withLayerCanvas(layer, now, dimFactor, (c) => {
+      tempGeom.w = width;
+      tempGeom.h = height;
+      computePlacement(layer, tempGeom);
+      withLayerCanvas(layer, tempGeom, now, dimFactor, energyFactor, (c) => {
         c.drawImage(texture, 0, 0, width, height);
       });
       return;
@@ -598,8 +773,6 @@
       ctx.fillStyle = fx.scanlines;
       ctx.fillRect(0, 0, width, height);
     } else if (layer.filter === 'halation' || layer.filter === 'bloom') {
-      // Flou au quart de la résolution : un blur plein cadre coûtait 500 ms
-      // par frame en rendu logiciel.
       grabFrame();
       const bc = fx.blurCtx;
       bc.setTransform(1, 0, 0, 1, 0, 0);
@@ -608,8 +781,6 @@
       bc.filter = 'blur(' + (layer.filter === 'bloom' ? 6 : 3) + 'px)';
       bc.drawImage(fx.canvas, 0, 0, fx.blur.width, fx.blur.height);
       bc.filter = 'none';
-      // Teinte par produit : le noir reste noir, seules les zones lumineuses
-      // prennent le rose. Un aplat `source-in` voilait tout l'écran de lavande.
       bc.globalCompositeOperation = 'multiply';
       bc.fillStyle = GVJ.PALETTE.pink;
       bc.fillRect(0, 0, fx.blur.width, fx.blur.height);
@@ -643,7 +814,6 @@
       ctx.fillStyle = 'rgba(20,20,20,0.5)';
       ctx.fillRect(0, 0, width, height);
     } else if (layer.filter === 'grain') {
-      // Grain fort : tuile de bruit 128×128 répétée, décalée à chaque frame.
       if (!fx.noise) {
         fx.noise = document.createElement('canvas');
         fx.noise.width = 128;
@@ -660,11 +830,13 @@
         nc.putImageData(data, 0, 0);
         fx.noisePattern = ctx.createPattern(fx.noise, 'repeat');
       }
+      // save/restore au lieu de setTransform(dpr, ...) pour préserver le zoom punch.
+      ctx.save();
       ctx.globalCompositeOperation = 'overlay';
       ctx.translate(-Math.random() * 128, -Math.random() * 128);
       ctx.fillStyle = fx.noisePattern;
       ctx.fillRect(0, 0, width + 128, height + 128);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.restore();
     } else if (layer.filter === 'lignes') {
       if (!fx.vlines) {
         const tile = document.createElement('canvas');
@@ -689,12 +861,10 @@
       drawTintedCopy(GVJ.PALETTE.pink, -7, 0.55);
       drawTintedCopy(GVJ.PALETTE.white, 7, 0.3);
     } else if (layer.filter === 'noir') {
-      // Désaturation : le gris moyen en mode saturation retire la couleur.
       ctx.globalCompositeOperation = 'saturation';
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, width, height);
     } else if (layer.filter === 'teinte-rose' || layer.filter === 'teinte-noir' || layer.filter === 'teinte-blanc') {
-      // Aplat uni, mode de fusion choisi par l'opérateur (façon Photoshop).
       ctx.globalCompositeOperation = layer.blend;
       ctx.fillStyle =
         layer.filter === 'teinte-rose'
@@ -713,14 +883,6 @@
     fx.ctx.drawImage(canvas, 0, 0, fx.canvas.width, fx.canvas.height);
   }
 
-  /**
-   * Copie teintée de l'image courante, décalée : aberration chromatique.
-   * La teinte passe par `multiply` pour que le noir reste noir ; un aplat
-   * `source-in` transformait le cadre en plein rose uniforme.
-   * @param {string} color
-   * @param {number} offset
-   * @param {number} alpha
-   */
   function drawTintedCopy(color, offset, alpha) {
     const c = fx.tintCtx;
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -740,24 +902,42 @@
 
   // --- Rendu ---------------------------------------------------------------
 
-  /** @param {any} audioFrame */
+  /** @param {any} audioFrame @param {number} now */
   function applyBeatReactions(audioFrame, now) {
-    if (!audioFrame || !audioFrame.beat) return;
-    for (const layer of state.layers) {
+    const hasBeat = Boolean(audioFrame && audioFrame.beat);
+
+    for (let i = 0; i < state.layers.length; i += 1) {
+      const layer = state.layers[i];
       if (!layer.visible) continue;
       const beat = beatStateOf(layer.id);
-      if (layer.beat === 'pulse') beat.pulseAt = now;
-      else if (layer.beat === 'glitch') beat.glitchAt = now;
-      else if (layer.beat === 'strobe' && budget.allow(now)) beat.strobeUntil = now + 55;
+
+      // Animation 'flash' : obligatoirement bridée par StrobeBudget (max 4 flashs/s, 120 ms noir).
+      if (layer.anim === 'flash' && (hasBeat || now >= beat.flashUntil + 130)) {
+        if (budget.allow(now)) {
+          beat.flashUntil = now + GVJ.Scenes.FLASH_MS;
+          beat.flashSlot += 1;
+          beat.pulseAt = now;
+        }
+      }
+
+      if (!hasBeat) continue;
+
+      if (layer.beat === 'pulse' || layer.anim === 'pulse' || layer.anim === 'flash') {
+        beat.pulseAt = now;
+      }
+      if (layer.beat === 'glitch' || layer.anim === 'glitch') {
+        beat.glitchAt = now;
+      }
+      if (layer.beat === 'strobe' && budget.allow(now)) {
+        beat.strobeUntil = now + GVJ.Scenes.FLASH_MS;
+      }
     }
   }
 
-  /**
-   * @param {number} now
-   * @param {number} dt
-   * @param {any} audioFrame
-   */
   function draw(now, dt, audioFrame) {
+    const energy = audioFrame && typeof audioFrame.energy === 'number' ? audioFrame.energy : 1;
+    const energyFactor = Math.min(2.0, Math.max(0.7, 0.75 + 0.35 * energy));
+
     const zoom = 1 + punchValue;
     ctx.setTransform(
       dpr * zoom,
@@ -775,7 +955,6 @@
     ctx.fillRect(0, 0, width, height);
 
     manager.draw(ctx, state, dt);
-    flash.draw(ctx, width, height);
 
     // Atténuation du fond sous un titre centré visible.
     let dimFrom = -1;
@@ -786,21 +965,76 @@
       }
     }
 
+    let hasVisibleDjLayer = false;
     for (let i = 0; i < state.layers.length; i += 1) {
       const layer = state.layers[i];
       if (!layer.visible || layer.kind === 'filtre') continue;
+      if (layer.dj && layer.content) hasVisibleDjLayer = true;
       const dimFactor = dimFrom >= 0 && i < dimFrom ? 0.7 : 1;
-      if (layer.kind === 'texte' || (layer.kind === 'titre' && !layer.asset)) drawTextLayer(layer, now, dimFactor);
-      else drawImageLayer(layer, now, dimFactor);
+      if (layer.kind === 'texte' || (layer.kind === 'titre' && !layer.asset)) {
+        drawTextLayer(layer, now, dimFactor, energyFactor);
+      } else {
+        drawImageLayer(layer, now, dimFactor, energyFactor);
+      }
     }
 
-    for (const layer of state.layers) {
-      if (!layer.visible || layer.kind !== 'filtre') continue;
-      drawFilterLayer(layer, now, 1);
+    // Repli DJ EN COURS si les 6 couches sont occupées par d'autres visuels.
+    if (!hasVisibleDjLayer && state.dj && state.dj.visible && state.dj.name) {
+      drawTextLayer(
+        {
+          id: '__dj_fallback__',
+          kind: 'texte',
+          content: state.dj.name,
+          pos: 'bottom',
+          posX: 0,
+          posY: 0,
+          scale: 0.95,
+          rotation: 0,
+          opacity: 1,
+          blend: 'source-over',
+          beat: 'none',
+          anim: 'fixe',
+          color: 'auto',
+          style: 'inverse',
+        },
+        now,
+        1,
+        1,
+      );
+    }
+
+    // Filtres (ignorés si master.bypassFx est actif, sans supprimer les couches).
+    if (!state.master.bypassFx) {
+      for (let i = 0; i < state.layers.length; i += 1) {
+        const layer = state.layers[i];
+        if (!layer.visible || layer.kind !== 'filtre') continue;
+        drawFilterLayer(layer, now, 1, energyFactor);
+      }
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     grain.draw(ctx);
+
+    // Modes momentanés Hold (Flash Rose / Invert / Strobe bridé).
+    const hold = state.master.hold || {};
+    if (hold.invert) {
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'difference';
+      ctx.fillStyle = GVJ.PALETTE.white;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+    if (hold.flash) {
+      ctx.save();
+      ctx.globalAlpha = 0.95;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = GVJ.PALETTE.pink;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+
+    flash.draw(ctx, width, height);
 
     if (state.master.blackout) {
       ctx.fillStyle = '#000000';
@@ -808,19 +1042,20 @@
     }
   }
 
-  /**
-   * @param {number} dt
-   * @param {number} now
-   */
   function frame(dt, now) {
     try {
+      const hold = state.master.hold || {};
+      if (hold.strobe) {
+        flash.request(now, GVJ.PALETTE.white);
+      }
+
       if (!state.master.freeze) {
         const audio = nextAudio(dt, now);
         manager.setScene(state.scene.id, state);
+        if (state.scene.instant) state.scene.instant = false;
         manager.update(dt, audio, state, now / 1000);
         flash.update(now);
 
-        // Punch maître : zoom 1 → 1,015 sur le beat, retour en 200 ms.
         if (punchValue > 0) {
           const p = (now - punchAt) / PUNCH_MS;
           punchValue = p >= 1 ? 0 : PUNCH * (1 - p);
@@ -836,7 +1071,10 @@
         dirty = false;
         return;
       }
-      if (dirty) {
+
+      // Même en FREEZE, les hold momentanés / blackout restent réactifs.
+      flash.update(now);
+      if (dirty || hold.strobe || hold.flash || hold.invert || flash.on) {
         draw(now, 0, null);
         dirty = false;
       }
@@ -869,8 +1107,12 @@
 
   bus.start();
   bus.send({ type: 'hello' });
+  window.setInterval(() => {
+    bus.send({ type: 'ping' });
+  }, HEARTBEAT_MS);
+  requestWakeLock();
 
-  // Point d'entrée de diagnostic (console, tests). Aucun impact sur le rendu.
+  // Point d'entrée de diagnostic (console, tests).
   window.GVJ_LIVE = {
     get state() {
       return state;
@@ -879,10 +1121,10 @@
       return manager.currentId;
     },
     get audioFrame() {
-      return smoothed;
+      return liveAudio;
     },
     get audioLive() {
-      return performance.now() - received.at < SMOOTH_MS;
+      return performance.now() - received.at < AUDIO_TIMEOUT_MS;
     },
     get punch() {
       return punchValue;

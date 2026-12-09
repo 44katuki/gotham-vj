@@ -4,11 +4,11 @@
  * Retransmet une caméra dans le cadre : webcam du portable ou caméra branchée,
  * au choix de l'opérateur. Le flux démarre seulement quand ce fond est actif
  * (jamais au chargement, jamais pour une vignette du contrôleur), et s'arrête
- * dès qu'on change de fond : la webcam ne reste pas allumée toute la soirée.
+ * dès qu'on change de fond.
  *
- * Chrome et Edge autorisent `getUserMedia` en `file://` ; une fenêtre demande
- * l'autorisation au premier lancement. Refus ou absence de caméra : le fond
- * reste noir, l'application ne casse pas.
+ * En cas d'échec ou de refus (`catch`), `failed = true` empêche toute boucle
+ * infinie `getUserMedia` : la caméra ne retente que si `wanted !== deviceId`
+ * ou sur un clic explicite « Autoriser / Réessayer » (`camera.retryToken`).
  */
 (function (GVJ) {
   'use strict';
@@ -19,8 +19,10 @@
     let video = null;
     let stream = null;
     let requested = false;
+    let failed = false;
     let errorLabel = '';
     let deviceId = '';
+    let lastRetryToken = -1;
     let t = 0;
 
     function stop() {
@@ -28,7 +30,6 @@
         for (const track of stream.getTracks()) track.stop();
       }
       stream = null;
-      requested = false;
       if (video) {
         video.srcObject = null;
         video.remove();
@@ -37,12 +38,16 @@
     }
 
     function start(device) {
-      if (typeof navigator === 'undefined' || !navigator.mediaDevices) {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         errorLabel = 'caméra non disponible dans ce navigateur';
+        requested = true;
+        failed = true;
         return;
       }
       stop();
       requested = true;
+      failed = false;
+      errorLabel = '';
       const constraints = {
         audio: false,
         video: device
@@ -52,6 +57,11 @@
       navigator.mediaDevices
         .getUserMedia(constraints)
         .then((next) => {
+          // Si la scène a été détruite entre-temps, libérer les pistes.
+          if (!requested) {
+            for (const track of next.getTracks()) track.stop();
+            return;
+          }
           stream = next;
           video = document.createElement('video');
           video.playsInline = true;
@@ -60,28 +70,46 @@
           video.srcObject = next;
           video.play().catch(() => {});
           errorLabel = '';
+          failed = false;
         })
         .catch((error) => {
           errorLabel = error && error.name === 'NotAllowedError' ? 'accès refusé' : 'pas de caméra';
-          requested = false;
+          // NE PAS remettre requested = false : évite la boucle infinie.
+          failed = true;
         });
     }
 
     return {
-      init() {},
+      init() {
+        requested = false;
+        failed = false;
+        lastRetryToken = -1;
+      },
       resize(w, h) {
         width = w;
         height = h;
       },
       update(dt, audio, state, time) {
         t = time;
-        const wanted = (state && state.camera && state.camera.deviceId) || '';
         if (GVJ.THUMBNAIL) return;
-        if (!requested || wanted !== deviceId) {
+        const cam = state && state.camera ? state.camera : {};
+        const wanted = cam.deviceId || '';
+        const retryToken = typeof cam.retryToken === 'number' ? cam.retryToken : 0;
+
+        const deviceChanged = requested && wanted !== deviceId;
+        const explicitRetry = lastRetryToken !== -1 && retryToken !== lastRetryToken;
+
+        if (!requested || deviceChanged || explicitRetry) {
           deviceId = wanted;
+          lastRetryToken = retryToken;
           start(wanted);
+        } else if (lastRetryToken === -1) {
+          lastRetryToken = retryToken;
         }
-        if (video && video.readyState >= 2 && video.paused) video.play().catch(() => {});
+
+        if (!failed && video && video.readyState >= 2 && video.paused) {
+          video.play().catch(() => {});
+        }
       },
       draw(ctx) {
         if (!width || !height) return;
@@ -89,20 +117,17 @@
         ctx.fillStyle = GVJ.PALETTE.black;
         ctx.fillRect(0, 0, width, height);
         if (video && video.readyState >= 2) {
-          // Cadrage « cover » : on remplit le cadre sans déformer l'image.
           const vw = video.videoWidth || 1280;
           const vh = video.videoHeight || 720;
           const ratio = Math.max(width / vw, height / vh);
           const dw = vw * ratio;
           const dh = vh * ratio;
           ctx.drawImage(video, (width - dw) / 2, (height - dh) / 2, dw, dh);
-          // Correction couleur GOTHAM : contraste dur, dominante rose légère.
           ctx.globalCompositeOperation = 'soft-light';
           ctx.fillStyle = 'rgba(255,26,172,0.35)';
           ctx.fillRect(0, 0, width, height);
         } else {
-          // Aucun flux : un cadre discret plutôt qu'un écran muet.
-          const pulse = 0.08 + 0.03 * Math.sin(t * 1.6);
+          const pulse = 0.14 + 0.06 * Math.sin(t * 1.6);
           ctx.strokeStyle = 'rgba(255,26,172,' + pulse.toFixed(3) + ')';
           ctx.lineWidth = 2;
           ctx.strokeRect(width * 0.06, height * 0.08, width * 0.88, height * 0.84);
@@ -110,11 +135,15 @@
         ctx.restore();
       },
       destroy() {
+        requested = false;
+        failed = false;
         stop();
       },
-      /** Diagnostic pour le contrôleur (raison d'un échec caméra). */
       get status() {
         return errorLabel;
+      },
+      get hasFailed() {
+        return failed;
       },
     };
   });

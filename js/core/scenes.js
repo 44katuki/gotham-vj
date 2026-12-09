@@ -156,7 +156,8 @@
       const target = defs[id] ? id : ORDER[0];
       if (target === this.currentId) return;
 
-      const duration = state && state.scene ? state.scene.transitionMs : 600;
+      const instant = Boolean(state && state.scene && state.scene.instant);
+      const duration = instant ? 0 : state && state.scene ? state.scene.transitionMs : 250;
       if (this.current && this.width > 0 && this.height > 0 && duration > 0) {
         this.buffer.width = Math.round(this.width);
         this.buffer.height = Math.round(this.height);

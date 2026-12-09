@@ -1,16 +1,11 @@
 /**
- * GOTHAM VJ — état de l'application (schéma v2 : pile de couches génériques).
+ * GOTHAM VJ — état de l'application (schéma v4 : autopilote-first, couches, couleur, audio pro).
  *
  * Le contrôleur est la seule source de vérité : toute action produit un patch
  * appliqué localement, puis diffusé sur le bus (`js/core/sync.js`).
  *
- * v3 : les scènes deviennent des « fonds » (particules, ASCII, rose, noir,
- * grunge, caméra). Chaque couche d'asset porte en plus une disposition
- * (combien d'exemplaires, où) et une animation (comment ils bougent).
- *
- * v2 : chaque visuel est une couche de même nature (logo, symbole, titre,
- * texte, filtre) avec les mêmes réglages. Les champs v1 (`logo`, `symbol`,
- * `text`) sont migrés silencieusement à la lecture.
+ * Compatibilité ascendante : `sanitize()` migre silencieusement tout état
+ * `localStorage` v1, v2 ou v3 sans jamais lever d'exception.
  *
  * Ce fichier ne dépend de rien et doit être chargé en premier.
  */
@@ -25,11 +20,13 @@
     pink: '#FF1AAC',
     black: '#141414',
     white: '#FFFFFF',
+    red: '#D92626',
   });
 
   const STORAGE_KEY = 'gotham-vj-state';
   const SETS_KEY = 'gotham-vj-sets';
-  const SCHEMA = 3;
+  const PREVIEW_KEY = 'gotham-vj-preview';
+  const SCHEMA = 4;
   const MAX_LAYERS = 6;
   const MAX_FILTERS = 3;
   const TEXT_PRESETS = ['GOTHAM', 'GOTHAM SOUND SYSTEM', 'FREE', 'RESIDENCY'];
@@ -76,10 +73,37 @@
     mixte: 'Mixte',
   };
 
-  const KINDS = ['logo', 'symbole', 'titre', 'texte', 'filtre'];
+  /** Couleur de rendu par couche (assets & textes). */
+  const COLORS = ['auto', 'white', 'pink', 'black'];
+  const COLOR_LABELS = {
+    auto: 'Auto',
+    white: 'Blanc',
+    pink: 'Rose',
+    black: 'Noir',
+  };
+
+  /** Taille de grille du fond ASCII. */
+  const ASCII_SIZES = ['gros', 'moyen', 'fin'];
+  const ASCII_SIZE_LABELS = {
+    gros: 'Gros',
+    moyen: 'Moyen',
+    fin: 'Fin',
+  };
+
+  /** Vitesses de transition entre fonds. */
+  const TRANSITIONS = [
+    { ms: 0, label: 'Cut (0 ms)' },
+    { ms: 250, label: 'Rapide (250 ms)' },
+    { ms: 600, label: 'Doux (600 ms)' },
+  ];
+
+  const KINDS = ['logo', 'symbole', 'cyber', 'graff', 'titre', 'texte', 'filtre'];
+  const ASSET_KINDS = ['logo', 'symbole', 'cyber', 'graff'];
   const KIND_LABELS = {
     logo: 'Logo',
     symbole: 'Symbole',
+    cyber: 'Cyber',
+    graff: 'Graff',
     titre: 'Titre',
     texte: 'Texte',
     filtre: 'Filtre',
@@ -120,11 +144,11 @@
   /** Dispositions d'un asset : combien de fois, et où. */
   const LAYOUTS = ['un', 'coins', 'six', 'huit', 'neuf'];
   const LAYOUT_LABELS = {
-    un: 'Une fois · centre',
+    un: 'Un · centre',
     coins: 'Quatre · coins',
-    six: 'Six · 3 × 2',
-    huit: 'Huit · 4 × 2',
-    neuf: 'Neuf · 3 × 3',
+    six: 'Six · 3×2',
+    huit: 'Huit · 4×2',
+    neuf: 'Neuf · 3×3',
   };
 
   /** Animations d'une disposition. */
@@ -140,11 +164,19 @@
   };
 
   /** Intervalles d'autopilote, en beats. */
-  const AUTOPILOT_BEATS = [1, 2, 4, 8, 16, 32, 64];
+  const AUTOPILOT_BEATS = [4, 8, 16, 32, 64];
+  const ASSET_AUTO_BEATS = [2, 4, 8, 16, 32];
+  const ASSET_POOLS = ['same', 'mixed'];
+  const ASSET_POOL_LABELS = {
+    same: 'Même catégorie',
+    mixed: 'Pool mixte (Logos + Symboles + Cyber + Graff)',
+  };
 
   const DEFAULT_SCALE = {
     logo: 0.45,
     symbole: 0.3,
+    cyber: 0.42,
+    graff: 0.48,
     titre: 0.9,
     texte: 1,
     filtre: 1,
@@ -152,49 +184,18 @@
   const DEFAULT_POS = {
     logo: 'center',
     symbole: 'br',
+    cyber: 'center',
+    graff: 'center',
     titre: 'center',
     texte: 'bottom',
     filtre: 'center',
   };
 
-  /**
-   * @typedef {Object} Layer
-   * @property {string} id
-   * @property {'logo'|'symbole'|'titre'|'texte'|'filtre'} kind
-   * @property {string|null} asset
-   * @property {boolean} visible
-   * @property {string} pos center|tl|tr|bl|br|bottom
-   * @property {number} posX décalage libre, % de la largeur
-   * @property {number} posY décalage libre, % de la hauteur
-   * @property {number} scale échelle relative à la hauteur
-   * @property {number} rotation degrés
-   * @property {number} opacity 0-1
-   * @property {string} blend source-over|multiply|... (voir BLENDS)
-   * @property {string} beat none|pulse|drift|glitch|strobe
-   * @property {string} content texte tapé (titre/texte)
-   * @property {string} style plein|contour|inverse|mixte
-   * @property {string|null} filter filtre généré en code
-   * @property {boolean} dim atténue le fond sous un titre centré
-   */
-
-  /**
-   * @typedef {Object} AppState
-   * @property {number} v
-   * @property {number} schema
-   * @property {{id:string, prev:string|null, transitionMs:number}} scene
-   * @property {Layer[]} layers
-   * @property {{playing:boolean, loop:boolean}} audio
-   * @property {number} reactivity
-   * @property {{blackout:boolean, freeze:boolean, autopilot:{on:boolean, everyBeats:number}, punch:boolean}} master
-   * @property {string|null} set
-   */
-
   let layerSeq = 0;
 
   /**
    * @param {string} kind
-   * @param {Partial<Layer>} [overrides]
-   * @returns {Layer}
+   * @param {Partial<any>} [overrides]
    */
   function makeLayer(kind, overrides) {
     layerSeq += 1;
@@ -213,36 +214,65 @@
       beat: 'none',
       layout: 'un',
       anim: 'fixe',
+      color: 'auto',
       content: '',
       style: 'plein',
       filter: null,
       dim: true,
+      dj: false,
+      autoSwitch: false,
+      autoBeats: 8,
+      autoPool: 'same',
+      autoVary: false,
     };
     if (overrides) Object.assign(base, overrides);
     return base;
   }
 
-  /** @returns {AppState} */
   function defaultState() {
     return {
       v: 1,
       schema: SCHEMA,
-      scene: { id: 'particles', prev: null, transitionMs: 600 },
+      scene: { id: 'particles', prev: null, transitionMs: 250, instant: false },
+      asciiSize: 'moyen',
       layers: [
         makeLayer('logo', { asset: null, pos: 'center', scale: 0.45, opacity: 1 }),
         makeLayer('symbole', { asset: null, pos: 'br', scale: 0.3, opacity: 0.9 }),
         makeLayer('texte', { pos: 'bottom', scale: 1, opacity: 1 }),
       ],
-      audio: { playing: false, loop: true },
+      dj: { name: '', visible: false },
+      audio: {
+        mode: 'file',
+        playing: false,
+        loop: true,
+        agc: false,
+        micDeviceId: null,
+        bpmMode: 'auto',
+        manualBpm: 125,
+      },
       reactivity: 70,
       master: {
         blackout: false,
         freeze: false,
-        autopilot: { on: false, everyBeats: 32, fonds: true, assets: false, filtres: false },
         punch: false,
+        bypassFx: false,
+        hold: { flash: false, invert: false, strobe: false },
+        autopilot: {
+          on: false,
+          everyBeats: 16,
+          fonds: true,
+          includeCamera: false,
+          reactDrops: true,
+          assets: false,
+          assetsEveryBeats: 8,
+          assetsPool: 'same',
+          assetsVary: true,
+          filtres: false,
+          filtresEveryBeats: 16,
+        },
       },
       set: null,
-      camera: { deviceId: null },
+      camera: { deviceId: null, retryToken: 0 },
     };
   }
 
@@ -255,7 +285,6 @@
    * Applique un patch en profondeur (les objets fusionnent, le reste remplace).
    * @param {any} target
    * @param {any} patch
-   * @returns {any}
    */
   function applyPatch(target, patch) {
     if (!isPlainObject(patch)) return target;
@@ -284,10 +313,9 @@
   }
 
   /**
-   * Contraint une couche lue dans les rails du schéma.
+   * Contraint une couche lue dans les rails du schéma v4.
    * @param {*} raw
    * @param {number} index
-   * @returns {Layer}
    */
   function sanitizeLayer(raw, index) {
     if (!isPlainObject(raw)) return makeLayer('logo', { id: 'l' + index });
@@ -305,18 +333,20 @@
     layer.beat = BEATS.indexOf(raw.beat) === -1 ? 'none' : raw.beat;
     layer.layout = LAYOUTS.indexOf(raw.layout) === -1 ? 'un' : raw.layout;
     layer.anim = ANIMS.indexOf(raw.anim) === -1 ? 'fixe' : raw.anim;
+    layer.color = COLORS.indexOf(raw.color) === -1 ? 'auto' : raw.color;
     layer.content = typeof raw.content === 'string' ? raw.content.slice(0, 120) : '';
     layer.style = STYLES.indexOf(raw.style) === -1 ? 'plein' : raw.style;
     layer.filter = FILTERS.indexOf(raw.filter) === -1 ? null : raw.filter;
     layer.dim = raw.dim !== false;
+    layer.dj = Boolean(raw.dj);
+    layer.autoSwitch = Boolean(raw.autoSwitch);
+    layer.autoBeats = ASSET_AUTO_BEATS.indexOf(raw.autoBeats) === -1 ? 8 : raw.autoBeats;
+    layer.autoPool = ASSET_POOLS.indexOf(raw.autoPool) === -1 ? 'same' : raw.autoPool;
+    layer.autoVary = Boolean(raw.autoVary);
     return layer;
   }
 
-  /**
-   * Migration silencieuse depuis le schéma v1 (logo / symbol / text).
-   * @param {*} raw
-   * @returns {Layer[]}
-   */
+  /** Migration silencieuse depuis le schéma v1 (logo / symbol / text). */
   function migrateV1(raw) {
     const layers = [];
     const logo = isPlainObject(raw.logo) ? raw.logo : {};
@@ -353,28 +383,30 @@
 
   /**
    * Remet un état lu (localStorage, message réseau, set) dans les rails du
-   * schéma v2. Jamais d'exception, migration v1 incluse.
+   * schéma v4. Jamais d'exception, migration v1/v2/v3 incluse.
    * @param {*} raw
-   * @returns {AppState}
    */
   function sanitize(raw) {
     const state = defaultState();
     if (!isPlainObject(raw)) return state;
 
-    // Un état v2 (schéma 2) a déjà des couches : on le garde tel quel.
-    const isV2 = Array.isArray(raw.layers);
+    const hasLayers = Array.isArray(raw.layers);
     state.v = Math.max(1, Math.floor(numberOr(raw.v, 1, 1, 1e9)));
 
     const scene = isPlainObject(raw.scene) ? raw.scene : {};
-    state.scene.id = textOrNull(scene.id) || SCENE_FALLBACK;
+    const allowedScenes = ['particles', 'ascii', 'rose', 'noir', 'grunge', 'camera'];
+    const rawScene = textOrNull(scene.id) || SCENE_FALLBACK;
+    state.scene.id = allowedScenes.indexOf(rawScene) === -1 ? SCENE_FALLBACK : rawScene;
     state.scene.prev = textOrNull(scene.prev);
-    state.scene.transitionMs = numberOr(scene.transitionMs, 600, 0, 3000);
+    state.scene.transitionMs = numberOr(scene.transitionMs, 250, 0, 3000);
+    state.scene.instant = Boolean(scene.instant);
 
-    const layers = isV2 ? raw.layers : migrateV1(raw);
+    state.asciiSize = ASCII_SIZES.indexOf(raw.asciiSize) === -1 ? 'moyen' : raw.asciiSize;
+
+    const layers = hasLayers ? raw.layers : migrateV1(raw);
     state.layers = layers.slice(0, MAX_LAYERS).map((layer, index) => sanitizeLayer(layer, index));
     if (!state.layers.length) state.layers = defaultState().layers;
 
-    // Au plus MAX_FILTERS filtres : les suivants sont ignorés (visible=false).
     let filterCount = 0;
     for (const layer of state.layers) {
       if (layer.kind !== 'filtre') continue;
@@ -382,9 +414,24 @@
       if (filterCount > MAX_FILTERS) layer.visible = false;
     }
 
+    const dj = isPlainObject(raw.dj) ? raw.dj : {};
+    state.dj.name = typeof dj.name === 'string' ? dj.name.slice(0, 80) : '';
+    state.dj.visible = Boolean(dj.visible);
+    // Synchronise avec une éventuelle couche DJ existante.
+    const djLayer = state.layers.find((layer) => layer.dj);
+    if (djLayer && !state.dj.name && djLayer.content) {
+      state.dj.name = djLayer.content;
+      state.dj.visible = djLayer.visible;
+    }
+
     const audio = isPlainObject(raw.audio) ? raw.audio : {};
+    state.audio.mode = audio.mode === 'mic' ? 'mic' : 'file';
     state.audio.playing = Boolean(audio.playing);
     state.audio.loop = audio.loop !== false;
+    state.audio.agc = typeof audio.agc === 'boolean' ? audio.agc : state.audio.mode === 'mic';
+    state.audio.micDeviceId = textOrNull(audio.micDeviceId);
+    state.audio.bpmMode = audio.bpmMode === 'tap' ? 'tap' : 'auto';
+    state.audio.manualBpm = Math.round(numberOr(audio.manualBpm, 125, 60, 200));
 
     state.reactivity = Math.round(numberOr(raw.reactivity, 70, 0, 100));
 
@@ -392,49 +439,70 @@
     state.master.blackout = Boolean(master.blackout);
     state.master.freeze = Boolean(master.freeze);
     state.master.punch = Boolean(master.punch);
+    state.master.bypassFx = Boolean(master.bypassFx);
+
+    // Les états Hold ne sont jamais persistés actifs après rechargement.
+    const hold = isPlainObject(master.hold) ? master.hold : {};
+    state.master.hold.flash = Boolean(hold.flash);
+    state.master.hold.invert = Boolean(hold.invert);
+    state.master.hold.strobe = Boolean(hold.strobe);
+
     const autopilot = isPlainObject(master.autopilot) ? master.autopilot : {};
     state.master.autopilot.on = Boolean(autopilot.on);
     state.master.autopilot.everyBeats =
-      AUTOPILOT_BEATS.indexOf(autopilot.everyBeats) === -1 ? 32 : autopilot.everyBeats;
+      AUTOPILOT_BEATS.indexOf(autopilot.everyBeats) === -1 ? 16 : autopilot.everyBeats;
     state.master.autopilot.fonds = autopilot.fonds !== false;
+    state.master.autopilot.includeCamera = Boolean(autopilot.includeCamera);
+    state.master.autopilot.reactDrops = autopilot.reactDrops !== false;
     state.master.autopilot.assets = Boolean(autopilot.assets);
+    state.master.autopilot.assetsEveryBeats =
+      ASSET_AUTO_BEATS.indexOf(autopilot.assetsEveryBeats) === -1 ? 8 : autopilot.assetsEveryBeats;
+    state.master.autopilot.assetsPool =
+      ASSET_POOLS.indexOf(autopilot.assetsPool) === -1 ? 'same' : autopilot.assetsPool;
+    state.master.autopilot.assetsVary = autopilot.assetsVary !== false;
     state.master.autopilot.filtres = Boolean(autopilot.filtres);
+    state.master.autopilot.filtresEveryBeats =
+      AUTOPILOT_BEATS.indexOf(autopilot.filtresEveryBeats) === -1 ? 16 : autopilot.filtresEveryBeats;
 
     const camera = isPlainObject(raw.camera) ? raw.camera : {};
     state.camera.deviceId = textOrNull(camera.deviceId);
+    state.camera.retryToken = Math.floor(numberOr(camera.retryToken, 0, 0, 1e9));
 
     state.set = textOrNull(raw.set);
     state.schema = SCHEMA;
     return state;
   }
 
-  /**
-   * Dernier état persisté (la live l'affiche dès son ouverture), ou null.
-   * @returns {AppState|null}
-   */
+  /** Dernier état persisté (la live l'affiche dès son ouverture), ou null. */
   function loadPersisted() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
-      return sanitize(JSON.parse(raw));
+      const parsed = sanitize(JSON.parse(raw));
+      parsed.master.hold.flash = false;
+      parsed.master.hold.invert = false;
+      parsed.master.hold.strobe = false;
+      return parsed;
     } catch (error) {
       return null;
     }
   }
 
-  /** @param {AppState} state */
+  /** @param {any} state */
   function saveState(state) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const clone = Object.assign({}, state, {
+        master: Object.assign({}, state.master, {
+          hold: { flash: false, invert: false, strobe: false },
+        }),
+      });
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(clone));
     } catch (error) {
-      /* mode privé ou quota : la soirée continue, seul le redémarrage perd l'état */
+      /* mode privé ou quota */
     }
   }
 
-  /**
-   * Sets nommés : instantanés complets de l'état.
-   * @returns {Array<{name:string, at:number, state:any}>}
-   */
+  /** Sets nommés : instantanés complets de l'état. */
   function loadSets() {
     try {
       const raw = window.localStorage.getItem(SETS_KEY);
@@ -468,6 +536,7 @@
   GVJ.PALETTE = PALETTE;
   GVJ.STORAGE_KEY = STORAGE_KEY;
   GVJ.SETS_KEY = SETS_KEY;
+  GVJ.PREVIEW_KEY = PREVIEW_KEY;
   GVJ.SCHEMA = SCHEMA;
   GVJ.MAX_LAYERS = MAX_LAYERS;
   GVJ.MAX_FILTERS = MAX_FILTERS;
@@ -479,7 +548,13 @@
   GVJ.BEAT_LABELS = BEAT_LABELS;
   GVJ.STYLES = STYLES;
   GVJ.STYLE_LABELS = STYLE_LABELS;
+  GVJ.COLORS = COLORS;
+  GVJ.COLOR_LABELS = COLOR_LABELS;
+  GVJ.ASCII_SIZES = ASCII_SIZES;
+  GVJ.ASCII_SIZE_LABELS = ASCII_SIZE_LABELS;
+  GVJ.TRANSITIONS = TRANSITIONS;
   GVJ.KINDS = KINDS;
+  GVJ.ASSET_KINDS = ASSET_KINDS;
   GVJ.KIND_LABELS = KIND_LABELS;
   GVJ.FILTERS = FILTERS;
   GVJ.FILTER_LABELS = FILTER_LABELS;
@@ -488,7 +563,11 @@
   GVJ.ANIMS = ANIMS;
   GVJ.ANIM_LABELS = ANIM_LABELS;
   GVJ.AUTOPILOT_BEATS = AUTOPILOT_BEATS;
+  GVJ.ASSET_AUTO_BEATS = ASSET_AUTO_BEATS;
+  GVJ.ASSET_POOLS = ASSET_POOLS;
+  GVJ.ASSET_POOL_LABELS = ASSET_POOL_LABELS;
   GVJ.DEFAULT_SCALE = DEFAULT_SCALE;
+  GVJ.DEFAULT_POS = DEFAULT_POS;
   GVJ.makeLayer = makeLayer;
   GVJ.defaultState = defaultState;
   GVJ.applyPatch = applyPatch;
