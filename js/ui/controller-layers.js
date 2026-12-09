@@ -1,6 +1,6 @@
 /**
- * GOTHAM VJ — contrôleur : pile de couches (haut → bas, AZERTY A Z E R T Y)
- * et inspecteur compact côte à côte avec synchronisation complète.
+ * GOTHAM VJ — contrôleur : panneau Calques permanent (haut → bas, AZERTY A Z E R T Y)
+ * et inspecteur compact côte à côte avec étirement vertical `scaleY`, couleur et auto-switch.
  */
 (function (GVJ) {
   'use strict';
@@ -67,13 +67,12 @@
     if (!total) {
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = 'Pile vide — ajouter une couche ci-dessus.';
+      empty.textContent = 'Pile vide — ajouter un calque ci-dessus.';
       list.appendChild(empty);
       return;
     }
 
-    // Ordre intuitif du HAUT vers le BAS : la couche du dessus (index total-1) est en haut.
-    // ↑ monte visuellement ET en z-index (+1), ↓ descend visuellement ET en z-index (-1).
+    // Ordre intuitif du HAUT vers le BAS : la couche du dessus est en haut.
     for (let visual = 0; visual < total; visual += 1) {
       const index = total - 1 - visual;
       const layer = C.state.layers[index];
@@ -97,7 +96,7 @@
         swatch.style.backgroundImage = 'url("' + encodeURI(assetEntry.file) + '")';
       } else if (layer.kind === 'filtre') {
         swatch.classList.add('filter-swatch');
-      } else if (layer.kind === 'texte' || layer.kind === 'titre') {
+      } else if (layer.kind === 'texte') {
         swatch.classList.add('text-swatch');
         swatch.textContent = 'T';
       }
@@ -161,7 +160,7 @@
       del.type = 'button';
       del.textContent = '×';
       del.className = 'danger';
-      del.title = 'Supprimer la couche';
+      del.title = 'Supprimer le calque';
       del.addEventListener('click', (event) => {
         event.stopPropagation();
         C.removeLayer(layer.id);
@@ -184,7 +183,7 @@
       panel.textContent = '';
       const empty = document.createElement('p');
       empty.className = 'empty';
-      empty.textContent = 'Sélectionner une couche pour ses réglages.';
+      empty.textContent = 'Sélectionner un calque pour ses réglages.';
       panel.appendChild(empty);
       C.panelLayerId = '';
       return;
@@ -196,7 +195,6 @@
     C.panelLayerId = layer.id;
     panel.textContent = '';
 
-    // En-tête inspecteur
     const head = document.createElement('div');
     head.className = 'row nowrap';
     head.style.marginBottom = '6px';
@@ -221,7 +219,7 @@
     const grid = document.createElement('div');
     grid.className = 'inspector-grid';
 
-    // Sélecteur d'effet pour les filtres
+    // Effet pour les filtres
     if (layer.kind === 'filtre') {
       const wrap = document.createElement('div');
       wrap.className = 'inspector-full';
@@ -240,8 +238,8 @@
       grid.appendChild(wrap);
     }
 
-    // Champ texte + Style pour texte/titre
-    if (layer.kind === 'titre' || layer.kind === 'texte') {
+    // Champ texte + Style + Étirement vertical `scaleY` pour texte
+    if (layer.kind === 'texte') {
       const wrap = document.createElement('div');
       wrap.className = 'inspector-full';
       const label = document.createElement('span');
@@ -286,10 +284,39 @@
       }
       wrap.appendChild(styleLabel);
       wrap.appendChild(styles);
+
+      // Slider ÉTIREMENT VERTICAL (scaleY) + bouton reset 1.15
+      const syRow = document.createElement('div');
+      syRow.className = 'row nowrap';
+      syRow.style.marginTop = '6px';
+      syRow.style.alignItems = 'flex-end';
+      const sySlider = makeSlider(
+        'layer-scaley',
+        'ÉTIREMENT VERTICAL',
+        typeof layer.scaleY === 'number' ? layer.scaleY : 1.15,
+        0.5,
+        3.0,
+        0.05,
+        (v) => C.patchSelected({ scaleY: v }),
+      );
+      sySlider.style.flex = '1';
+      sySlider.style.margin = '0';
+      const syReset = document.createElement('button');
+      syReset.type = 'button';
+      syReset.textContent = '1.15';
+      syReset.style.flex = '0 0 auto';
+      syReset.style.padding = '4px 7px';
+      syReset.style.fontSize = '9px';
+      syReset.title = 'Réinitialiser à 1.15';
+      syReset.addEventListener('click', () => C.patchSelected({ scaleY: 1.15 }));
+      syRow.appendChild(sySlider);
+      syRow.appendChild(syReset);
+      wrap.appendChild(syRow);
+
       grid.appendChild(wrap);
     }
 
-    // Sélecteur de couleur (Auto / Blanc / Rose / Noir) pour assets & textes
+    // Couleur (Auto / Rose / Blanc / Noir) pour assets & textes
     if (layer.kind !== 'filtre') {
       const colorWrap = document.createElement('div');
       colorWrap.className = 'inspector-full';
@@ -348,7 +375,7 @@
       grid.appendChild(posWrap);
     }
 
-    // Sliders sur 2 colonnes
+    // Sliders 2 colonnes
     grid.appendChild(
       makeSlider('layer-opacity', 'OPACITÉ', layer.opacity, 0, 1, 0.01, (v) => C.patchSelected({ opacity: v })),
     );
@@ -398,9 +425,8 @@
     );
     grid.appendChild(beatWrap);
 
-    // Disposition & Animation pour les couches image
-    const isImage = GVJ.ASSET_KINDS.indexOf(layer.kind) !== -1 || layer.kind === 'titre';
-    if (isImage) {
+    // Disposition & Animation + Auto-switch pour les calques d'assets
+    if (GVJ.ASSET_KINDS.indexOf(layer.kind) !== -1) {
       const layoutWrap = document.createElement('div');
       const layoutLabel = document.createElement('span');
       layoutLabel.className = 'field-label';
@@ -430,10 +456,7 @@
         ),
       );
       grid.appendChild(animWrap);
-    }
 
-    // Auto-switch d'asset par couche (logo, symbole, cyber, graff uniquement)
-    if (GVJ.ASSET_KINDS.indexOf(layer.kind) !== -1) {
       const autoWrap = document.createElement('div');
       autoWrap.className = 'inspector-full';
       autoWrap.style.borderTop = '1px solid #2E2E2E';
@@ -493,32 +516,15 @@
       grid.appendChild(autoWrap);
     }
 
-    // Fond atténué pour les titres
-    if (layer.kind === 'titre') {
-      const dimWrap = document.createElement('div');
-      dimWrap.className = 'inspector-full';
-      const chk = document.createElement('label');
-      chk.className = 'check-line';
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.id = 'layer-dim';
-      box.checked = Boolean(layer.dim);
-      box.addEventListener('change', () => C.patchSelected({ dim: box.checked }));
-      chk.appendChild(box);
-      chk.appendChild(document.createTextNode('Atténuer le fond sous le titre'));
-      dimWrap.appendChild(chk);
-      grid.appendChild(dimWrap);
-    }
-
     panel.appendChild(grid);
   }
 
-  /** Synchronise TOUS les contrôles de l'inspecteur (y compris selects/boutons changés par l'autopilote). */
   function syncPanelValues(layer) {
     const sliders = [
       ['layer-x', layer.posX, 1],
       ['layer-y', layer.posY, 1],
       ['layer-scale', layer.scale, 0.01],
+      ['layer-scaley', typeof layer.scaleY === 'number' ? layer.scaleY : 1.15, 0.05],
       ['layer-rotation', layer.rotation, 1],
       ['layer-opacity', layer.opacity, 0.01],
     ];
@@ -548,7 +554,6 @@
     const checks = [
       ['layer-auto-switch', Boolean(layer.autoSwitch)],
       ['layer-auto-vary', Boolean(layer.autoVary)],
-      ['layer-dim', Boolean(layer.dim)],
     ];
     for (const [id, checked] of checks) {
       const el = $(id);

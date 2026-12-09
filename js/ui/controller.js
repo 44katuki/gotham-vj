@@ -1,6 +1,6 @@
 /**
- * GOTHAM VJ — contrôleur : point d'entrée, audio (Fichier/Micro + AGC + BPM),
- * raccourcis clavier 100 % AZERTY, modes Hold et boucle principale.
+ * GOTHAM VJ — contrôleur : point d'entrée, audio (Fichier/Micro + AGC + BPM 12 s),
+ * raccourcis clavier 100 % AZERTY + Pavé Numérique (9 FX Pads Hold), boucle principale.
  */
 (function (GVJ) {
   'use strict';
@@ -10,6 +10,18 @@
   const SNAPSHOT_MS = 2000;
   const METER_MS = 45;
   const AZERTY_LAYER_KEYS = ['a', 'z', 'e', 'r', 't', 'y'];
+
+  const NUMPAD_TO_FX = {
+    Numpad1: 'flash',
+    Numpad2: 'invert',
+    Numpad3: 'strobe',
+    Numpad4: 'flashWhite',
+    Numpad5: 'glitchCut',
+    Numpad6: 'zoomSlam',
+    Numpad7: 'miroir',
+    Numpad8: 'duotone',
+    Numpad9: 'blackCut',
+  };
 
   const bpmEngine = new GVJ.Audio.BpmEngine();
   bpmEngine.configure(C.state.audio.bpmMode, C.state.audio.manualBpm);
@@ -63,7 +75,6 @@
     if (mode !== 'file' && mode !== 'mic') return;
     if (mode === 'mic') {
       fileAudio.pause();
-      // AGC activé par défaut en mode micro.
       micAudio.setAgc(true);
       C.commit({ audio: { mode: 'mic', playing: false, agc: true } });
       refreshMics();
@@ -114,16 +125,28 @@
     const bpm = bpmEngine.tap(performance.now());
     beatLedUntil = performance.now() + 110;
     C.commit({ audio: { bpmMode: 'tap', manualBpm: bpm } });
-    syncBpmUI(bpm, 'tap');
+    syncBpmUI(bpm, 'tap', bpmEngine.confidence);
   }
 
   function setAutoBpm() {
     bpmEngine.setAutoMode();
     C.commit({ audio: { bpmMode: 'auto' } });
-    syncBpmUI(Math.round(bpmEngine.bpm), 'auto');
+    syncBpmUI(Math.round(bpmEngine.bpm), 'auto', bpmEngine.confidence);
   }
 
-  // --- Actions Maîtres & Hold ----------------------------------------------
+  function scaleBpm(factor) {
+    const bpm = bpmEngine.scaleBpm(factor);
+    C.commit({ audio: { bpmMode: bpmEngine.mode, manualBpm: bpm } });
+    syncBpmUI(bpm, bpmEngine.mode, bpmEngine.confidence);
+  }
+
+  // --- Actions Maîtres -----------------------------------------------------
+
+  function toggleAutopilot() {
+    const next = !C.state.master.autopilot.on;
+    C.resetAutopilotCounters();
+    C.commit({ master: { autopilot: { on: next } } });
+  }
 
   function toggleBlackout() {
     C.commit({ master: { blackout: !C.state.master.blackout } });
@@ -139,21 +162,6 @@
 
   function toggleBypassFx() {
     C.commit({ master: { bypassFx: !C.state.master.bypassFx } });
-  }
-
-  function setHold(key, active) {
-    const current = Boolean(C.state.master.hold && C.state.master.hold[key]);
-    if (current === active) return;
-    const holdPatch = {};
-    holdPatch[key] = active;
-    C.commit({ master: { hold: holdPatch } });
-  }
-
-  function releaseAllHolds() {
-    const hold = C.state.master.hold || {};
-    if (hold.flash || hold.invert || hold.strobe) {
-      C.commit({ master: { hold: { flash: false, invert: false, strobe: false } } });
-    }
   }
 
   function cycleBlend() {
@@ -213,26 +221,33 @@
     }
 
     const agcBtn = $('audio-agc');
-    if (agcBtn) {
-      agcBtn.classList.toggle('active', Boolean(C.state.audio.agc));
-    }
+    if (agcBtn) agcBtn.classList.toggle('active', Boolean(C.state.audio.agc));
 
     const reactivity = $('reactivity');
     if (document.activeElement !== reactivity) reactivity.value = String(C.state.reactivity);
     $('reactivity-out').textContent = String(C.state.reactivity);
     $('audio-name').textContent = activeAudio().sourceLabel;
-    syncBpmUI(Math.round(bpmEngine.bpm), bpmEngine.mode);
+    syncBpmUI(Math.round(bpmEngine.bpm), bpmEngine.mode, bpmEngine.confidence);
   }
 
-  function syncBpmUI(bpm, mode) {
+  function syncBpmUI(bpm, mode, confidence) {
     const val = $('bpm-value');
     if (val) val.textContent = String(bpm || 125);
     const lbl = $('bpm-mode-label');
-    if (lbl) lbl.textContent = mode === 'tap' ? 'BPM · TAP' : 'BPM · AUTO';
+    if (lbl) lbl.textContent = mode === 'tap' ? 'TAP' : 'AUTO';
     const tapBtn = $('bpm-tap');
     const autoBtn = $('bpm-auto');
     if (tapBtn) tapBtn.classList.toggle('active', mode === 'tap');
     if (autoBtn) autoBtn.classList.toggle('active', mode !== 'tap');
+
+    // 3 carrés plats de confiance BPM
+    const conf = typeof confidence === 'number' ? confidence : 0;
+    const dots = document.querySelectorAll('#bpm-conf i');
+    if (dots.length === 3) {
+      dots[0].classList.toggle('on', conf >= 0.25);
+      dots[1].classList.toggle('on', conf >= 0.55);
+      dots[2].classList.toggle('on', conf >= 0.8);
+    }
   }
 
   function syncMasterControls() {
@@ -251,11 +266,6 @@
     const bypass = $('bypass-fx');
     bypass.classList.toggle('active', C.state.master.bypassFx);
     bypass.setAttribute('aria-pressed', String(C.state.master.bypassFx));
-
-    const hold = C.state.master.hold || {};
-    $('hold-flash').classList.toggle('held', Boolean(hold.flash));
-    $('hold-invert').classList.toggle('held', Boolean(hold.invert));
-    $('hold-strobe').classList.toggle('held', Boolean(hold.strobe));
   }
 
   function updateStatus() {
@@ -284,9 +294,11 @@
     $('gauge-bass').style.transform = 'scaleY(' + Math.min(1, frame.bass || 0).toFixed(3) + ')';
     $('gauge-mid').style.transform = 'scaleY(' + Math.min(1, frame.mid || 0).toFixed(3) + ')';
     $('gauge-high').style.transform = 'scaleY(' + Math.min(1, frame.high || 0).toFixed(3) + ')';
-    syncBpmUI(frame.bpm, frame.bpmMode);
+    syncBpmUI(frame.bpm, frame.bpmMode, frame.bpmConfidence);
     const led = $('bpm-led');
     if (led) led.classList.toggle('beat', now < beatLedUntil);
+    const prog = $('ap-progress-fill');
+    if (prog) prog.style.transform = 'scaleX(' + C.autopilotProgress().toFixed(3) + ')';
   }
 
   function render(force) {
@@ -302,27 +314,7 @@
   C.render = render;
   C.updateStatus = updateStatus;
 
-  // --- Câblage UI & Raccourcis AZERTY --------------------------------------
-
-  function wireHoldButton(id, key) {
-    const btn = $(id);
-    if (!btn) return;
-    btn.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      if (btn.setPointerCapture) {
-        try {
-          btn.setPointerCapture(event.pointerId);
-        } catch (err) {
-          /* silencieux */
-        }
-      }
-      setHold(key, true);
-    });
-    const end = () => setHold(key, false);
-    btn.addEventListener('pointerup', end);
-    btn.addEventListener('pointercancel', end);
-    btn.addEventListener('lostpointercapture', end);
-  }
+  // --- Câblage UI & Raccourcis AZERTY + Numpad -----------------------------
 
   function wire() {
     $('open-live-btn').addEventListener('click', () => {
@@ -331,9 +323,7 @@
 
     // Champ rapide DJ EN COURS
     const djInput = $('dj-name-input');
-    djInput.addEventListener('input', () => {
-      C.setDjName(djInput.value);
-    });
+    djInput.addEventListener('input', () => C.setDjName(djInput.value));
     djInput.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
@@ -341,9 +331,7 @@
         djInput.blur();
       }
     });
-    $('dj-toggle-btn').addEventListener('click', () => {
-      C.toggleDjVisible(djInput.value);
-    });
+    $('dj-toggle-btn').addEventListener('click', () => C.toggleDjVisible(djInput.value));
 
     $('hdr-bypass-fx').addEventListener('click', toggleBypassFx);
     $('hdr-blackout').addEventListener('click', toggleBlackout);
@@ -354,8 +342,39 @@
       if (tab) C.showTab(tab.getAttribute('data-tab'));
     });
 
-    // Aperçu live toggle
+    // Aperçu live
     $('preview-toggle').addEventListener('click', () => C.preview.toggle());
+
+    // Autopilote maître + 3 profils + 4 piliers
+    $('auto-master').addEventListener('click', toggleAutopilot);
+    $('auto-profile-row').addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-profile]');
+      if (btn) C.applyAutopilotProfile(btn.getAttribute('data-profile'));
+    });
+    $('auto-quick-fonds').addEventListener('click', () => {
+      const next = !C.state.master.autopilot.fonds;
+      C.commit({ master: { autopilot: { fonds: next, on: next || C.state.master.autopilot.on } } });
+    });
+    $('auto-quick-assets').addEventListener('click', () => {
+      const next = !C.state.master.autopilot.assets;
+      C.commit({ master: { autopilot: { assets: next, on: next || C.state.master.autopilot.on } } });
+    });
+    $('auto-quick-filtres').addEventListener('click', () => {
+      const next = !C.state.master.autopilot.filtres;
+      C.commit({ master: { autopilot: { filtres: next, on: next || C.state.master.autopilot.on } } });
+    });
+    $('auto-quick-fx').addEventListener('click', () => {
+      const next = !C.state.master.autopilot.fx;
+      C.commit({ master: { autopilot: { fx: next, on: next || C.state.master.autopilot.on } } });
+    });
+
+    // Rack FX automatisation
+    $('auto-fx-mode').addEventListener('change', (event) => {
+      C.commit({ master: { autopilot: { fxMode: event.target.value } } });
+    });
+    $('auto-fx-every').addEventListener('change', (event) => {
+      C.commit({ master: { autopilot: { fxEveryBeats: Number(event.target.value) } } });
+    });
 
     // Audio Fichier / Micro
     $('audio-mode-file').addEventListener('click', () => switchAudioMode('file'));
@@ -364,9 +383,7 @@
     $('mic-select').addEventListener('change', () => {
       const devId = $('mic-select').value || null;
       C.commit({ audio: { micDeviceId: devId } });
-      if (micAudio.playing) {
-        micAudio.start(devId).catch(() => syncAudioControls());
-      }
+      if (micAudio.playing) micAudio.start(devId).catch(() => syncAudioControls());
     });
 
     $('file-input').addEventListener('change', (event) => {
@@ -374,9 +391,7 @@
       if (!file) return;
       fileAudio.setLoop(C.state.audio.loop);
       fileAudio.setAgc(Boolean(C.state.audio.agc));
-      fileAudio.onEnded = () => {
-        C.commit({ audio: { playing: false } });
-      };
+      fileAudio.onEnded = () => C.commit({ audio: { playing: false } });
       fileAudio.load(file).then(() => C.commit({ audio: { mode: 'file', playing: fileAudio.playing } }));
       event.target.value = '';
     });
@@ -402,39 +417,18 @@
       C.commit({ reactivity: value });
     });
 
-    // BPM
+    // BPM : ÷2, ×2, TAP, AUTO
+    $('bpm-half').addEventListener('click', () => scaleBpm(0.5));
+    $('bpm-double').addEventListener('click', () => scaleBpm(2));
     $('bpm-tap').addEventListener('click', doTapTempo);
     $('bpm-auto').addEventListener('click', setAutoBpm);
 
-    // Autopilote global + 3 sous-toggles
-    $('auto-master').addEventListener('click', () => {
-      const next = !C.state.master.autopilot.on;
-      C.resetAutopilotCounters();
-      C.commit({ master: { autopilot: { on: next } } });
-    });
-    $('auto-quick-fonds').addEventListener('click', () => {
-      const next = !C.state.master.autopilot.fonds;
-      C.commit({ master: { autopilot: { fonds: next, on: next || C.state.master.autopilot.on } } });
-    });
-    $('auto-quick-assets').addEventListener('click', () => {
-      const next = !C.state.master.autopilot.assets;
-      C.commit({ master: { autopilot: { assets: next, on: next || C.state.master.autopilot.on } } });
-    });
-    $('auto-quick-filtres').addEventListener('click', () => {
-      const next = !C.state.master.autopilot.filtres;
-      C.commit({ master: { autopilot: { filtres: next, on: next || C.state.master.autopilot.on } } });
-    });
-
-    // Maîtres & Hold
+    // Maîtres
     $('blackout').addEventListener('click', toggleBlackout);
     $('freeze').addEventListener('click', toggleFreeze);
     $('punch').addEventListener('click', togglePunch);
     $('bypass-fx').addEventListener('click', toggleBypassFx);
-
-    wireHoldButton('hold-flash', 'flash');
-    wireHoldButton('hold-invert', 'invert');
-    wireHoldButton('hold-strobe', 'strobe');
-    window.addEventListener('blur', releaseAllHolds);
+    window.addEventListener('blur', C.releaseAllHolds);
 
     // Caméra
     const cameraSelect = $('camera-select');
@@ -446,7 +440,7 @@
     const cameraAllow = $('camera-allow');
     if (cameraAllow) cameraAllow.addEventListener('click', C.allowCamera);
 
-    // Ajout de couches
+    // Ajout de calques
     $('add-row').addEventListener('click', (event) => {
       const button = event.target.closest('button[data-add]');
       if (button && !button.disabled) C.addLayer(button.getAttribute('data-add'));
@@ -460,7 +454,7 @@
       if (event.key === 'Enter') C.saveSet();
     });
 
-    // Recharger les assets dynamiquement (manifest.js?t=...)
+    // Recharger les assets dynamiquement
     $('reload-assets').addEventListener('click', () => {
       loadAssets(true);
       C.bus.send({ type: 'reload-assets' });
@@ -484,7 +478,7 @@
       }
     });
 
-    // Raccourcis clavier 100 % AZERTY
+    // Raccourcis clavier 100 % AZERTY + Pavé Numérique (9 FX Pads Hold)
     document.addEventListener('keydown', (event) => {
       const target = event.target;
       const typing =
@@ -498,6 +492,30 @@
 
       const code = event.code || '';
 
+      // Numpad 1..9 : 9 FX Pads en mode Hold (ignorer event.repeat)
+      if (NUMPAD_TO_FX[code]) {
+        event.preventDefault();
+        if (!event.repeat) C.setHold(NUMPAD_TO_FX[code], true);
+        return;
+      }
+
+      // Bonus Numpad : 0 = Autopilote, . = Blackout, + = Flash Rose court
+      if (code === 'Numpad0') {
+        event.preventDefault();
+        if (!event.repeat) toggleAutopilot();
+        return;
+      }
+      if (code === 'NumpadDecimal') {
+        event.preventDefault();
+        if (!event.repeat) toggleBlackout();
+        return;
+      }
+      if (code === 'NumpadAdd') {
+        event.preventDefault();
+        if (!event.repeat) C.triggerAutoFx('flash', 110);
+        return;
+      }
+
       // Maj + Digit1..Digit9 : charger Sets 1..9
       if (event.shiftKey && /^Digit[1-9]$/.test(code)) {
         const setIdx = Number(code.charAt(5)) - 1;
@@ -506,17 +524,17 @@
         return;
       }
 
-      // Digit1..Digit6 / Numpad1..Numpad6 (sans Maj) : fonds 1..6 (marche sur & é " ' ( - en AZERTY)
-      if (!event.shiftKey && (/^Digit[1-6]$/.test(code) || /^Numpad[1-6]$/.test(code))) {
-        const idx = Number(code.charAt(code.length - 1)) - 1;
+      // Digit1..Digit6 uniquement (sans Maj) : 6 fonds (& é " ' ( - en AZERTY)
+      if (!event.shiftKey && /^Digit[1-6]$/.test(code)) {
+        const idx = Number(code.charAt(5)) - 1;
         const ids = GVJ.Scenes.ids();
         if (ids[idx]) C.selectScene(ids[idx]);
         event.preventDefault();
         return;
       }
 
-      // Digit0 / Numpad0 : masquer / réafficher toutes les couches
-      if (code === 'Digit0' || code === 'Numpad0') {
+      // Digit0 : masquer / réafficher tous les calques
+      if (code === 'Digit0') {
         toggleAllLayers();
         event.preventDefault();
         return;
@@ -526,7 +544,7 @@
 
       const key = (event.key || '').toLowerCase();
 
-      // A Z E R T Y : afficher/masquer couches 1 à 6 (haut → bas)
+      // A Z E R T Y : afficher / masquer calques 1 à 6 (haut → bas)
       const layerVisualIdx = AZERTY_LAYER_KEYS.indexOf(key);
       if (layerVisualIdx >= 0) {
         const total = C.state.layers.length;
@@ -567,6 +585,12 @@
         }
       }
     });
+
+    // Relâchement Numpad 1..9 : désactive le Hold correspondant
+    document.addEventListener('keyup', (event) => {
+      const fxId = NUMPAD_TO_FX[event.code || ''];
+      if (fxId) C.setHold(fxId, false);
+    });
   }
 
   // --- Boucle principale ---------------------------------------------------
@@ -588,7 +612,6 @@
       beatLedUntil = now + 110;
     }
 
-    // Publie la frame vers la live dès qu'une source tourne ou en décroissance douce.
     const hasMotion = mod.playing || frame.level > 0.002 || frame.bass > 0.002 || frame.bpmMode === 'tap';
     if (hasMotion) {
       C.bus.send({ type: 'audio', f: frame });
@@ -609,6 +632,7 @@
   function loadAssets(reload) {
     const loader = reload ? C.assets.reload() : C.assets.load();
     return loader.then(() => {
+      C.preview.clearCaches();
       C.buildAllAssetGrids();
       if (reload) {
         for (const card of C.sceneCards) {
@@ -625,7 +649,6 @@
   C.ensureDemoSets();
   C.buildScenes();
 
-  // Garde : un fond enregistré supprimé retombe sur le premier du registre.
   (function fixUnknownFond() {
     const ids = GVJ.Scenes.ids();
     if (ids.length && ids.indexOf(C.state.scene.id) === -1) C.state.scene.id = ids[0];
@@ -636,6 +659,7 @@
   C.buildFilterPresets();
   C.buildLayoutRows();
   C.buildFilterGrid();
+  C.buildFxRack();
   C.buildAutopilotBlocks();
   C.buildTextControls();
   C.refreshCameras();
@@ -656,7 +680,7 @@
   window.requestAnimationFrame(pump);
   window.setInterval(updateStatus, 500);
   window.addEventListener('beforeunload', () => {
-    releaseAllHolds();
+    C.releaseAllHolds();
     micAudio.stop();
     GVJ.saveState(C.state);
   });
@@ -681,6 +705,10 @@
     loadSet: C.loadSet,
     saveSet: C.saveSet,
     tickAutopilot: C.tickAutopilot,
+    applyAutopilotProfile: C.applyAutopilotProfile,
+    triggerAutoFx: C.triggerAutoFx,
+    targetAssetLayer: C.targetAssetLayer,
     tap: doTapTempo,
+    scaleBpm: scaleBpm,
   };
 })(window.GVJ = window.GVJ || {});

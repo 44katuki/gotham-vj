@@ -1,5 +1,6 @@
 /**
- * GOTHAM VJ — contrôleur : état, commits, DJ rapide, sets et autopilote v0.4.0.
+ * GOTHAM VJ — contrôleur : état, commits (sans double IPC), ciblage asset,
+ * DJ rapide, sets et autopilote 4 piliers (Fonds, Assets, Filtres, FX) + profils.
  */
 (function (GVJ) {
   'use strict';
@@ -41,15 +42,25 @@
     },
   });
 
-  // Compteurs autopilote indépendants par pilier & historique anti-répétition
+  /** Au démarrage, sélectionne en priorité une couche d'asset plutôt que texte. */
+  function initialSelectedId(layers) {
+    const firstAsset = layers.find((l) => GVJ.ASSET_KINDS.indexOf(l.kind) !== -1);
+    if (firstAsset) return firstAsset.id;
+    return layers.length ? layers[layers.length - 1].id : '';
+  }
+
+  // Compteurs autopilote indépendants par pilier
   let fondsBeatCount = 0;
   let filtresBeatCount = 0;
+  let fxBeatCount = 0;
   let lastAutoBeatMs = -1e9;
   let lastDropCutMs = -1e9;
+  let lastDropFxMs = -1e9;
   let lastComboIdx = -1;
-  /** @type {Map<string, number>} compteur de beats par couche d'asset */
+  let lastFxIdx = -1;
+  let autoFxSeq = 0;
+  let autoFxTimer = 0;
   const layerBeatCounts = new Map();
-  /** @type {Map<string, string[]>} 2 derniers assets utilisés par couche */
   const layerAssetHistory = new Map();
 
   const C = {
@@ -58,7 +69,7 @@
     state: stateObj,
     assets: assets,
     bus: bus,
-    selectedLayerId: stateObj.layers.length ? stateObj.layers[stateObj.layers.length - 1].id : '',
+    selectedLayerId: initialSelectedId(stateObj.layers),
     panelLayerId: '',
     activeTab: 'scenes',
     textStyle: 'plein',
@@ -68,12 +79,19 @@
     updateStatus: function () {},
     refreshSets: function () {},
 
+    /**
+     * Applique un patch et synchronise.
+     * Si `options.snapshot` est vrai, n'envoie QUE le snapshot (évite le double envoi IPC).
+     */
     commit(patch, options) {
       C.state.v += 1;
       GVJ.applyPatch(C.state, patch);
       GVJ.saveState(C.state);
-      C.bus.send({ type: 'patch', v: C.state.v, patch: patch });
-      if (options && options.snapshot) C.sendSnapshot();
+      if (options && options.snapshot) {
+        C.sendSnapshot();
+      } else {
+        C.bus.send({ type: 'patch', v: C.state.v, patch: patch });
+      }
       C.render();
     },
 
@@ -96,19 +114,48 @@
       return C.layerById(C.selectedLayerId) || C.state.layers[C.state.layers.length - 1] || null;
     },
 
+    /**
+     * Ciblage intelligent pour l'onglet ASSETS (Disposition / Animation / Couleur) :
+     * si le calque sélectionné est un asset, le renvoie ; sinon cible le premier
+     * calque d'asset visible (ou existant).
+     */
+    targetAssetLayer(autoSelect) {
+      const sel = C.selectedLayer();
+      if (sel && GVJ.ASSET_KINDS.indexOf(sel.kind) !== -1) return sel;
+      const target =
+        C.state.layers.find((l) => l.visible && GVJ.ASSET_KINDS.indexOf(l.kind) !== -1) ||
+        C.state.layers.find((l) => GVJ.ASSET_KINDS.indexOf(l.kind) !== -1) ||
+        null;
+      if (target && autoSelect) {
+        C.selectedLayerId = target.id;
+        C.panelLayerId = '';
+      }
+      return target;
+    },
+
+    patchAssetTarget(patch) {
+      const target = C.targetAssetLayer(true);
+      if (!target) return null;
+      C.updateLayers((layers) => {
+        for (const item of layers) {
+          if (item.id === target.id) Object.assign(item, patch);
+        }
+      });
+      return target;
+    },
+
     layerLabel(layer) {
       if (layer.kind === 'filtre') {
         return layer.asset ? C.assets.name(layer.asset) : GVJ.FILTER_LABELS[layer.filter] || 'Filtre';
       }
-      if (layer.kind === 'texte' || layer.kind === 'titre') {
-        if (layer.asset) return C.assets.name(layer.asset);
+      if (layer.kind === 'texte') {
         return layer.content || (layer.dj ? 'DJ (vide)' : 'Vide');
       }
       return layer.asset ? C.assets.name(layer.asset) : 'Vide';
     },
 
     firstAssetOf(kind) {
-      const map = { logo: 'logo', symbole: 'symbole', cyber: 'cyber', graff: 'graff', titre: 'titre' };
+      const map = { logo: 'logo', symbole: 'symbole', cyber: 'cyber', graff: 'graff' };
       const type = map[kind];
       if (!type) return null;
       const list = C.assets.list(type);
@@ -128,10 +175,7 @@
         return null;
       }
       const layer = GVJ.makeLayer(kind, overrides || {});
-      if (
-        (kind === 'logo' || kind === 'symbole' || kind === 'cyber' || kind === 'graff' || kind === 'titre') &&
-        !layer.asset
-      ) {
+      if (GVJ.ASSET_KINDS.indexOf(kind) !== -1 && !layer.asset) {
         layer.asset = C.firstAssetOf(kind);
       }
       C.updateLayers((layers) => {
@@ -151,7 +195,7 @@
       layerBeatCounts.delete(id);
       layerAssetHistory.delete(id);
       if (C.selectedLayerId === id) {
-        C.selectedLayerId = C.state.layers.length ? C.state.layers[C.state.layers.length - 1].id : '';
+        C.selectedLayerId = initialSelectedId(C.state.layers);
         C.panelLayerId = '';
       }
       C.render(true);
@@ -191,6 +235,44 @@
       });
     },
 
+    // --- FX Pads : Hold manuel & Auto-FX burst -----------------------------
+
+    setHold(key, active) {
+      const current = Boolean(C.state.master.hold && C.state.master.hold[key]);
+      if (current === active) return;
+      const holdPatch = {};
+      holdPatch[key] = active;
+      C.commit({ master: { hold: holdPatch } });
+    },
+
+    releaseAllHolds() {
+      const hold = C.state.master.hold || {};
+      let any = false;
+      for (const id of GVJ.FX_PAD_IDS) {
+        if (hold[id]) {
+          any = true;
+          break;
+        }
+      }
+      if (any) C.commit({ master: { hold: GVJ.emptyHold() } });
+    },
+
+    /** Déclenche un court burst FX (Autopilote FX ou touche Numpad +). */
+    triggerAutoFx(fxKey, durationMs) {
+      const pad = GVJ.FX_PADS.find((p) => p.id === fxKey);
+      if (!pad) return;
+      const ms = Math.max(80, Math.min(1200, Math.round(durationMs || pad.burstMs || 240)));
+      autoFxSeq += 1;
+      const seq = autoFxSeq;
+      if (autoFxTimer) window.clearTimeout(autoFxTimer);
+      C.commit({ master: { autoFx: { key: fxKey, seq: seq, durationMs: ms } } });
+      autoFxTimer = window.setTimeout(() => {
+        if (C.state.master.autoFx && C.state.master.autoFx.seq === seq) {
+          C.commit({ master: { autoFx: { key: null, seq: seq, durationMs: 0 } } });
+        }
+      }, ms);
+    },
+
     // --- DJ EN COURS (changement en 2 s, protégé de l'autopilote) ----------
 
     findDjLayer() {
@@ -210,15 +292,11 @@
             if (typeof showNow === 'boolean') layer.visible = showNow;
           }
         }
-        C.commit(
-          { dj: { name: clean, visible: shouldShow }, layers: layers },
-          { snapshot: true },
-        );
+        C.commit({ dj: { name: clean, visible: shouldShow }, layers: layers }, { snapshot: true });
         return;
       }
 
       if (shouldShow && clean) {
-        // Crée ou réutilise une couche texte dédiée DJ si possible.
         const layers = C.state.layers.map((l) => Object.assign({}, l));
         const emptyText = layers.find((l) => l.kind === 'texte' && !l.content);
         if (emptyText) {
@@ -236,6 +314,7 @@
               style: 'inverse',
               pos: 'bottom',
               scale: 0.95,
+              scaleY: 1.15,
             }),
           );
         }
@@ -321,7 +400,6 @@
     ensureDemoSets() {
       const existing = GVJ.loadSets();
       if (existing.length) {
-        // Corrige automatiquement un ancien set démo qui référencerait encore 'skyline'.
         let dirty = false;
         for (const set of existing) {
           if (set && set.state && set.state.scene && set.state.scene.id === 'skyline') {
@@ -342,6 +420,7 @@
         base.master.autopilot.on = extra.autopilot;
         base.master.autopilot.fonds = true;
         base.master.autopilot.assets = Boolean(extra.autoAssets);
+        base.master.autopilot.fx = Boolean(extra.autoFx);
         return GVJ.sanitize(base);
       };
 
@@ -353,10 +432,10 @@
             'particles',
             [
               { kind: 'logo', asset: 'logo-no-text', pos: 'center', scale: 0.42, opacity: 0.95, anim: 'pulse', autoSwitch: true, autoBeats: 16 },
-              { kind: 'symbole', asset: 'sym-04', pos: 'br', scale: 0.24, opacity: 0.85, autoSwitch: true, autoBeats: 8 },
-              { kind: 'texte', content: 'GOTHAM', pos: 'bottom', style: 'plein', scale: 1 },
+              { kind: 'symbole', asset: 'sym-04', pos: 'br', scale: 0.28, opacity: 0.85, autoSwitch: true, autoBeats: 8 },
+              { kind: 'texte', content: 'GOTHAM', pos: 'bottom', style: 'plein', scale: 1, scaleY: 1.15 },
             ],
-            { reactivity: 58, punch: false, autopilot: false, autoAssets: false },
+            { reactivity: 58, punch: false, autopilot: false, autoAssets: false, autoFx: false },
           ),
         },
         {
@@ -366,10 +445,10 @@
             'grunge',
             [
               { kind: 'logo', asset: 'logo-no-text', pos: 'center', scale: 0.44, opacity: 0.95, anim: 'pulse', autoSwitch: true, autoBeats: 8, autoPool: 'mixed', autoVary: true },
-              { kind: 'symbole', asset: 'sym-09', layout: 'coins', scale: 0.28, opacity: 0.85, anim: 'derive', autoSwitch: true, autoBeats: 4 },
+              { kind: 'symbole', asset: 'sym-09', layout: 'coins', scale: 0.34, opacity: 0.85, anim: 'derive', autoSwitch: true, autoBeats: 4 },
               { kind: 'filtre', asset: 'tex-1', blend: 'soft-light', opacity: 0.28, beat: 'pulse' },
             ],
-            { reactivity: 80, punch: true, autopilot: true, autoAssets: true },
+            { reactivity: 80, punch: true, autopilot: true, autoAssets: true, autoFx: true },
           ),
         },
         {
@@ -382,7 +461,7 @@
               { kind: 'filtre', filter: 'vhs', blend: 'source-over', opacity: 0.45, beat: 'glitch' },
               { kind: 'filtre', filter: 'scanlines', blend: 'multiply', opacity: 0.16 },
             ],
-            { reactivity: 88, punch: false, autopilot: true, autoAssets: true },
+            { reactivity: 88, punch: false, autopilot: true, autoAssets: true, autoFx: true },
           ),
         },
       ];
@@ -414,14 +493,13 @@
       const next = GVJ.sanitize(JSON.parse(JSON.stringify(set.state)));
       next.v = C.state.v + 1;
       next.set = set.name;
-      // Conserve le nom du DJ en cours si déjà saisi par l'opérateur.
       if (C.state.dj && C.state.dj.name && !next.dj.name) {
         next.dj = Object.assign({}, C.state.dj);
       }
       C.state = next;
       GVJ.saveState(C.state);
-      C.bus.send({ type: 'snapshot', state: C.state });
-      C.selectedLayerId = C.state.layers.length ? C.state.layers[C.state.layers.length - 1].id : '';
+      C.sendSnapshot();
+      C.selectedLayerId = initialSelectedId(C.state.layers);
       C.panelLayerId = '';
       C.render(true);
       C.updateStatus();
@@ -449,8 +527,8 @@
         next.v = C.state.v + 1;
         C.state = next;
         GVJ.saveState(C.state);
-        C.bus.send({ type: 'snapshot', state: C.state });
-        C.selectedLayerId = C.state.layers.length ? C.state.layers[C.state.layers.length - 1].id : '';
+        C.sendSnapshot();
+        C.selectedLayerId = initialSelectedId(C.state.layers);
         C.panelLayerId = '';
         C.render(true);
       } catch (error) {
@@ -458,12 +536,42 @@
       }
     },
 
-    // --- Autopilote avancé (Lot 3 : 3 piliers + drops + protection DJ) -----
+    // --- Autopilote 4 piliers (Fonds / Assets / Filtres / FX) + 3 profils --
+
+    applyAutopilotProfile(profileKey) {
+      const p = GVJ.AUTOPILOT_PROFILES[profileKey];
+      if (!p) return;
+      C.resetAutopilotCounters();
+      C.commit({
+        master: {
+          autopilot: {
+            profile: profileKey,
+            everyBeats: p.everyBeats,
+            assetsEveryBeats: p.assetsEveryBeats,
+            filtresEveryBeats: p.filtresEveryBeats,
+            fxEveryBeats: p.fxEveryBeats,
+            fxMode: p.fxMode,
+            reactDrops: p.reactDrops,
+          },
+        },
+      });
+    },
 
     resetAutopilotCounters() {
       fondsBeatCount = 0;
       filtresBeatCount = 0;
+      fxBeatCount = 0;
       layerBeatCounts.clear();
+    },
+
+    /** Progression 0..1 vers le prochain changement automatique (barre visuelle). */
+    autopilotProgress() {
+      const auto = C.state.master.autopilot;
+      if (!auto || !auto.on) return 0;
+      if (auto.fonds) return Math.min(1, fondsBeatCount / Math.max(1, auto.everyBeats || 16));
+      if (auto.fx) return Math.min(1, fxBeatCount / Math.max(1, auto.fxEveryBeats || 8));
+      if (auto.filtres) return Math.min(1, filtresBeatCount / Math.max(1, auto.filtresEveryBeats || 16));
+      return 0;
     },
 
     _pickNextScene(includeCamera) {
@@ -504,9 +612,7 @@
       if (layer.asset) blocked.add(layer.asset);
 
       let candidates = pool.filter((id) => !blocked.has(id));
-      if (!candidates.length) {
-        candidates = pool.filter((id) => id !== layer.asset);
-      }
+      if (!candidates.length) candidates = pool.filter((id) => id !== layer.asset);
       if (!candidates.length) candidates = pool;
 
       const chosen = candidates[Math.floor(Math.random() * candidates.length)];
@@ -524,7 +630,6 @@
       const combo = AUTO_FILTER_COMBOS[idx];
 
       C.updateLayers((layers) => {
-        // Retire les anciens filtres sans JAMAIS toucher les couches DJ / texte / titre / assets.
         const kept = layers.filter((layer) => layer.kind !== 'filtre');
         const room = Math.max(0, GVJ.MAX_LAYERS - kept.length);
         const count = Math.min(room, Math.min(2, combo.length));
@@ -545,6 +650,21 @@
       });
     },
 
+    _pickAutoFx(preferImpact) {
+      const pool = (C.state.master.autopilot && C.state.master.autopilot.fxPool) || {};
+      const impactList = ['zoomSlam', 'invert', 'glitchCut', 'flash', 'flashWhite'];
+      let allowed = GVJ.FX_PAD_IDS.filter((id) => Boolean(pool[id]));
+      if (preferImpact) {
+        const impacts = allowed.filter((id) => impactList.indexOf(id) !== -1);
+        if (impacts.length) allowed = impacts;
+      }
+      if (!allowed.length) return null;
+      let idx = Math.floor(Math.random() * allowed.length);
+      if (allowed.length > 1 && idx === lastFxIdx) idx = (idx + 1) % allowed.length;
+      lastFxIdx = idx;
+      return allowed[idx];
+    },
+
     tickAutopilot(frame) {
       const auto = C.state.master.autopilot;
       if (!auto || !auto.on) {
@@ -554,16 +674,12 @@
       if (!frame) return;
 
       const now = frame.t || performance.now();
+      const beatMs = 60000 / Math.max(60, Math.min(200, frame.bpm || 125));
+      const isStrongDrop =
+        typeof frame.energy === 'number' && frame.energy >= 1.62 && (frame.bass || 0) >= 0.7;
 
-      // Réaction aux gros drops : changement de fond en Cut sec si activé.
-      if (
-        auto.fonds &&
-        auto.reactDrops &&
-        typeof frame.energy === 'number' &&
-        frame.energy >= 1.68 &&
-        (frame.bass || 0) >= 0.72 &&
-        now - lastDropCutMs >= 4500
-      ) {
+      // Drop -> changement de fond en Cut sec si activé
+      if (auto.fonds && auto.reactDrops && isStrongDrop && now - lastDropCutMs >= 4500) {
         const nextScene = C._pickNextScene(auto.includeCamera);
         if (nextScene) {
           lastDropCutMs = now;
@@ -572,7 +688,23 @@
         }
       }
 
-      // Tick beat (onset ou horloge PLL verrouillée), dédupliqué à 180 ms.
+      // Pilier 4 (mode Drops / Hybride) : impact FX sur gros pic d'énergie
+      if (
+        auto.fx &&
+        (auto.fxMode === 'drops' || auto.fxMode === 'hybride') &&
+        isStrongDrop &&
+        now - lastDropFxMs >= 2600
+      ) {
+        const fxKey = C._pickAutoFx(true);
+        if (fxKey) {
+          lastDropFxMs = now;
+          fxBeatCount = 0;
+          const pad = GVJ.FX_PADS.find((p) => p.id === fxKey);
+          const dur = pad && pad.strobeSafe ? pad.burstMs : Math.min(380, Math.max(180, Math.round(beatMs * 0.5)));
+          C.triggerAutoFx(fxKey, dur);
+        }
+      }
+
       const isBeat = Boolean(frame.beat || frame.clockBeat);
       if (!isBeat) return;
       if (now - lastAutoBeatMs < 180) return;
@@ -588,12 +720,9 @@
         }
       }
 
-      // Pilier 2 : ASSETS (switch automatique par couche, sans jamais toucher texte/titre/DJ)
+      // Pilier 2 : ASSETS (protection absolue du nom du DJ et des calques texte)
       const assetLayers = C.state.layers.filter(
-        (layer) =>
-          layer.visible &&
-          !layer.dj &&
-          GVJ.ASSET_KINDS.indexOf(layer.kind) !== -1,
+        (layer) => layer.visible && !layer.dj && GVJ.ASSET_KINDS.indexOf(layer.kind) !== -1,
       );
       if (assetLayers.length) {
         const hasExplicitAuto = assetLayers.some((l) => l.autoSwitch);
@@ -601,7 +730,7 @@
         for (const layer of assetLayers) {
           const activeForLayer = layer.autoSwitch || (auto.assets && !hasExplicitAuto);
           if (!activeForLayer) continue;
-          const interval = layer.autoSwitch ? (layer.autoBeats || 8) : (auto.assetsEveryBeats || 8);
+          const interval = layer.autoSwitch ? layer.autoBeats || 8 : auto.assetsEveryBeats || 8;
           const count = (layerBeatCounts.get(layer.id) || 0) + 1;
           if (count >= interval) {
             layerBeatCounts.set(layer.id, 0);
@@ -616,7 +745,6 @@
           C.updateLayers((layers) => {
             for (const layer of layers) {
               if (!mutateIds.has(layer.id)) continue;
-              // Double sécurité : jamais de modification d'une couche texte/titre/DJ.
               if (layer.dj || GVJ.ASSET_KINDS.indexOf(layer.kind) === -1) continue;
               const pool = C._poolForLayer(layer, auto.assetsPool);
               const nextAsset = C._pickNextAsset(layer, pool);
@@ -631,12 +759,29 @@
         }
       }
 
-      // Pilier 3 : FILTRES (1 à 2 filtres cohérents max, respecte BYPASS FX)
+      // Pilier 3 : FILTRES
       if (auto.filtres && !C.state.master.bypassFx) {
         filtresBeatCount += 1;
         if (filtresBeatCount >= (auto.filtresEveryBeats || 16)) {
           filtresBeatCount = 0;
           C._applyAutoFilterCombo();
+        }
+      }
+
+      // Pilier 4 : FX PADS sur grille de beats (modes Beats / Hybride)
+      if (auto.fx && (auto.fxMode === 'beats' || auto.fxMode === 'hybride')) {
+        fxBeatCount += 1;
+        if (fxBeatCount >= (auto.fxEveryBeats || 8)) {
+          fxBeatCount = 0;
+          const fxKey = C._pickAutoFx(false);
+          if (fxKey) {
+            const pad = GVJ.FX_PADS.find((p) => p.id === fxKey);
+            const dur =
+              pad && pad.strobeSafe
+                ? pad.burstMs
+                : Math.min(380, Math.max(180, Math.round(beatMs * 0.5)));
+            C.triggerAutoFx(fxKey, dur);
+          }
         }
       }
     },

@@ -1,6 +1,6 @@
 /**
- * GOTHAM VJ — contrôleur : 5 onglets (Fonds, Assets, Texte, Filtres, Sets)
- * et mini-aperçu live léger (~15 fps, désactivable avec persistance localStorage).
+ * GOTHAM VJ — contrôleur : 5 onglets (Fonds, Assets, Texte, Filtres, Sets),
+ * Rack 9 FX Pads (Numpad 1–9) et mini-aperçu fidèle à la live (via `GVJ.Render`).
  */
 (function (GVJ) {
   'use strict';
@@ -91,9 +91,7 @@
       btn.type = 'button';
       btn.dataset.transition = String(item.ms);
       btn.textContent = item.label;
-      btn.addEventListener('click', () => {
-        C.commit({ scene: { transitionMs: item.ms } });
-      });
+      btn.addEventListener('click', () => C.commit({ scene: { transitionMs: item.ms } }));
       row.appendChild(btn);
     }
   }
@@ -107,9 +105,7 @@
       btn.type = 'button';
       btn.dataset.asciiSize = size;
       btn.textContent = GVJ.ASCII_SIZE_LABELS[size];
-      btn.addEventListener('click', () => {
-        C.commit({ asciiSize: size });
-      });
+      btn.addEventListener('click', () => C.commit({ asciiSize: size }));
       row.appendChild(btn);
     }
   }
@@ -148,7 +144,6 @@
   }
 
   function allowCamera() {
-    // Incrémente retryToken pour relancer getUserMedia côté live (sans boucle infinie).
     const nextToken = ((C.state.camera && C.state.camera.retryToken) || 0) + 1;
     C.commit({ camera: { retryToken: nextToken } });
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
@@ -158,15 +153,12 @@
         for (const track of stream.getTracks()) track.stop();
         refreshCameras();
       })
-      .catch(() => {
-        /* refus : le fond reste noir */
-      });
+      .catch(() => {});
   }
 
-  // --- Onglet 2 : ASSETS (Logos, Symboles, Cyber, Graff, Titres PNG) -------
+  // --- Onglet 2 : ASSETS (Logos, Symboles, Cyber, Graff — sans Titres PNG) -
 
   function assignAsset(kind, id) {
-    // Modifie la couche sélectionnée si son type correspond, sinon crée/sélectionne.
     const selected = C.selectedLayer();
     let target = selected && selected.kind === kind ? selected : null;
     if (!target) {
@@ -198,8 +190,8 @@
       empty.className = 'empty';
       empty.textContent =
         type === 'cyber' || type === 'graff'
-          ? 'Déposer des images dans assets/' + type + '/ puis lancer tools/fetch-assets.ps1'
-          : 'Aucun asset — lancer tools/fetch-assets.ps1';
+          ? 'Déposer les PNG dans assets/' + type + '/ puis exécuter tools/fetch-assets.ps1'
+          : 'Aucun asset — exécuter tools/fetch-assets.ps1';
       container.appendChild(empty);
       return;
     }
@@ -240,7 +232,6 @@
     buildAssetGrid('symbole', $('symbol-grid'), 'symbole');
     buildAssetGrid('cyber', $('cyber-grid'), 'cyber');
     buildAssetGrid('graff', $('graff-grid'), 'graff');
-    buildAssetGrid('titre', $('title-grid'), 'titre');
   }
 
   function refreshChips() {
@@ -249,14 +240,11 @@
       symbole: 'symbol-grid',
       cyber: 'cyber-grid',
       graff: 'graff-grid',
-      titre: 'title-grid',
     };
+    const active = new Set(C.state.layers.filter((layer) => layer.asset).map((layer) => layer.asset));
     for (const kind of Object.keys(byKind)) {
       const container = $(byKind[kind]);
       if (!container) continue;
-      const active = new Set(
-        C.state.layers.filter((layer) => layer.asset).map((layer) => layer.asset),
-      );
       for (const chip of container.querySelectorAll('.chip')) {
         chip.classList.toggle('active', active.has(chip.getAttribute('data-asset')));
       }
@@ -264,6 +252,23 @@
   }
 
   function buildLayoutRows() {
+    // Rangée Couleur (AUTO · ROSE · BLANC · NOIR) en 1 clic dans l'onglet ASSETS
+    const colorRow = $('asset-color-row');
+    if (colorRow) {
+      colorRow.textContent = '';
+      for (const id of GVJ.COLORS) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.assetColor = id;
+        button.textContent = GVJ.COLOR_LABELS[id];
+        button.addEventListener('click', () => {
+          C.patchAssetTarget({ color: id });
+          C.render(true);
+        });
+        colorRow.appendChild(button);
+      }
+    }
+
     const layoutRow = $('layout-row');
     if (layoutRow) {
       layoutRow.textContent = '';
@@ -273,12 +278,13 @@
         button.dataset.layout = id;
         button.textContent = GVJ.LAYOUT_LABELS[id];
         button.addEventListener('click', () => {
-          C.patchSelected({ layout: id });
+          C.patchAssetTarget({ layout: id });
           C.render(true);
         });
         layoutRow.appendChild(button);
       }
     }
+
     const animRow = $('anim-row');
     if (animRow) {
       animRow.textContent = '';
@@ -288,7 +294,7 @@
         button.dataset.anim = id;
         button.textContent = GVJ.ANIM_LABELS[id];
         button.addEventListener('click', () => {
-          C.patchSelected({ anim: id });
+          C.patchAssetTarget({ anim: id });
           C.render(true);
         });
         animRow.appendChild(button);
@@ -296,26 +302,27 @@
     }
   }
 
-  // --- Onglet 3 : TEXTE (4 presets + 4 styles) -----------------------------
+  // --- Onglet 3 : TEXTE (4 presets + 4 styles + étirement vertical scaleY) -
 
   function activeTextLayer() {
     const selected = C.selectedLayer();
-    if (selected && (selected.kind === 'texte' || selected.kind === 'titre')) return selected;
+    if (selected && selected.kind === 'texte') return selected;
     return (
       C.state.layers.find((layer) => layer.kind === 'texte' && !layer.dj) ||
       C.state.layers.find((layer) => layer.kind === 'texte') ||
-      C.state.layers.find((layer) => layer.kind === 'titre') ||
       null
     );
   }
 
   function applyText(forcedText) {
     const input = $('text-input');
-    const content = typeof forcedText === 'string' ? forcedText : (input ? input.value : '');
+    const content = typeof forcedText === 'string' ? forcedText : input ? input.value : '';
     if (input && typeof forcedText === 'string') input.value = forcedText;
+    const scaleYEl = $('text-scaley');
+    const scaleY = scaleYEl ? Number(scaleYEl.value) : 1.15;
     const target = activeTextLayer();
     if (!target) {
-      C.addLayer('texte', { content: content, style: C.textStyle });
+      C.addLayer('texte', { content: content, style: C.textStyle, scaleY: scaleY });
       return;
     }
     C.updateLayers((layers) => {
@@ -323,6 +330,7 @@
         if (layer.id === target.id) {
           layer.content = content;
           layer.style = C.textStyle;
+          layer.scaleY = scaleY;
           layer.visible = true;
         }
       }
@@ -368,6 +376,34 @@
         });
         row.appendChild(button);
       }
+    }
+
+    const syInput = $('text-scaley');
+    const syOut = $('text-scaley-out');
+    const syReset = $('text-scaley-reset');
+    if (syInput) {
+      syInput.addEventListener('input', () => {
+        const val = Number(syInput.value);
+        if (syOut) syOut.textContent = val.toFixed(2);
+        const target = activeTextLayer();
+        if (target) {
+          C.updateLayers((layers) => {
+            for (const layer of layers) if (layer.id === target.id) layer.scaleY = val;
+          });
+        }
+      });
+    }
+    if (syReset) {
+      syReset.addEventListener('click', () => {
+        if (syInput) syInput.value = '1.15';
+        if (syOut) syOut.textContent = '1.15';
+        const target = activeTextLayer();
+        if (target) {
+          C.updateLayers((layers) => {
+            for (const layer of layers) if (layer.id === target.id) layer.scaleY = 1.15;
+          });
+        }
+      });
     }
   }
 
@@ -495,6 +531,93 @@
     return sets;
   }
 
+  // --- Rack 9 FX Pads (Numpad 1–9 + coin [A] pour Autopilote FX) -----------
+
+  function buildFxRack() {
+    const rack = $('fx-rack');
+    if (!rack) return;
+    rack.textContent = '';
+    for (const pad of GVJ.FX_PADS) {
+      const wrap = document.createElement('div');
+      wrap.className = 'fx-pad-wrap';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fx-pad';
+      btn.id = 'fx-pad-' + pad.id;
+      btn.dataset.fx = pad.id;
+
+      const num = document.createElement('span');
+      num.className = 'fx-pad-num';
+      num.textContent = 'NUM ' + pad.num;
+
+      const lbl = document.createElement('span');
+      lbl.className = 'fx-pad-lbl';
+      lbl.textContent = pad.label;
+
+      btn.appendChild(num);
+      btn.appendChild(lbl);
+
+      btn.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        if (btn.setPointerCapture) {
+          try {
+            btn.setPointerCapture(event.pointerId);
+          } catch (err) {
+            /* silencieux */
+          }
+        }
+        C.setHold(pad.id, true);
+      });
+      const end = () => C.setHold(pad.id, false);
+      btn.addEventListener('pointerup', end);
+      btn.addEventListener('pointercancel', end);
+      btn.addEventListener('lostpointercapture', end);
+
+      const autoBtn = document.createElement('button');
+      autoBtn.type = 'button';
+      autoBtn.className = 'fx-auto-flag';
+      autoBtn.id = 'fx-auto-' + pad.id;
+      autoBtn.dataset.fxAuto = pad.id;
+      autoBtn.textContent = 'A';
+      autoBtn.title = 'Autoriser ' + pad.label + " dans l'Autopilote FX";
+      autoBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const cur = Boolean(C.state.master.autopilot.fxPool && C.state.master.autopilot.fxPool[pad.id]);
+        const patchPool = {};
+        patchPool[pad.id] = !cur;
+        C.commit({ master: { autopilot: { fxPool: patchPool } } });
+      });
+
+      wrap.appendChild(btn);
+      wrap.appendChild(autoBtn);
+      rack.appendChild(wrap);
+    }
+  }
+
+  function syncFxRack() {
+    const hold = (C.state.master && C.state.master.hold) || {};
+    const autoFxKey = C.state.master && C.state.master.autoFx ? C.state.master.autoFx.key : null;
+    const pool = (C.state.master.autopilot && C.state.master.autopilot.fxPool) || {};
+    for (const pad of GVJ.FX_PADS) {
+      const btn = $('fx-pad-' + pad.id);
+      if (btn) {
+        btn.classList.toggle('held', Boolean(hold[pad.id]));
+        btn.classList.toggle('auto-active', autoFxKey === pad.id);
+      }
+      const flag = $('fx-auto-' + pad.id);
+      if (flag) flag.classList.toggle('on', Boolean(pool[pad.id]));
+    }
+    const modeSel = $('auto-fx-mode');
+    if (modeSel && document.activeElement !== modeSel) {
+      modeSel.value = C.state.master.autopilot.fxMode || 'hybride';
+    }
+    const everySel = $('auto-fx-every');
+    if (everySel && document.activeElement !== everySel) {
+      everySel.value = String(C.state.master.autopilot.fxEveryBeats || 8);
+    }
+  }
+
   // --- Blocs Autopilote (Fonds / Assets / Filtres) -------------------------
 
   function buildAutopilotBlocks() {
@@ -563,7 +686,7 @@
       fondsBox.appendChild(opts);
     }
 
-    // 2) Assets (Auto-switch)
+    // 2) Assets
     const assetsBox = $('autopilot-assets');
     if (assetsBox) {
       assetsBox.textContent = '';
@@ -632,7 +755,7 @@
       const hint = document.createElement('p');
       hint.className = 'hint';
       hint.textContent =
-        "Fait tourner les assets sans jamais répéter les 2 derniers. Le nom du DJ (texte/titre) n'est jamais touché.";
+        "Tourne sans jamais répéter les 2 derniers assets. Le nom du DJ n'est jamais touché.";
       assetsBox.appendChild(hint);
     }
 
@@ -669,11 +792,6 @@
       row.appendChild(btn);
       row.appendChild(every);
       filtresBox.appendChild(row);
-
-      const hint = document.createElement('p');
-      hint.className = 'hint';
-      hint.textContent = 'Alterne 1 à 2 filtres cohérents au rythme des beats (respecte BYPASS FX).';
-      filtresBox.appendChild(hint);
     }
   }
 
@@ -682,7 +800,10 @@
     const masterBtn = $('auto-master');
     if (masterBtn) {
       masterBtn.classList.toggle('active', auto.on);
-      masterBtn.textContent = auto.on ? 'AUTOPILOTE ON' : 'AUTOPILOTE OFF';
+      masterBtn.textContent = auto.on ? 'AUTOPILOTE ON [Num0]' : 'AUTOPILOTE OFF [Num0]';
+    }
+    for (const btn of document.querySelectorAll('#auto-profile-row button[data-profile]')) {
+      btn.classList.toggle('active', btn.getAttribute('data-profile') === auto.profile);
     }
     const qFonds = $('auto-quick-fonds');
     if (qFonds) qFonds.classList.toggle('active', auto.on && auto.fonds);
@@ -690,6 +811,8 @@
     if (qAssets) qAssets.classList.toggle('active', auto.on && auto.assets);
     const qFiltres = $('auto-quick-filtres');
     if (qFiltres) qFiltres.classList.toggle('active', auto.on && auto.filtres);
+    const qFx = $('auto-quick-fx');
+    if (qFx) qFx.classList.toggle('active', auto.on && auto.fx);
 
     const apFonds = $('ap-fonds-toggle');
     if (apFonds) apFonds.classList.toggle('active', auto.on && auto.fonds);
@@ -722,7 +845,13 @@
   }
 
   function syncPanelsUI() {
-    const selected = C.selectedLayer();
+    const assetTarget = C.targetAssetLayer(false);
+    const targetLbl = $('asset-target-label');
+    if (targetLbl) {
+      targetLbl.textContent = assetTarget
+        ? 'Cible : ' + (GVJ.KIND_LABELS[assetTarget.kind] || assetTarget.kind) + ' · ' + C.layerLabel(assetTarget)
+        : 'Cible : aucun calque asset (cliquer un asset pour créer)';
+    }
 
     for (const card of C.sceneCards) {
       card.node.classList.toggle('active', card.id === C.state.scene.id);
@@ -733,12 +862,29 @@
     for (const btn of document.querySelectorAll('#ascii-size-row button')) {
       btn.classList.toggle('active', btn.getAttribute('data-ascii-size') === C.state.asciiSize);
     }
+    for (const btn of document.querySelectorAll('#asset-color-row button')) {
+      btn.classList.toggle(
+        'active',
+        Boolean(assetTarget) && (assetTarget.color || 'auto') === btn.getAttribute('data-asset-color'),
+      );
+    }
     for (const btn of document.querySelectorAll('#layout-row button')) {
-      btn.classList.toggle('active', Boolean(selected) && selected.layout === btn.getAttribute('data-layout'));
+      btn.classList.toggle('active', Boolean(assetTarget) && assetTarget.layout === btn.getAttribute('data-layout'));
     }
     for (const btn of document.querySelectorAll('#anim-row button')) {
-      btn.classList.toggle('active', Boolean(selected) && selected.anim === btn.getAttribute('data-anim'));
+      btn.classList.toggle('active', Boolean(assetTarget) && assetTarget.anim === btn.getAttribute('data-anim'));
     }
+
+    // Sync slider étirement vertical dans onglet TEXTE
+    const txtLayer = activeTextLayer();
+    const syInput = $('text-scaley');
+    const syOut = $('text-scaley-out');
+    if (txtLayer && syInput && document.activeElement !== syInput) {
+      const sy = typeof txtLayer.scaleY === 'number' ? txtLayer.scaleY : 1.15;
+      syInput.value = String(sy);
+      if (syOut) syOut.textContent = sy.toFixed(2);
+    }
+
     for (const btn of document.querySelectorAll('#filter-grid button')) {
       const id = btn.getAttribute('data-filter');
       const used = C.state.layers.some((layer) => layer.kind === 'filtre' && layer.filter === id);
@@ -758,9 +904,10 @@
     refreshChips();
     renderFilterList();
     syncAutopilotUI();
+    syncFxRack();
   }
 
-  // --- Mini-aperçu en direct (~15 fps, léger, toggle persisté) -------------
+  // --- Mini-aperçu fidèle à la live (~20 fps, léger, basé sur GVJ.Render) --
 
   const preview = (function () {
     let enabled = true;
@@ -770,6 +917,10 @@
     } catch (error) {
       /* silencieux */
     }
+
+    const previewBudget = new GVJ.Scenes.StrobeBudget();
+    const previewFlash = new GVJ.Scenes.FlashGuard(previewBudget);
+    const renderer = GVJ.Render.createRenderer(C.assets, previewBudget, previewFlash);
 
     let scene = null;
     let sceneId = '';
@@ -800,64 +951,14 @@
       syncButton();
     }
 
-    function drawLayerPreview(ctx, layer, w, h) {
-      if (layer.kind === 'texte' || (layer.kind === 'titre' && !layer.asset)) {
-        if (!layer.content) return;
-        ctx.save();
-        ctx.globalAlpha = layer.opacity;
-        const onRose = C.state.scene.id === 'rose';
-        const size = Math.max(9, Math.round((layer.kind === 'titre' ? h * 0.2 : h * 0.1) * layer.scale));
-        ctx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const y = layer.pos === 'bottom' ? h * 0.84 : h * 0.5;
-        const fill =
-          layer.color === 'black'
-            ? '#141414'
-            : layer.color === 'pink'
-              ? '#FF1AAC'
-              : layer.color === 'white'
-                ? '#FFFFFF'
-                : onRose
-                  ? '#141414'
-                  : '#FFFFFF';
-        if (layer.style === 'inverse') {
-          const tw = Math.min(w * 0.9, ctx.measureText(layer.content).width + 10);
-          ctx.fillStyle = onRose ? '#141414' : '#FF1AAC';
-          ctx.fillRect((w - tw) / 2, y - size * 0.7, tw, size * 1.4);
-          ctx.fillStyle = onRose ? '#FFFFFF' : '#141414';
-        } else {
-          ctx.fillStyle = fill;
-        }
-        ctx.fillText(layer.content, w / 2, y, w * 0.92);
-        ctx.restore();
-        return;
-      }
-
-      const img = layer.asset ? C.assets.image(layer.asset) : null;
-      if (!img) return;
-      ctx.save();
-      ctx.globalAlpha = layer.opacity;
-      ctx.globalCompositeOperation = layer.blend || 'source-over';
-      const ratio = img.width / img.height;
-      const dh = Math.min(h * 0.85, h * layer.scale);
-      const dw = dh * ratio;
-      let x = (w - dw) / 2;
-      let y = (h - dh) / 2;
-      if (layer.pos === 'tl') { x = 8; y = 8; }
-      else if (layer.pos === 'tr') { x = w - dw - 8; y = 8; }
-      else if (layer.pos === 'bl') { x = 8; y = h - dh - 8; }
-      else if (layer.pos === 'br') { x = w - dw - 8; y = h - dh - 8; }
-      x += ((layer.posX || 0) / 100) * w;
-      y += ((layer.posY || 0) / 100) * h;
-      ctx.drawImage(img, x, y, dw, dh);
-      ctx.restore();
+    function clearCaches() {
+      renderer.clearCaches();
     }
 
     function tick(nowMs, audioFrame) {
       if (!enabled) return;
-      if (nowMs - lastDrawMs < 66) return; // ~15 fps max
-      const dt = lastDrawMs ? Math.min(0.1, (nowMs - lastDrawMs) / 1000) : 0.066;
+      if (nowMs - lastDrawMs < 50) return; // ~20 fps max, fluide et léger
+      const dt = lastDrawMs ? Math.min(0.1, (nowMs - lastDrawMs) / 1000) : 0.05;
       lastDrawMs = nowMs;
 
       const canvas = $('preview-canvas');
@@ -882,56 +983,45 @@
         sceneId = wanted;
       }
 
+      const frozen = Boolean(C.state.master.freeze);
       GVJ.THUMBNAIL = true;
-      if (!C.state.master.freeze) {
+      if (!frozen) {
         scene.update(dt, audioFrame, C.state, nowMs / 1000);
       }
+      renderer.updateReactions(C.state, frozen ? null : audioFrame, frozen ? 0 : dt, nowMs);
+      previewFlash.update(nowMs);
+
+      const energy = audioFrame && typeof audioFrame.energy === 'number' ? audioFrame.energy : 1;
+      const energyFactor = Math.min(2.0, Math.max(0.75, 0.78 + 0.35 * energy));
+      const slam = renderer.getZoomSlamTransform();
+      const zoom = 1 + slam.zoom;
+      const rad = (slam.angleDeg * Math.PI) / 180;
+
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.filter = 'none';
       ctx.fillStyle = GVJ.PALETTE.black;
       ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      if (zoom !== 1 || rad !== 0) {
+        ctx.translate(w / 2, h / 2);
+        if (rad !== 0) ctx.rotate(rad);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-w / 2, -h / 2);
+      }
       scene.draw(ctx, C.state);
       GVJ.THUMBNAIL = false;
 
-      // Couches visibles
-      for (const layer of C.state.layers) {
-        if (!layer.visible || layer.kind === 'filtre') continue;
-        drawLayerPreview(ctx, layer, w, h);
-      }
+      renderer.drawContentLayers(ctx, C.state, w, h, nowMs, energyFactor);
+      renderer.drawFilterLayers(ctx, canvas, C.state, w, h, nowMs, energyFactor);
+      ctx.restore();
 
-      // Aplats filtres simples (respecte bypassFx)
-      if (!C.state.master.bypassFx) {
-        for (const layer of C.state.layers) {
-          if (!layer.visible || layer.kind !== 'filtre') continue;
-          if (layer.filter === 'teinte-rose' || layer.filter === 'teinte-noir' || layer.filter === 'teinte-blanc') {
-            ctx.save();
-            ctx.globalAlpha = layer.opacity;
-            ctx.globalCompositeOperation = layer.blend || 'source-over';
-            ctx.fillStyle =
-              layer.filter === 'teinte-rose'
-                ? GVJ.PALETTE.pink
-                : layer.filter === 'teinte-noir'
-                  ? GVJ.PALETTE.black
-                  : GVJ.PALETTE.white;
-            ctx.fillRect(0, 0, w, h);
-            ctx.restore();
-          }
-        }
-      }
-
-      const hold = C.state.master.hold || {};
-      if (hold.invert) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'difference';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, w, h);
-        ctx.restore();
-      }
-      if (hold.flash) {
-        ctx.fillStyle = GVJ.PALETTE.pink;
-        ctx.fillRect(0, 0, w, h);
-      }
+      renderer.drawFxPads(ctx, canvas, C.state, w, h, nowMs, audioFrame);
     }
 
-    return { syncButton: syncButton, toggle: toggle, tick: tick, isEnabled: () => enabled };
+    return { syncButton: syncButton, toggle: toggle, tick: tick, clearCaches: clearCaches, isEnabled: () => enabled };
   })();
 
   C.showTab = showTab;
@@ -949,6 +1039,7 @@
   C.buildFilterPresets = buildFilterPresets;
   C.buildFilterGrid = buildFilterGrid;
   C.refreshSets = refreshSets;
+  C.buildFxRack = buildFxRack;
   C.buildAutopilotBlocks = buildAutopilotBlocks;
   C.syncPanelsUI = syncPanelsUI;
   C.preview = preview;

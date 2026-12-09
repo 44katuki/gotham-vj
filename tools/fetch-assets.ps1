@@ -1,21 +1,26 @@
 ﻿<#
-    GOTHAM VJ — récupération et indexation locale des assets (v0.4.0).
+    GOTHAM VJ — récupération Drive + scan local récursif des assets (v0.5.0).
 
     Usage : clic droit sur ce fichier → « Exécuter avec PowerShell ».
-    Le dossier « IDENTITÉ VISUELLE » doit être partagé « lien : toute personne
-    disposant du lien » pour les téléchargements Drive.
-
     Sans aucun prérequis : PowerShell natif, aucune installation.
-    Le script :
-      - ignore un fichier déjà présent et non vide ;
-      - télécharge les fichiers référencés par ID Drive ;
-      - crée les dossiers assets/cyber/ et assets/graff/ (dossiers Drive CYBER et GRAFF) ;
-      - scanne AUTOMATIQUEMENT en local tous les fichiers image (.png, .jpg, .jpeg, .webp)
-        présents dans assets/logos/, assets/symboles/, assets/titres/, assets/cyber/,
-        assets/graff/ et assets/textures/, même sans téléchargement Drive ;
-      - détecte alpha / dark et écrit assets/manifest.json + assets/manifest.js ;
-      - précalcule un masque de luminance 64×64 pour logos, symboles, cyber et graff
-        dans assets/masks.js.
+
+    Ce script :
+      - supprime le dossier / téléchargement Titres PNG (retiré en v0.5.0) ;
+      - télécharge les fichiers référencés par ID Drive dans `$DriveItems`
+        (Logos, Symboles, Cyber, Graff, Textures, Polices) ;
+      - supporte aussi le téléchargement automatique depuis des dossiers Drive
+        partagés via `$DriveFolders` (coller l'ID du dossier CYBER, GRAFF ou
+        SYMBOLES/NOIR si souhaité) ;
+      - scanne RÉCURSIVEMENT et automatiquement tous les fichiers locaux
+        (.png, .jpg, .jpeg, .webp) dans :
+          assets/logos/
+          assets/symboles/  (priorité au sous-dossier NOIR/ s'il contient des PNG)
+          assets/cyber/
+          assets/graff/
+          assets/textures/
+      - calcule avec précision `alpha` (transparence réelle sur les PNG détourés)
+        et `dark` (luminance calculée UNIQUEMENT sur les pixels non transparents) ;
+      - écrit assets/manifest.json, assets/manifest.js et assets/masks.js.
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -26,17 +31,24 @@ $Root = Split-Path -Parent $PSScriptRoot
 $AssetsDir = Join-Path $Root 'assets'
 if (-not (Test-Path $AssetsDir)) { New-Item -ItemType Directory -Path $AssetsDir | Out-Null }
 
-# Catégories scannées automatiquement sur le disque (en plus de la liste Drive).
+$ImageExtensions = @('.png', '.jpg', '.jpeg', '.webp')
+$FontExtensions = @('.otf', '.ttf')
+
+# Catégories scannées récursivement sur le disque.
 $ScanCategories = @(
     [pscustomobject]@{ Type = 'logo';    Dir = 'logos';    DriveFolder = 'LOGOS' },
     [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; DriveFolder = 'SYMBOLES' },
     [pscustomobject]@{ Type = 'cyber';   Dir = 'cyber';    DriveFolder = 'CYBER' },
     [pscustomobject]@{ Type = 'graff';   Dir = 'graff';    DriveFolder = 'GRAFF' },
-    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';   DriveFolder = 'TITRES' },
     [pscustomobject]@{ Type = 'texture'; Dir = 'textures'; DriveFolder = 'TEXTURES' }
 )
 
-$ImageExtensions = @('.png', '.jpg', '.jpeg', '.webp')
+# Dossiers Drive partagés optionnels (coller un ID de dossier Google Drive public pour synchroniser automatiquement).
+$DriveFolders = @(
+    [pscustomobject]@{ Type = 'cyber';   Dir = 'cyber';    FolderId = '' },
+    [pscustomobject]@{ Type = 'graff';   Dir = 'graff';    FolderId = '' },
+    [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles\NOIR'; FolderId = '' }
+)
 
 $Items = New-Object System.Collections.ArrayList
 $DriveItems = @(
@@ -48,7 +60,7 @@ $DriveItems = @(
     [pscustomobject]@{ Type = 'logo';    Dir = 'logos';    Name = 'GTHM_ANTIFA_2.png';      Id = '1IMEfBOvMSAHPTskkeVt45s0HYLsv15jL' },
     [pscustomobject]@{ Type = 'logo';    Dir = 'logos';    Name = 'GTHM_PP_INSTA_ROSE.png'; Id = '1DW8rG9mzmes_o0osMYLz8HJSFLEVp8yd' },
 
-    # --- SYMBOLES ----------------------------------------------------------
+    # --- SYMBOLES (remplacés automatiquement si assets/symboles/NOIR/ contient des PNG transparents) ---
     [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; Name = '1.png';  Id = '19AgHoszDgfF4OQg0kTC3kEL44sQYOYqg' },
     [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; Name = '2.png';  Id = '10enhSA9-Q4Bl4RxjfmwG9a4uoTaQi9X3' },
     [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; Name = '3.png';  Id = '12g3Kk74ZmxhHOYQhO1JhhwE77IGL5guD' },
@@ -67,18 +79,11 @@ $DriveItems = @(
     [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; Name = '16.png'; Id = '1kHcSH3_BT0Ang-OD-PfAU502Uy7tbiWP' },
     [pscustomobject]@{ Type = 'symbole'; Dir = 'symboles'; Name = '17.png'; Id = '1YxN8vXJ6k_Gt0l5fgQBpp7vOohA7NXFy' },
 
-    # --- CYBER (dossier Drive CYBER — ajouter ici des IDs Drive ou déposer dans assets/cyber/) ---
-    # Exemple : [pscustomobject]@{ Type = 'cyber'; Dir = 'cyber'; Name = 'CYBER_1.png'; Id = '<ID_DRIVE>' },
+    # --- CYBER (14 PNG : CYBER_1..12, CYBER_1_ROSE, CYBER_2_ROSE — coller les IDs Drive ou déposer dans assets/cyber/) ---
+    # [pscustomobject]@{ Type = 'cyber'; Dir = 'cyber'; Name = 'CYBER_1.png'; Id = '<ID_DRIVE>' },
 
-    # --- GRAFF (dossier Drive GRAFF — ajouter ici des IDs Drive ou déposer dans assets/graff/) ---
-    # Exemple : [pscustomobject]@{ Type = 'graff'; Dir = 'graff'; Name = 'GRAFF_1.png'; Id = '<ID_DRIVE>' },
-
-    # --- TITRES (noms d'artistes pré-rendus) -------------------------------
-    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = '16KILLA.png'; Id = '1Id9yb_8vIYyNUdh2V98V02ZeveqCxi_9' },
-    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = 'ARSN.png';    Id = '1G3ZPQb7sVek5elBB3wOZBNuy64YAbCnt' },
-    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = 'CORLA.png';   Id = '17AHcmqMlUyli9YhOkxVsrNe0TasMlcxf' },
-    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = 'FIRENZI.png'; Id = '1oqR4v7qF_KbZUVo0OX6Cw1WgfJiR6Fsa' },
-    [pscustomobject]@{ Type = 'titre';   Dir = 'titres';    Name = 'K1NRA.png';   Id = '1Ou-Taici4A440cvYsPnZ7Ze4uHrlkr57' },
+    # --- GRAFF (MERCH.png, PLAYSTRIES.png, STRASS DIAMOLLY.png — coller les IDs Drive ou déposer dans assets/graff/) ---
+    # [pscustomobject]@{ Type = 'graff'; Dir = 'graff'; Name = 'MERCH.png'; Id = '<ID_DRIVE>' },
 
     # --- TEXTURES ----------------------------------------------------------
     [pscustomobject]@{ Type = 'texture'; Dir = 'textures'; Name = 'TEXTURE_1.png'; Id = '18j6m-IfbZmSnsmds5lf1Ta7KmENraGU1' },
@@ -94,13 +99,13 @@ $DriveItems = @(
     [pscustomobject]@{ Type = 'police';  Dir = 'polices';  Name = 'Gotham-Ultra.otf';  Id = '1t4uWZxjOzDD-3xfgSqcHX49Duov6uFu0' }
 )
 
-foreach ($entry in $DriveItems) { [void]$Items.Add($entry) }
-
-# Crée tous les sous-dossiers attendus (y compris cyber/ et graff/).
+# Crée tous les sous-dossiers attendus (y compris cyber/, graff/ et symboles/NOIR/).
 foreach ($cat in $ScanCategories) {
     $catDir = Join-Path $AssetsDir $cat.Dir
     if (-not (Test-Path $catDir)) { New-Item -ItemType Directory -Path $catDir | Out-Null }
 }
+$NoirDir = Join-Path (Join-Path $AssetsDir 'symboles') 'NOIR'
+if (-not (Test-Path $NoirDir)) { New-Item -ItemType Directory -Path $NoirDir | Out-Null }
 
 function ConvertTo-Slug {
     param([string]$Text)
@@ -111,7 +116,6 @@ function ConvertTo-Slug {
     return $clean
 }
 
-# Identifiant utilisé par l'application (voir les appels assets.image / assets.mask).
 function Get-AssetKey {
     param($Item)
 
@@ -133,9 +137,6 @@ function Get-AssetKey {
         'texture' {
             $base = ([IO.Path]::GetFileNameWithoutExtension($Item.Name) -replace '^TEXTURE_', '')
             return 'tex-' + (ConvertTo-Slug $base)
-        }
-        'titre' {
-            return 'titre-' + (ConvertTo-Slug $Item.Name)
         }
         'police' {
             return 'police-' + ($Item.Name -replace '^Gotham-', '' -replace '\.(otf|ttf)$', '').ToLower()
@@ -162,7 +163,6 @@ function Get-DriveFile {
         return 'réponse vide'
     }
 
-    # Interstitiel Google : le corps commence par '<' (jamais une image/police).
     $head = ''
     try {
         $buffer = New-Object byte[] 512
@@ -182,6 +182,26 @@ function Get-DriveFile {
     return $null
 }
 
+function Get-DriveFolderFiles {
+    param([string]$FolderId)
+    $found = @()
+    if (-not $FolderId) { return $found }
+    try {
+        $url = "https://drive.google.com/embeddedfolderview?id=$FolderId#list"
+        $resp = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 60
+        $matches = [regex]::Matches($resp.Content, 'href="https://drive\.google\.com/file/d/([a-zA-Z0-9_\-]+)/[^"]*"[^>]*>.*?<div class="flip-entry-title">([^<]+)</div>', [Text.RegularExpressions.RegexOptions]::Singleline)
+        foreach ($m in $matches) {
+            $fid = $m.Groups[1].Value
+            $fname = [System.Net.WebUtility]::HtmlDecode($m.Groups[2].Value).Trim()
+            $ext = [IO.Path]::GetExtension($fname).ToLower()
+            if ($ImageExtensions -contains $ext) {
+                $found += [pscustomobject]@{ Id = $fid; Name = $fname }
+            }
+        }
+    } catch { }
+    return $found
+}
+
 function Get-ImageInfo {
     param([string]$Path, [switch]$WithMask)
 
@@ -193,19 +213,26 @@ function Get-ImageInfo {
         $h = $bitmap.Height
 
         $minX = $w; $minY = $h; $maxX = -1; $maxY = -1
-        $sumAlpha = 0; $sumInk = 0; $inkCount = 0; $count = 0
-        $step = 4
+        $transparentCount = 0; $borderTransparent = 0
+        $sumInk = 0; $inkCount = 0; $count = 0
+        $step = [math]::Max(1, [math]::Min(4, [math]::Floor([math]::Min($w, $h) / 32)))
         for ($y = 0; $y -lt $h; $y += $step) {
             for ($x = 0; $x -lt $w; $x += $step) {
                 $p = $bitmap.GetPixel($x, $y)
-                $sumAlpha += $p.A
                 $count++
+                if ($p.A -lt 245) {
+                    $transparentCount++
+                    if ($x -lt $step * 2 -or $y -lt $step * 2 -or $x -ge $w - $step * 2 -or $y -ge $h - $step * 2) {
+                        $borderTransparent++
+                    }
+                }
                 if ($p.A -gt 12) {
                     if ($x -lt $minX) { $minX = $x }
                     if ($x -gt $maxX) { $maxX = $x }
                     if ($y -lt $minY) { $minY = $y }
                     if ($y -gt $maxY) { $maxY = $y }
                 }
+                # Luminance calculée STRICTEMENT sur les pixels non transparents (p.A > 40).
                 if ($p.A -gt 40) {
                     $sumInk += 0.2126 * $p.R + 0.7152 * $p.G + 0.0722 * $p.B
                     $inkCount++
@@ -213,11 +240,12 @@ function Get-ImageInfo {
             }
         }
         if ($maxX -lt 0) { $minX = 0; $minY = 0; $maxX = $w - 1; $maxY = $h - 1 }
-        $avgAlpha = if ($count -gt 0) { $sumAlpha / $count } else { 255 }
+        $transRatio = if ($count -gt 0) { $transparentCount / $count } else { 0 }
         $avgInk = if ($inkCount -gt 0) { $sumInk / $inkCount } else { 255 }
 
-        $result.Alpha = ($avgAlpha -lt 250)
-        $result.Dark = ($avgInk -lt 85)
+        # Détection fiable des PNG détourés (même si le motif remplit 90 % du cadre).
+        $result.Alpha = ($transRatio -gt 0.015) -or ($borderTransparent -gt 2)
+        $result.Dark = ($avgInk -lt 95)
 
         if ($WithMask) {
             $srcW = [math]::Max(4, $maxX - $minX + 1)
@@ -270,16 +298,35 @@ $results = @()
 $failed = 0
 
 Write-Host ''
-Write-Host '  GOTHAM VJ — récupération & scan local des assets (v0.4.0)' -ForegroundColor Magenta
-Write-Host '  ---------------------------------------------------------' -ForegroundColor DarkGray
+Write-Host '  GOTHAM VJ — récupération & scan local récursif des assets (v0.5.0)' -ForegroundColor Magenta
+Write-Host '  ------------------------------------------------------------------' -ForegroundColor DarkGray
 Write-Host ''
+
+# 0) Résolution des dossiers Drive partagés configurés dans $DriveFolders
+foreach ($df in $DriveFolders) {
+    if (-not $df.FolderId) { continue }
+    $remoteFiles = Get-DriveFolderFiles -FolderId $df.FolderId
+    foreach ($rf in $remoteFiles) {
+        [void]$Items.Add([pscustomobject]@{ Type = $df.Type; Dir = ($df.Dir -replace '\\', '/'); Name = $rf.Name; Id = $rf.Id })
+    }
+}
+
+# Vérifie si assets/symboles/NOIR/ contient des PNG transparents prioritaires
+$noirFiles = @(Get-ChildItem -LiteralPath $NoirDir -File -ErrorAction SilentlyContinue | Where-Object { $ImageExtensions -contains $_.Extension.ToLower() -and $_.Length -gt 0 })
+$hasNoirSymbols = $noirFiles.Count -gt 0
+
+foreach ($entry in $DriveItems) {
+    # Si assets/symboles/NOIR/ est rempli, on privilégie les nouveaux symboles PNG transparents.
+    if ($hasNoirSymbols -and $entry.Type -eq 'symbole' -and $entry.Dir -eq 'symboles') { continue }
+    [void]$Items.Add($entry)
+}
 
 # 1) Téléchargement Drive des fichiers déclarés
 foreach ($item in $Items) {
-    $dir = Join-Path $AssetsDir $item.Dir
+    $dir = Join-Path $AssetsDir ($item.Dir -replace '/', '\')
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
     $target = Join-Path $dir $item.Name
-    $relative = 'assets/' + $item.Dir + '/' + $item.Name
+    $relative = 'assets/' + ($item.Dir -replace '\\', '/') + '/' + $item.Name
 
     if ((Test-Path $target) -and ((Get-Item -LiteralPath $target).Length -gt 0)) {
         $results += [pscustomobject]@{ Status = 'OK'; Label = 'déjà présent'; Name = $relative; Failed = $false }
@@ -297,30 +344,47 @@ foreach ($item in $Items) {
     }
 }
 
-# 2) Scan local automatique (logos, symboles, cyber, graff, titres, textures)
+# 2) Scan local récursif automatique (logos, symboles, cyber, graff, textures, polices)
 $knownPaths = @{}
 foreach ($item in $Items) {
-    $knownPaths[($item.Dir + '/' + $item.Name).ToLower()] = $true
+    $knownPaths[(($item.Dir -replace '\\', '/') + '/' + $item.Name).ToLower()] = $true
 }
 
 $localAdded = 0
 foreach ($cat in $ScanCategories) {
-    $dir = Join-Path $AssetsDir $cat.Dir
-    if (-not (Test-Path $dir)) { continue }
-    $files = Get-ChildItem -LiteralPath $dir -File | Sort-Object Name
+    $baseDir = Join-Path $AssetsDir $cat.Dir
+    if (-not (Test-Path $baseDir)) { continue }
+
+    # Pour symboles : priorité au sous-dossier NOIR/ s'il contient des images.
+    $scanRoot = if ($cat.Type -eq 'symbole' -and $hasNoirSymbols) { $NoirDir } else { $baseDir }
+    $files = Get-ChildItem -LiteralPath $scanRoot -Recurse -File | Sort-Object FullName
     foreach ($file in $files) {
         $ext = $file.Extension.ToLower()
         if ($ImageExtensions -notcontains $ext) { continue }
         if ($file.Length -le 0) { continue }
-        $relKey = ($cat.Dir + '/' + $file.Name).ToLower()
+        $relDir = $file.DirectoryName.Substring($AssetsDir.Length).TrimStart('\', '/') -replace '\\', '/'
+        $relKey = ($relDir + '/' + $file.Name).ToLower()
         if ($knownPaths.ContainsKey($relKey)) { continue }
         $knownPaths[$relKey] = $true
-        $newItem = [pscustomobject]@{ Type = $cat.Type; Dir = $cat.Dir; Name = $file.Name; Id = '' }
+        $newItem = [pscustomobject]@{ Type = $cat.Type; Dir = $relDir; Name = $file.Name; Id = '' }
         [void]$Items.Add($newItem)
         $localAdded++
-        $relative = 'assets/' + $cat.Dir + '/' + $file.Name
+        $relative = 'assets/' + $relDir + '/' + $file.Name
         $results += [pscustomobject]@{ Status = 'LOCAL'; Label = 'indexé en local'; Name = $relative; Failed = $false }
         Write-Host ('  [local] ' + $relative) -ForegroundColor Cyan
+    }
+}
+
+# Scan local des polices (.otf / .ttf)
+$fontsDir = Join-Path $AssetsDir 'polices'
+if (Test-Path $fontsDir) {
+    foreach ($file in (Get-ChildItem -LiteralPath $fontsDir -File | Sort-Object Name)) {
+        if ($FontExtensions -notcontains $file.Extension.ToLower() -or $file.Length -le 0) { continue }
+        $relKey = ('polices/' + $file.Name).ToLower()
+        if ($knownPaths.ContainsKey($relKey)) { continue }
+        $knownPaths[$relKey] = $true
+        [void]$Items.Add([pscustomobject]@{ Type = 'police'; Dir = 'polices'; Name = $file.Name; Id = '' })
+        $localAdded++
     }
 }
 
@@ -348,7 +412,7 @@ foreach ($item in $Items) {
     $resolved += [pscustomobject]@{ Item = $item; Key = $key }
 
     if ($item.Type -eq 'police') { continue }
-    $target = Join-Path (Join-Path $AssetsDir $item.Dir) $item.Name
+    $target = Join-Path (Join-Path $AssetsDir ($item.Dir -replace '/', '\')) $item.Name
     if (-not (Test-Path $target)) { continue }
     $needsMask = $maskTypes -contains $item.Type
     $infos[$key] = Get-ImageInfo -Path $target -WithMask:$needsMask
@@ -361,7 +425,7 @@ $assetLines = @()
 foreach ($entry in $resolved) {
     $item = $entry.Item
     $key = $entry.Key
-    $file = 'assets/' + $item.Dir + '/' + $item.Name
+    $file = 'assets/' + ($item.Dir -replace '\\', '/') + '/' + $item.Name
     $extra = ''
     if ($item.Type -ne 'police' -and $infos.ContainsKey($key)) {
         $info = $infos[$key]
@@ -412,10 +476,9 @@ Write-Host ''
 Write-Host ("  $ok / $total fichiers disponibles.") -ForegroundColor $(if ($failed -eq 0) { 'Green' } else { 'Yellow' })
 
 if ($failed -gt 0) {
-    Write-Host '  Certains fichiers sont introuvables : vérifier le partage du dossier' -ForegroundColor Yellow
-    Write-Host '  « IDENTITÉ VISUELLE » ou déposer les images directement dans assets/.' -ForegroundColor Yellow
+    Write-Host '  Certains fichiers sont introuvables : vérifier le partage Drive ou déposer les images dans assets/.' -ForegroundColor Yellow
 } else {
-    Write-Host '  Tout est en place : ouvrir index.html.' -ForegroundColor Green
+    Write-Host '  Tout est en place : ouvrir index.html (ou cliquer Recharger les assets).' -ForegroundColor Green
 }
 
 if (-not $env:GOTHAM_VJ_AUTO) {

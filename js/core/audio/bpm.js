@@ -1,5 +1,5 @@
 /**
- * GOTHAM VJ — moteur de détection BPM indépendant du framerate + PLL + Tap Tempo.
+ * GOTHAM VJ — moteur de détection BPM renforcé (12 s, multi-bandes, PLL, Tap Tempo, ÷2 / ×2).
  *
  * Fonctionne identiquement en 60 Hz, 120 Hz ou 144 Hz (toutes les fenêtres sont
  * horodatées en millisecondes) :
@@ -7,14 +7,11 @@
  *        - Kick / sub-graves (30–140 Hz, poids fort 0,58)
  *        - Caisse claire / bas-médiums (140–600 Hz, poids 0,26)
  *        - Attaque / hi-hats (2000–10000 Hz, poids 0,16)
- *      avec seuil adaptatif sur fenêtre temporelle glissante (~1,1 s).
- *   2. Estimation BPM robuste (85–175 BPM) par histogramme pondéré des
- *      intervalles d'onsets sur 8 s + repliement d'octave automatique + score
- *      de confiance 0–1.
- *   3. Horloge de phase verrouillée (PLL / Beat Clock) : maintient `beatPhase`
- *      (0 → 1) et génère `clockBeat` même pendant un break court sans kick.
- *   4. Tap Tempo manuel (4 à 8 appuis, reset après 3 s), recalage immédiat de
- *      phase, bascule `AUTO` ↔ `TAP`.
+ *   2. Fenêtre d'analyse étendue aux 12 dernières secondes (`ONSET_HISTORY_MS = 12000`,
+ *      `MAX_ONSETS = 96`) avec pondération exponentielle récente, histogramme 85–175 BPM,
+ *      repliement d'octave automatique et score de confiance 0–1.
+ *   3. Horloge de phase verrouillée (PLL / Beat Clock) : `beatPhase` (0 → 1) + `clockBeat`.
+ *   4. Tap Tempo manuel (`M`) + correction rapide `÷2` / `×2`.
  */
 (function (GVJ) {
   'use strict';
@@ -23,11 +20,11 @@
   const MAX_BPM = 175;
   const BPM_BINS = MAX_BPM - MIN_BPM + 1;
   const FLUX_WINDOW_MS = 1100;
-  const ONSET_HISTORY_MS = 9000;
-  const MAX_ONSETS = 72;
+  const ONSET_HISTORY_MS = 12000;
+  const MAX_ONSETS = 96;
   const TAP_RESET_MS = 3000;
   const MAX_TAPS = 8;
-  const ESTIMATION_INTERVAL_MS = 280;
+  const ESTIMATION_INTERVAL_MS = 260;
 
   const KICK_RANGE = [30, 140];
   const SNARE_RANGE = [140, 600];
@@ -37,22 +34,18 @@
     constructor() {
       /** @type {Float32Array|null} */
       this.prevFreq = null;
-      /** Buffer horodaté de flux spectral pour seuil adaptatif (indépendant FPS). */
       this.fluxTimes = new Float64Array(160);
       this.fluxValues = new Float32Array(160);
       this.fluxHead = 0;
       this.fluxCount = 0;
 
-      /** Historique des onsets récents (timestamps en ms + forces). */
       this.onsetTimes = [];
       this.onsetStrengths = [];
       this.lastOnsetAt = -1e9;
       this.lastEstimateAt = -1e9;
 
-      /** Histogramme réutilisé (aucune allocation dans la boucle). */
       this.hist = new Float32Array(BPM_BINS);
 
-      /** État tempo & PLL. */
       this.bpm = 125;
       this.autoBpm = 125;
       this.manualBpm = 125;
@@ -62,8 +55,6 @@
       this.beatPhase = 0;
       this.lastTickAt = 0;
       this.pendingTapBeat = false;
-
-      /** Historique Tap Tempo. */
       this.taps = [];
 
       this.out = {
@@ -88,7 +79,6 @@
       this.confidence = 0;
     }
 
-    /** Passe en mode AUTO BPM. */
     setAutoMode() {
       this.mode = 'auto';
       this.bpm = this.autoBpm || this.bpm;
@@ -96,10 +86,25 @@
       this.out.bpm = Math.round(this.bpm);
     }
 
-    /** Configure un BPM initial (ex. restauré depuis localStorage). */
+    /** Multiplie le tempo courant par un facteur (0.5 pour ÷2, 2 pour ×2). */
+    scaleBpm(factor) {
+      const base = this.mode === 'tap' ? this.manualBpm : this.bpm;
+      const next = Math.min(220, Math.max(60, Math.round(base * factor * 10) / 10));
+      this.manualBpm = next;
+      this.autoBpm = next;
+      this.bpm = next;
+      // Verrouille légèrement en mode tap si hors plage auto (ex. 70 BPM ou 190 BPM)
+      if (next < MIN_BPM || next > MAX_BPM) {
+        this.mode = 'tap';
+      }
+      this.out.bpm = Math.round(this.bpm);
+      this.out.bpmMode = this.mode;
+      return Math.round(this.bpm);
+    }
+
     configure(mode, manualBpm) {
       if (typeof manualBpm === 'number' && isFinite(manualBpm)) {
-        this.manualBpm = Math.min(200, Math.max(60, Math.round(manualBpm)));
+        this.manualBpm = Math.min(220, Math.max(60, Math.round(manualBpm)));
       }
       this.mode = mode === 'tap' ? 'tap' : 'auto';
       if (this.mode === 'tap') {
@@ -109,12 +114,7 @@
       this.out.bpm = Math.round(this.bpm);
     }
 
-    /**
-     * Enregistre un appui Tap Tempo (bouton TAP ou touche M).
-     * Calcule sur les 4 à 8 derniers appuis (reset après 3 s), recale la phase à 0.
-     * @param {number} nowMs
-     * @returns {number} BPM courant
-     */
+    /** Tap Tempo manuel (4 à 8 appuis, reset après 3 s), recalage immédiat de phase. */
     tap(nowMs) {
       const t = typeof nowMs === 'number' ? nowMs : performance.now();
       if (this.taps.length && t - this.taps[this.taps.length - 1] > TAP_RESET_MS) {
@@ -124,7 +124,6 @@
       if (this.taps.length > MAX_TAPS) this.taps.shift();
 
       this.mode = 'tap';
-      // Recalage immédiat de la phase sur le temps.
       this.beatPhase = 0;
       this.lastTickAt = t;
       this.pendingTapBeat = true;
@@ -141,7 +140,7 @@
         }
         if (count > 0) {
           const avgMs = sum / count;
-          const bpm = Math.min(200, Math.max(60, 60000 / avgMs));
+          const bpm = Math.min(220, Math.max(60, 60000 / avgMs));
           this.manualBpm = Math.round(bpm * 10) / 10;
           this.bpm = this.manualBpm;
           this.confidence = Math.min(1, count / 4);
@@ -152,7 +151,6 @@
       return Math.round(this.bpm);
     }
 
-    /** Flux spectral positif sur une plage de fréquences. */
     _bandFlux(freqData, sampleRate, fftSize, range) {
       const binHz = sampleRate / fftSize;
       const start = Math.max(1, Math.floor(range[0] / binHz));
@@ -170,13 +168,13 @@
       return count ? sum / count : 0;
     }
 
-    /** Estime le BPM dans [85, 175] par histogramme pondéré d'intervalles + repliement d'octave. */
+    /** Estime le BPM dans [85, 175] sur 12 s d'onsets avec pondération exponentielle récente. */
     _estimateBpm(nowMs) {
       const times = this.onsetTimes;
       const strengths = this.onsetStrengths;
       const n = times.length;
       if (n < 4) {
-        this.confidence = Math.max(0, this.confidence * 0.95);
+        this.confidence = Math.max(0, this.confidence * 0.94);
         return;
       }
 
@@ -187,20 +185,19 @@
 
       for (let i = n - 1; i >= 1; i -= 1) {
         const ti = times[i];
-        const ageWeight = Math.exp(-(nowMs - ti) / 5500);
+        const ageWeight = Math.exp(-(nowMs - ti) / 7200);
         const wi = (0.5 + strengths[i]) * ageWeight;
-        const maxLag = Math.min(i, 10);
+        const maxLag = Math.min(i, 12);
         for (let lag = 1; lag <= maxLag; lag += 1) {
           let dt = ti - times[i - lag];
-          if (dt < 140 || dt > 3600) continue;
+          if (dt < 140 || dt > 3800) continue;
 
-          // Repliement d'octave automatique dans [MIN_BPM, MAX_BPM].
           while (dt < minInterval) dt *= 2;
           while (dt > maxInterval) dt *= 0.5;
           if (dt < minInterval || dt > maxInterval) continue;
 
           const candBpm = 60000 / dt;
-          const weight = wi * (0.5 + strengths[i - lag]) / (1 + 0.12 * (lag - 1));
+          const weight = (wi * (0.5 + strengths[i - lag])) / (1 + 0.1 * (lag - 1));
           const center = candBpm - MIN_BPM;
           const lo = Math.max(0, Math.floor(center - 2));
           const hi = Math.min(BPM_BINS - 1, Math.ceil(center + 2));
@@ -211,7 +208,6 @@
         }
       }
 
-      // Recherche du pic + préférence légère pour l'octave proche du tempo courant.
       let bestBin = 0;
       let bestVal = 0;
       let total = 0;
@@ -219,9 +215,8 @@
         const raw = hist[b];
         total += raw;
         const candidate = MIN_BPM + b;
-        // Légère priorité de continuité anti-saut ×2 / ÷2 autour du BPM verrouillé.
         const dist = Math.abs(candidate - this.autoBpm);
-        const continuity = this.confidence > 0.35 ? 1 + 0.14 * Math.exp(-(dist * dist) / 220) : 1;
+        const continuity = this.confidence > 0.35 ? 1 + 0.16 * Math.exp(-(dist * dist) / 220) : 1;
         const score = raw * continuity;
         if (score > bestVal) {
           bestVal = score;
@@ -231,7 +226,6 @@
 
       if (total <= 0.001) return;
 
-      // Interpolation parabolique pour affiner sous le BPM.
       let refined = MIN_BPM + bestBin;
       if (bestBin > 0 && bestBin < BPM_BINS - 1) {
         const y0 = hist[bestBin - 1];
@@ -244,29 +238,19 @@
         }
       }
 
-      // Score de confiance 0-1 (proéminence du pic vs moyenne).
       const mean = total / BPM_BINS;
       const prominence = hist[bestBin] / Math.max(1e-4, mean);
-      const countFactor = Math.min(1, n / 12);
-      const conf = Math.min(1, Math.max(0, ((prominence - 1.4) / 4.0) * countFactor));
-      this.confidence = this.confidence * 0.7 + conf * 0.3;
+      const countFactor = Math.min(1, n / 16);
+      const conf = Math.min(1, Math.max(0, ((prominence - 1.35) / 3.8) * countFactor));
+      this.confidence = this.confidence * 0.72 + conf * 0.28;
 
-      // Lissage du BPM estimé (plus rapide si la confiance est forte).
-      const alpha = this.confidence > 0.55 ? 0.25 : 0.12;
+      const alpha = this.confidence > 0.55 ? 0.22 : 0.12;
       this.autoBpm = this.autoBpm + (refined - this.autoBpm) * alpha;
       if (this.mode === 'auto') {
         this.bpm = this.autoBpm;
       }
     }
 
-    /**
-     * Analyse le spectre courant et avance la PLL.
-     * @param {Uint8Array|null} freqData
-     * @param {number} sampleRate
-     * @param {number} fftSize
-     * @param {number} nowMs
-     * @param {boolean} hasSignal
-     */
     update(freqData, sampleRate, fftSize, nowMs, hasSignal) {
       const dtMs = this.lastTickAt > 0 ? Math.min(120, Math.max(0, nowMs - this.lastTickAt)) : 16.67;
       this.lastTickAt = nowMs;
@@ -284,18 +268,15 @@
         const hatFlux = this._bandFlux(freqData, sampleRate, fftSize, HAT_RANGE);
         const flux = kickFlux * 0.58 + snareFlux * 0.26 + hatFlux * 0.16;
 
-        // Mise à jour du spectre précédent.
         for (let i = 0; i < freqData.length; i += 1) {
           this.prevFreq[i] = freqData[i] / 255;
         }
 
-        // Enregistre le flux horodaté.
         this.fluxTimes[this.fluxHead] = nowMs;
         this.fluxValues[this.fluxHead] = flux;
         this.fluxHead = (this.fluxHead + 1) % this.fluxValues.length;
         if (this.fluxCount < this.fluxValues.length) this.fluxCount += 1;
 
-        // Moyenne + écart-type adaptatif sur les derniers FLUX_WINDOW_MS ms.
         let sum = 0;
         let sumSq = 0;
         let valid = 0;
@@ -323,7 +304,6 @@
             this.lastOnsetAt = nowMs;
             this.onsetTimes.push(nowMs);
             this.onsetStrengths.push(Math.max(0.2, beatE));
-            // Purge des vieux onsets (> ONSET_HISTORY_MS)
             while (
               this.onsetTimes.length > MAX_ONSETS ||
               (this.onsetTimes.length && nowMs - this.onsetTimes[0] > ONSET_HISTORY_MS)
@@ -340,7 +320,6 @@
         }
       }
 
-      // Horloge de phase verrouillée (PLL / Beat Clock)
       const activeBpm = this.mode === 'tap' ? this.manualBpm : this.bpm;
       const beatIntervalMs = 60000 / Math.max(60, activeBpm);
       let clockBeat = false;
@@ -349,20 +328,16 @@
         this.pendingTapBeat = false;
         clockBeat = true;
       } else if (hasSignal || this.mode === 'tap') {
-        const prevPhase = this.beatPhase;
         this.beatPhase += dtMs / beatIntervalMs;
         if (this.beatPhase >= 1) {
           this.beatPhase -= Math.floor(this.beatPhase);
           clockBeat = true;
         }
-        // Recalage doux de phase en mode AUTO quand un onset tombe près du temps.
         if (onset && this.mode === 'auto') {
           let err = this.beatPhase;
-          if (err > 0.5) err -= 1; // [-0.5, 0.5]
+          if (err > 0.5) err -= 1;
           if (Math.abs(err) < 0.32) {
             this.beatPhase = (this.beatPhase - err * 0.22 + 1) % 1;
-          } else if (prevPhase > 0.7 && this.beatPhase < 0.3) {
-            /* déjà aligné */
           }
         }
       }
