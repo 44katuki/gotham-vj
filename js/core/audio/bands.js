@@ -10,15 +10,15 @@
 (function (GVJ) {
   'use strict';
 
-  /** @type {Record<string, [number, number]>} plages de fréquences en Hz */
+  /** @type {Record<string, [number, number]>} plages de fréquences exactes en Hz (V2.0) */
   const BANDS = {
     bass: [20, 250],
-    mid: [250, 2000],
-    high: [2000, 16000],
+    mid: [250, 4000],
+    high: [4000, 20000],
   };
 
-  /** Gains d'affichage : les aigus sont naturellement plus faibles. */
-  const GAINS = { bass: 1.25, mid: 1.9, high: 2.8 };
+  /** Gains d'affichage : les aigus > 4 kHz sont naturellement plus faibles. */
+  const GAINS = { bass: 1.25, mid: 1.95, high: 3.1 };
 
   const ATTACK_MS = 40;
   const RELEASE_MS = 320;
@@ -53,17 +53,25 @@
   }
 
   /**
-   * Énergie RMS du signal temporel, 0-1.
-   * @param {Uint8Array} timeData
+   * Énergie RMS du signal temporel sur 1024 samples, normalisée 0-1.
+   * Accepte `Float32Array` (`getFloatTimeDomainData`) ou `Uint8Array` (repli).
+   * @param {Float32Array|Uint8Array} timeData
    * @returns {number}
    */
   function rms(timeData) {
     let sum = 0;
-    for (let i = 0; i < timeData.length; i += 1) {
-      const v = (timeData[i] - 128) / 128;
-      sum += v * v;
+    if (timeData instanceof Float32Array) {
+      for (let i = 0; i < timeData.length; i += 1) {
+        const v = timeData[i];
+        sum += v * v;
+      }
+    } else {
+      for (let i = 0; i < timeData.length; i += 1) {
+        const v = (timeData[i] - 128) / 128;
+        sum += v * v;
+      }
     }
-    return Math.min(1, Math.sqrt(sum / timeData.length) * 2.2);
+    return Math.min(1, Math.sqrt(sum / Math.max(1, timeData.length)) * 2.2);
   }
 
   /** Lissage asymétrique : montée rapide, descente contrôlée. */
@@ -285,21 +293,29 @@
   }
 
   /**
-   * Lit un `AnalyserNode` et renvoie les trois bandes + le niveau.
+   * Lit un `AnalyserNode` (FFT 1024, 48 kHz) et renvoie les 3 bandes exactes
+   * (< 250 Hz, 250 Hz–4 kHz, > 4 kHz) + le RMS global (Float32 avec repli Uint8).
    * @param {AnalyserNode} analyser
    * @param {Uint8Array} freqData
    * @param {Uint8Array} timeData
    * @param {{bass:number,mid:number,high:number,level:number}} out objet réutilisé
+   * @param {Float32Array} [floatTimeData]
    */
-  function read(analyser, freqData, timeData, out) {
+  function read(analyser, freqData, timeData, out, floatTimeData) {
     analyser.getByteFrequencyData(freqData);
-    analyser.getByteTimeDomainData(timeData);
+    let rmsInput = timeData;
+    if (floatTimeData && typeof analyser.getFloatTimeDomainData === 'function') {
+      analyser.getFloatTimeDomainData(floatTimeData);
+      rmsInput = floatTimeData;
+    } else {
+      analyser.getByteTimeDomainData(timeData);
+    }
     const rate = analyser.context.sampleRate;
     const fft = analyser.fftSize;
     out.bass = Math.min(1, averageBand(freqData, rate, fft, BANDS.bass) * GAINS.bass);
     out.mid = Math.min(1, averageBand(freqData, rate, fft, BANDS.mid) * GAINS.mid);
     out.high = Math.min(1, averageBand(freqData, rate, fft, BANDS.high) * GAINS.high);
-    out.level = rms(timeData);
+    out.level = rms(rmsInput);
     return out;
   }
 

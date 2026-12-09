@@ -1,21 +1,37 @@
 ﻿<#
-    GOTHAM VJ — indexation locale récursive des assets (v1.0.0).
+    GOTHAM VJ — indexation locale récursive & optimisation des assets (V2.0).
 
     Usage : clic droit sur ce fichier → « Exécuter avec PowerShell ».
     Sans aucun prérequis : PowerShell natif, aucune installation.
+
+    ffmpeg : cherché dans le PATH, dans tools/bin/ffmpeg, dans les installs
+    scoop / chocolatey / winget. S'il est absent, un build portable statique
+    est téléchargé une seule fois dans tools/bin/ffmpeg (aucun droit admin).
+
+    Options :
+      -MaxSeconds <n>  Coupe les vidéos de fond à n secondes (0 = durée d'origine).
+                       Les fichiers d'origine sont archivés dans assets/videos/_originaux/.
+      -Offline         Interdit tout téléchargement (scan local uniquement).
 
     Catégories scannées récursivement en local (ordre numérique naturel) :
       - assets/symboles/  (symboles + logos fusionnés)
       - assets/cyber/     (visuels CYBER)
       - assets/graff/     (visuels GRAFF)
-      - assets/overlay/   (textures grunge overlay, alias assets/overlays/)
+      - assets/overlay/   (textures grunge overlay, redimensionnées en 2K max 2048 px)
       - assets/textures/  (textures de filtres)
+      - assets/videos/    (vidéos de fond .mp4/.webm, compression 1080p H.264)
       - assets/polices/   (polices Gotham .otf/.ttf)
 
-    Calcule avec précision `alpha` (transparence réelle sur PNG détourés) et
-    `dark` (luminance calculée UNIQUEMENT sur les pixels non transparents),
-    puis écrit assets/manifest.json, assets/manifest.js et assets/masks.js.
+    Calcule avec précision `alpha` et `dark`, puis écrit :
+      - assets/manifest.json
+      - assets/manifest.js
+      - assets/masks.js
 #>
+
+param(
+    [int]$MaxSeconds = 0,
+    [switch]$Offline
+)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -25,6 +41,7 @@ $AssetsDir = Join-Path $Root 'assets'
 if (-not (Test-Path $AssetsDir)) { New-Item -ItemType Directory -Path $AssetsDir | Out-Null }
 
 $ImageExtensions = @('.png', '.jpg', '.jpeg', '.webp')
+$VideoExtensions = @('.mp4', '.webm')
 $FontExtensions = @('.otf', '.ttf')
 
 $ScanCategories = @(
@@ -41,6 +58,8 @@ foreach ($cat in $ScanCategories) {
     $catDir = Join-Path $AssetsDir $cat.Dir
     if (-not (Test-Path $catDir)) { New-Item -ItemType Directory -Path $catDir | Out-Null }
 }
+$VideosDir = Join-Path $AssetsDir 'videos'
+if (-not (Test-Path $VideosDir)) { New-Item -ItemType Directory -Path $VideosDir | Out-Null }
 
 function Get-NaturalSortKey {
     param([string]$Text)
@@ -80,10 +99,229 @@ function Get-AssetKey {
             $tbase = ($base -replace '^TEXTURE_', '')
             return 'tex-' + (ConvertTo-Slug $tbase)
         }
+        'video' {
+            return 'vid-' + (ConvertTo-Slug $Item.Name)
+        }
         'police' {
             return 'police-' + ($Item.Name -replace '^Gotham-', '' -replace '\.(otf|ttf)$', '').ToLower()
         }
         default { return ConvertTo-Slug $Item.Name }
+    }
+}
+
+$script:FFmpegExe = $null
+$script:FFprobeExe = $null
+$MinVideoBytes = 40MB
+$FFmpegPortableUrl = 'https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip'
+$OptimizedTag = 'GOTHAM_VJ_OPTIMIZED'
+
+function Get-FileSizeLabel {
+    param([long]$Bytes)
+    if ($Bytes -ge 1GB) { return ('{0:N2} Go' -f ($Bytes / 1GB)) }
+    if ($Bytes -ge 1MB) { return ('{0:N0} Mo' -f ($Bytes / 1MB)) }
+    return ('{0:N0} Ko' -f ($Bytes / 1KB))
+}
+
+function Resolve-Ffmpeg {
+    if ($script:FFmpegExe) { return $script:FFmpegExe }
+
+    $candidates = New-Object System.Collections.ArrayList
+    if ($env:GOTHAM_FFMPEG) { [void]$candidates.Add($env:GOTHAM_FFMPEG) }
+    [void]$candidates.Add((Join-Path $PSScriptRoot 'bin\ffmpeg\bin\ffmpeg.exe'))
+    [void]$candidates.Add((Join-Path $PSScriptRoot 'bin\ffmpeg.exe'))
+
+    $onPath = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
+    if ($onPath) { [void]$candidates.Add($onPath.Source) }
+
+    if ($env:USERPROFILE) {
+        [void]$candidates.Add((Join-Path $env:USERPROFILE 'scoop\apps\ffmpeg\current\bin\ffmpeg.exe'))
+    }
+    if ($env:LOCALAPPDATA) {
+        [void]$candidates.Add((Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\ffmpeg.exe'))
+    }
+    [void]$candidates.Add('C:\ProgramData\chocolatey\bin\ffmpeg.exe')
+    [void]$candidates.Add('C:\ffmpeg\bin\ffmpeg.exe')
+
+    foreach ($candidate in $candidates) {
+        if (-not $candidate) { continue }
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $script:FFmpegExe = (Resolve-Path -LiteralPath $candidate).Path
+        $probe = Join-Path (Split-Path -Parent $script:FFmpegExe) 'ffprobe.exe'
+        if (Test-Path -LiteralPath $probe -PathType Leaf) { $script:FFprobeExe = $probe }
+        return $script:FFmpegExe
+    }
+    return $null
+}
+
+function Install-FfmpegPortable {
+    $targetDir = Join-Path $PSScriptRoot 'bin\ffmpeg'
+    $exePath = Join-Path $targetDir 'bin\ffmpeg.exe'
+    if (Test-Path -LiteralPath $exePath -PathType Leaf) { return $exePath }
+
+    $work = Join-Path ([IO.Path]::GetTempPath()) ('gotham-ffmpeg-' + [guid]::NewGuid().ToString('N'))
+    $zip = $work + '.zip'
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+
+    try {
+        Write-Host '  ffmpeg absent : téléchargement du build portable (~200 Mo, une seule fois)…' -ForegroundColor Yellow
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $FFmpegPortableUrl -OutFile $zip -UseBasicParsing
+
+        $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+        if (Test-Path -LiteralPath $tar -PathType Leaf) {
+            & $tar -xf $zip -C $work
+            if ($LASTEXITCODE -ne 0) { throw 'extraction impossible (tar)' }
+        } else {
+            Expand-Archive -LiteralPath $zip -DestinationPath $work -Force
+        }
+
+        $found = Get-ChildItem -LiteralPath $work -Filter 'ffmpeg.exe' -Recurse -File | Select-Object -First 1
+        if (-not $found) { throw 'ffmpeg.exe introuvable dans l''archive' }
+
+        New-Item -ItemType Directory -Path (Join-Path $targetDir 'bin') -Force | Out-Null
+        Copy-Item -LiteralPath $found.FullName -Destination $exePath -Force
+        $foundProbe = Join-Path $found.DirectoryName 'ffprobe.exe'
+        if (Test-Path -LiteralPath $foundProbe -PathType Leaf) {
+            Copy-Item -LiteralPath $foundProbe -Destination (Join-Path $targetDir 'bin\ffprobe.exe') -Force
+        }
+        Write-Host ('  ffmpeg portable installé : tools/bin/ffmpeg (' + (Get-FileSizeLabel (Get-Item -LiteralPath $exePath).Length) + ').') -ForegroundColor Green
+        return $exePath
+    } catch {
+        Write-Host ('  ffmpeg non installé : ' + $_.Exception.Message) -ForegroundColor DarkYellow
+        return $null
+    } finally {
+        if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Get-VideoInfo {
+    param([string]$Path)
+
+    $info = [pscustomobject]@{ Duration = 0.0; Width = 0; Height = 0; BitRate = 0; Optimized = $false }
+    if (-not $script:FFprobeExe) { return $info }
+
+    try {
+        $raw = & $script:FFprobeExe -v error -select_streams v:0 `
+            -show_entries 'stream=width,height' -show_entries 'format=duration,bit_rate:format_tags=comment' `
+            -of 'default=noprint_wrappers=1' $Path 2>$null
+        foreach ($line in $raw) {
+            if ($line -match '^width=(\d+)') { $info.Width = [int]$Matches[1] }
+            elseif ($line -match '^height=(\d+)') { $info.Height = [int]$Matches[1] }
+            elseif ($line -match '^bit_rate=(\d+)') { $info.BitRate = [long]$Matches[1] }
+            elseif ($line -match '^duration=([\d\.]+)') { $info.Duration = [double]$Matches[1] }
+            elseif ($line -match '^(?:TAG:)?comment=(.+)$') { $info.Optimized = ($Matches[1].Trim() -eq $OptimizedTag) }
+        }
+    } catch { }
+    return $info
+}
+
+function Optimize-Overlay2K {
+    param([string]$Path)
+    $ext = [IO.Path]::GetExtension($Path).ToLower()
+    if ($ext -ne '.jpg' -and $ext -ne '.jpeg' -and $ext -ne '.png') { return }
+    try { Add-Type -AssemblyName System.Drawing -ErrorAction Stop } catch { return }
+
+    try {
+        $bytes = [IO.File]::ReadAllBytes($Path)
+        $ms = New-Object IO.MemoryStream(,$bytes)
+        $img = [System.Drawing.Image]::FromStream($ms)
+        $w = $img.Width
+        $h = $img.Height
+        $maxSide = [math]::Max($w, $h)
+        if ($maxSide -le 2048) {
+            $img.Dispose()
+            $ms.Dispose()
+            return
+        }
+
+        $scale = 2048.0 / $maxSide
+        $nw = [math]::Max(1, [int][math]::Round($w * $scale))
+        $nh = [math]::Max(1, [int][math]::Round($h * $scale))
+        $resized = New-Object System.Drawing.Bitmap $nw, $nh
+        $g = [System.Drawing.Graphics]::FromImage($resized)
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g.DrawImage($img, 0, 0, $nw, $nh)
+        $g.Dispose()
+        $img.Dispose()
+        $ms.Dispose()
+
+        $tmp = $Path + '.tmp2k'
+        if ($ext -eq '.jpg' -or $ext -eq '.jpeg') {
+            $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1
+            $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+            $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]86)
+            $resized.Save($tmp, $codec, $ep)
+        } else {
+            $resized.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
+        }
+        $resized.Dispose()
+        Move-Item -LiteralPath $tmp -Destination $Path -Force
+        Write-Host ("    -> 2K optimise : ${w}x${h} -> ${nw}x${nh} ($(([IO.Path]::GetFileName($Path))))") -ForegroundColor Yellow
+    } catch {
+        Write-Host ("    -> 2K ignore : " + $_.Exception.Message) -ForegroundColor DarkYellow
+    }
+}
+
+function Optimize-Video1080p {
+    param([string]$Path)
+
+    $fi = Get-Item -LiteralPath $Path
+
+    if (-not $script:FFmpegExe) {
+        Write-Host ('    -> ' + $fi.Name + ' indexée telle quelle (ffmpeg indisponible).') -ForegroundColor DarkYellow
+        return
+    }
+
+    $info = Get-VideoInfo -Path $Path
+    $trim = ($MaxSeconds -gt 0) -and ($info.Duration -gt ($MaxSeconds + 2))
+
+    if ($info.Optimized -and -not $trim) {
+        Write-Host ('    -> ' + $fi.Name + ' déjà optimisée (' + (Get-FileSizeLabel $fi.Length) + ').') -ForegroundColor DarkGray
+        return
+    }
+    if (-not $trim -and $fi.Length -lt $MinVideoBytes -and ($info.Width -eq 0 -or $info.Width -le 1920)) {
+        Write-Host ('    -> ' + $fi.Name + ' déjà légère (' + (Get-FileSizeLabel $fi.Length) + ').') -ForegroundColor DarkGray
+        return
+    }
+
+    $tmp = $Path + '.tmp1080.mp4'
+    $ffArgs = @('-y', '-hide_banner', '-loglevel', 'error')
+    if ($trim) { $ffArgs += @('-t', [string]$MaxSeconds) }
+    $ffArgs += @(
+        '-i', $Path,
+        '-vf', "scale='min(1920,iw)':-2",
+        '-c:v', 'libx264', '-crf', '30', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
+        '-an', '-movflags', '+faststart',
+        '-metadata', ('comment=' + $OptimizedTag),
+        $tmp
+    )
+
+    $label = if ($trim) { 'coupe à ' + $MaxSeconds + ' s + 1080p H.264' } else { '1080p H.264' }
+    Write-Host ('    -> compression ' + $label + ' : ' + $fi.Name + ' (' + (Get-FileSizeLabel $fi.Length) + ')…') -ForegroundColor Yellow
+    $start = Get-Date
+    & $script:FFmpegExe @ffArgs 2>$null
+    $elapsed = [int]((Get-Date) - $start).TotalSeconds
+
+    if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tmp -PathType Leaf) -and ((Get-Item -LiteralPath $tmp).Length -gt 0)) {
+        if ($trim) {
+            $archiveDir = Join-Path $VideosDir '_originaux'
+            New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
+            $archivePath = Join-Path $archiveDir $fi.Name
+            if (-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
+                Copy-Item -LiteralPath $Path -Destination $archivePath -Force
+            }
+        }
+        $before = $fi.Length
+        Move-Item -LiteralPath $tmp -Destination $Path -Force
+        $after = (Get-Item -LiteralPath $Path).Length
+        $ratio = if ($before -gt 0) { [int][math]::Round(100 - ($after * 100.0 / $before)) } else { 0 }
+        Write-Host ('    -> ok : ' + (Get-FileSizeLabel $before) + ' -> ' + (Get-FileSizeLabel $after) + ' (-' + $ratio + ' %, ' + $elapsed + ' s)') -ForegroundColor Green
+    } else {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        Write-Host ('    -> compression échouée pour ' + $fi.Name + ', fichier conservé tel quel.') -ForegroundColor DarkYellow
     }
 }
 
@@ -117,7 +355,6 @@ function Get-ImageInfo {
                     if ($y -lt $minY) { $minY = $y }
                     if ($y -gt $maxY) { $maxY = $y }
                 }
-                # Luminance calculée STRICTEMENT sur les pixels non transparents (p.A > 40).
                 if ($p.A -gt 40) {
                     $sumInk += 0.2126 * $p.R + 0.7152 * $p.G + 0.0722 * $p.B
                     $inkCount++
@@ -179,13 +416,27 @@ function ConvertTo-JsonString {
 }
 
 Write-Host ''
-Write-Host '  GOTHAM VJ — scan local récursif des assets (v1.0.0)' -ForegroundColor Magenta
-Write-Host '  ---------------------------------------------------' -ForegroundColor DarkGray
+Write-Host '  GOTHAM VJ — scan local récursif & optimisation des assets (V2.0)' -ForegroundColor Magenta
+Write-Host '  ----------------------------------------------------------------' -ForegroundColor DarkGray
+Write-Host ''
+
+if (-not (Resolve-Ffmpeg) -and -not $Offline) {
+    [void](Install-FfmpegPortable)
+    [void](Resolve-Ffmpeg)
+}
+if ($script:FFmpegExe) {
+    Write-Host ('  ffmpeg : ' + $script:FFmpegExe) -ForegroundColor DarkGray
+} else {
+    Write-Host '  ffmpeg : absent, vidéos indexées telles quelles (lancer sans -Offline pour l''installer).' -ForegroundColor DarkYellow
+}
+if ($MaxSeconds -gt 0) {
+    Write-Host ('  vidéos : coupées à ' + $MaxSeconds + ' s (originaux dans assets/videos/_originaux/)') -ForegroundColor DarkGray
+}
 Write-Host ''
 
 $Items = New-Object System.Collections.ArrayList
 
-# 1) Scan images (symboles, cyber, graff, textures) en ordre naturel
+# 1) Scan images (symboles, cyber, graff, overlay 2K max, textures) en ordre naturel
 foreach ($cat in $ScanCategories) {
     $baseDir = Join-Path $AssetsDir $cat.Dir
     if (-not (Test-Path $baseDir)) { continue }
@@ -194,13 +445,30 @@ foreach ($cat in $ScanCategories) {
         Sort-Object { Get-NaturalSortKey $_.Name }
 
     foreach ($file in $files) {
+        if ($cat.Type -eq 'overlay') {
+            Optimize-Overlay2K -Path $file.FullName
+        }
         $relDir = $file.DirectoryName.Substring($AssetsDir.Length).TrimStart('\', '/') -replace '\\', '/'
         [void]$Items.Add([pscustomobject]@{ Type = $cat.Type; Dir = $relDir; Name = $file.Name })
         Write-Host ('  [' + $cat.Type.PadRight(7) + '] assets/' + $relDir + '/' + $file.Name) -ForegroundColor Cyan
     }
 }
 
-# 2) Scan polices (.otf / .ttf)
+# 2) Scan vidéos (assets/videos/ .mp4 / .webm + compression 1080p, dossiers _* ignorés)
+if (Test-Path $VideosDir) {
+    $vids = Get-ChildItem -LiteralPath $VideosDir -Recurse -File |
+        Where-Object { ($VideoExtensions -contains $_.Extension.ToLower()) -and ($_.Length -gt 0) -and ($_.FullName -notmatch '[\\/]_') } |
+        Sort-Object { Get-NaturalSortKey $_.Name }
+
+    foreach ($file in $vids) {
+        Optimize-Video1080p -Path $file.FullName
+        $relDir = $file.DirectoryName.Substring($AssetsDir.Length).TrimStart('\', '/') -replace '\\', '/'
+        [void]$Items.Add([pscustomobject]@{ Type = 'video'; Dir = $relDir; Name = $file.Name })
+        Write-Host ('  [video  ] assets/' + $relDir + '/' + $file.Name) -ForegroundColor Magenta
+    }
+}
+
+# 3) Scan polices (.otf / .ttf)
 $fontsDir = Join-Path $AssetsDir 'polices'
 if (Test-Path $fontsDir) {
     $fonts = Get-ChildItem -LiteralPath $fontsDir -File |
@@ -212,7 +480,7 @@ if (Test-Path $fontsDir) {
     }
 }
 
-# 3) Attribution d'IDs uniques + Analyse des images
+# 4) Attribution d'IDs uniques + Analyse des images
 $usedKeys = @{}
 $resolved = @()
 $infos = @{}
@@ -230,14 +498,14 @@ foreach ($item in $Items) {
 
     $resolved += [pscustomobject]@{ Item = $item; Key = $key }
 
-    if ($item.Type -eq 'police') { continue }
+    if ($item.Type -eq 'police' -or $item.Type -eq 'video') { continue }
     $target = Join-Path (Join-Path $AssetsDir ($item.Dir -replace '/', '\')) $item.Name
     if (-not (Test-Path $target)) { continue }
     $needsMask = $maskTypes -contains $item.Type
     $infos[$key] = Get-ImageInfo -Path $target -WithMask:$needsMask
 }
 
-# 4) Manifeste JSON + JS
+# 5) Manifeste JSON + JS
 $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm')
 $assetLines = @()
 foreach ($entry in $resolved) {
@@ -245,7 +513,7 @@ foreach ($entry in $resolved) {
     $key = $entry.Key
     $file = 'assets/' + ($item.Dir -replace '\\', '/') + '/' + $item.Name
     $extra = ''
-    if ($item.Type -ne 'police' -and $infos.ContainsKey($key)) {
+    if ($item.Type -ne 'police' -and $item.Type -ne 'video' -and $infos.ContainsKey($key)) {
         $info = $infos[$key]
         $extra = ', "alpha": ' + $info.Alpha.ToString().ToLower() + ', "dark": ' + $info.Dark.ToString().ToLower()
     }
@@ -256,7 +524,7 @@ $manifest = "{`n  `"generated`": `"$stamp`",`n  `"assets`": [`n" + ($assetLines 
 Save-Utf8NoBom -Path (Join-Path $AssetsDir 'manifest.json') -Content $manifest
 Save-Utf8NoBom -Path (Join-Path $AssetsDir 'manifest.js') -Content ("window.GOTHAM_ASSETS = " + $manifest + ";`n")
 
-# 5) Masques de luminance 64×64 (symboles, cyber, graff)
+# 6) Masques de luminance 64×64 (symboles, cyber, graff)
 $maskLines = @()
 foreach ($entry in $resolved) {
     $item = $entry.Item

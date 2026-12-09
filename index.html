@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GOTHAM VJ · V1.0.0</title>
+<title>GOTHAM VJ · V2.0</title>
 <style>
   :root {
     --bg: #141414;
@@ -17,9 +17,8 @@
     --red: #D92626;
   }
   * { box-sizing: border-box; border-radius: 0; text-transform: uppercase; }
-  html, body { height: 100%; }
+  html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
   body {
-    margin: 0;
     background: var(--bg);
     color: var(--text);
     font-family: "Gotham", "Helvetica Neue", Arial, sans-serif;
@@ -27,98 +26,59 @@
     letter-spacing: 0.04em;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
   }
 
-  /* Exception JSON brut : ne pas altérer les clés exportées/importées */
-  #set-io { text-transform: none; }
-
-  /* Barre haute fixe (1 ligne, sans Maîtres) */
+  /* Barre haute minimale (sans DJ EN COURS, sans Maîtres, sans Autopilote ON/OFF) */
   header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 10px;
-    padding: 8px 12px;
+    padding: 7px 12px;
     border-bottom: 1px solid var(--line);
     background: var(--panel);
     flex: 0 0 auto;
-    min-width: 0;
   }
-  .mark {
-    font-size: 15px;
-    font-weight: 800;
-    letter-spacing: 0.2em;
-    color: var(--text);
-    white-space: nowrap;
-  }
+  .brand-row { display: flex; align-items: center; gap: 8px; }
+  .mark { font-size: 15px; font-weight: 900; letter-spacing: 0.2em; white-space: nowrap; }
   .mark span { color: var(--pink); }
   .ver-badge {
     font-size: 9px;
     font-weight: 800;
     letter-spacing: 0.14em;
-    padding: 3px 6px;
+    padding: 3px 7px;
     background: var(--pink);
     color: var(--bg);
-    white-space: nowrap;
   }
-  .status-group {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    flex-shrink: 0;
-  }
-  .status {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    padding: 5px 8px;
-    border: 1px solid var(--line);
+  .mode-pill {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    padding: 3px 7px;
     background: var(--ctrl);
+    border: 1px solid var(--line);
     color: var(--muted);
-    white-space: nowrap;
   }
-  .status.ok { background: var(--pink); border-color: var(--pink); color: var(--bg); font-weight: 800; }
-  .status.warn { background: var(--red); border-color: var(--red); color: var(--text); }
-
-  /* Champ rapide DJ EN COURS */
-  .dj-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-    min-width: 0;
-    flex: 0 1 420px;
-  }
-  .dj-label {
-    font-size: 10px;
+  .sync-pill {
+    font-size: 9px;
     font-weight: 800;
     letter-spacing: 0.12em;
-    color: var(--pink);
-    white-space: nowrap;
-  }
-  .dj-bar input {
-    flex: 1 1 160px;
-    min-width: 100px;
-    padding: 6px 8px;
-    background: var(--bg);
+    padding: 4px 8px;
+    background: var(--ctrl);
     border: 1px solid var(--line);
-    color: var(--text);
-    font: inherit;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    color: var(--muted);
   }
-  .dj-bar input:focus { outline: none; border-color: var(--pink); }
-  .dj-bar button { padding: 6px 10px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+  .sync-pill.ok { background: var(--pink); border-color: var(--pink); color: var(--bg); }
 
-  /* Layout principal : gauche (2 panneaux indépendants) + droite (~365px) */
+  /* Architecture 3 colonnes fixes (100vh, zéro scroll global) */
   main {
     flex: 1 1 auto;
+    min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 365px;
+    grid-template-columns: 230px minmax(0, 1fr) 340px;
     gap: 8px;
     padding: 8px;
     overflow: hidden;
-    min-height: 0;
   }
   .col {
     background: var(--panel);
@@ -127,105 +87,10 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-  }
-  .col.left { overflow: hidden; padding: 0; }
-  .col.right { overflow-y: auto; overflow-x: hidden; padding: 8px; }
-
-  /* Panneau HAUT : 6 onglets fixes + contenu scrollable */
-  .tabs-pane {
-    flex: 1 1 56%;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
     overflow: hidden;
   }
-  .tabs {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 4px;
-    padding: 8px 10px 6px;
-    border-bottom: 1px solid var(--line);
-    background: var(--panel);
-    flex: 0 0 auto;
-  }
-  .tab {
-    padding: 9px 4px;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-  }
-  .tab-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 10px;
-  }
-  .tab-panel { min-width: 0; }
-  .tab-panel.hidden { display: none; }
 
-  /* Panneau BAS : CALQUES permanent et indépendant */
-  .layers-pane {
-    flex: 0 0 44%;
-    min-height: 255px;
-    max-height: 460px;
-    border-top: 2px solid var(--pink);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    padding: 8px 10px;
-    background: var(--panel);
-  }
-  .layer-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 6px;
-    flex: 0 0 auto;
-  }
-  .layer-head h2 {
-    margin: 0;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.18em;
-    color: var(--pink);
-  }
-  .add-row { display: flex; gap: 4px; flex-wrap: wrap; }
-  .add-row button { padding: 4px 8px; font-size: 9px; font-weight: 700; }
-
-  .layer-split {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(250px, 1fr) minmax(300px, 1.25fr);
-    gap: 8px;
-    overflow: hidden;
-  }
-  .layer-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-    min-height: 0;
-    overflow-y: auto;
-    padding-right: 2px;
-  }
-  .layer-panel {
-    background: var(--bg);
-    border: 1px solid var(--line);
-    padding: 8px;
-    min-width: 0;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .col h2 { margin: 0 0 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: var(--muted); }
-  .col h3 { margin: 10px 0 5px; font-size: 10px; font-weight: 800; letter-spacing: 0.16em; color: var(--pink); }
-  .col h3:first-child { margin-top: 0; }
-
-  /* Boutons plats stricts */
+  /* Contrôles plats universels */
   button {
     font: inherit;
     font-size: 10px;
@@ -234,565 +99,524 @@
     color: var(--text);
     background: var(--ctrl);
     border: 1px solid var(--line);
-    border-radius: 0;
-    padding: 6px 8px;
+    padding: 6px 9px;
     cursor: pointer;
-    user-select: none;
+    line-height: 1.1;
   }
-  button:hover { background: var(--hover); }
-  button.active {
-    background: var(--pink);
-    border-color: var(--pink);
-    color: var(--bg);
-    font-weight: 800;
-  }
-  button.danger { border-color: var(--red); color: var(--text); }
-  button.danger:hover { background: var(--red); color: var(--text); }
-  button.danger.active { background: var(--red); border-color: var(--red); color: var(--text); font-weight: 800; }
+  button:hover:not(:disabled) { background: var(--hover); border-color: var(--muted); }
   button:disabled { opacity: 0.35; cursor: not-allowed; }
-  button:disabled:hover { background: var(--ctrl); }
-
-  /* Boutons icônes SVG façon Illustrator */
-  .icon-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    padding: 5px 7px;
-    min-width: 32px;
-    min-height: 30px;
-    font-size: 9px;
-    font-weight: 800;
-  }
-  .icon-btn svg { width: 16px; height: 16px; display: block; flex: 0 0 auto; }
-  .icon-btn.mini svg { width: 12px; height: 12px; }
-
-  /* Onglet AUTOPILOT */
-  .ap-banner {
-    padding: 10px;
-    background: var(--bg);
+  button.active { background: var(--pink); border-color: var(--pink); color: var(--bg); font-weight: 800; }
+  button.btn-pink { background: var(--pink); border-color: var(--pink); color: var(--bg); font-weight: 800; }
+  button.btn-pink:hover { background: var(--text); border-color: var(--text); color: var(--bg); }
+  button.btn-wide-pink {
+    width: 100%;
+    padding: 9px 10px;
+    background: var(--ctrl);
     border: 1px solid var(--pink);
-    margin-bottom: 8px;
-  }
-  .ap-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .ap-card {
-    padding: 9px;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .ap-card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-  }
-  .ap-card-head h3 { margin: 0; }
-  .ap-card.full { grid-column: 1 / -1; }
-  .beat-strip { display: flex; gap: 3px; flex-wrap: wrap; }
-  .beat-strip button { padding: 4px 6px; font-size: 9px; min-width: 30px; }
-
-  /* Palette 8 couleurs GRUNGE */
-  .palette-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
-  }
-  .color-swatch-btn {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 6px;
-    background: var(--bg);
-    border: 1px solid var(--line);
     color: var(--text);
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 800;
-    text-align: left;
+    letter-spacing: 0.12em;
   }
-  .color-swatch-btn:hover { background: var(--hover); }
-  .color-swatch-btn.active {
-    background: var(--pink);
-    border-color: var(--pink);
-    color: var(--bg);
-  }
-  .swatch-dot {
-    width: 16px;
-    height: 16px;
-    border: 1px solid var(--text);
-    flex: 0 0 16px;
-  }
-  .ap-color-pool { display: flex; gap: 4px; flex-wrap: wrap; }
-  .ap-color-sq {
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 2px solid var(--line);
-    opacity: 0.3;
-  }
-  .ap-color-sq.on {
-    border-color: var(--text);
-    opacity: 1;
-  }
+  button.btn-wide-pink:hover { background: var(--pink); color: var(--bg); }
 
-  /* Fonds (2 grandes cartes : GRUNGE & CAMÉRA) */
-  .scene-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .scene-card {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px;
-    text-align: left;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    color: var(--text);
-  }
-  .scene-card:hover { background: var(--hover); }
-  .scene-card.active { background: var(--pink); border-color: var(--pink); color: var(--bg); }
-  .scene-thumb {
-    width: 96px;
-    height: 54px;
-    flex: 0 0 96px;
-    background: #000000;
-    border: 1px solid var(--line);
-    display: block;
-  }
-  .scene-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .scene-meta strong { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; }
-  .scene-meta em {
-    font-style: normal;
+  select {
+    font: inherit;
     font-size: 10px;
     font-weight: 700;
-    color: var(--muted);
-    border: 1px solid var(--line);
-    background: var(--ctrl);
-    padding: 1px 6px;
-    align-self: flex-start;
-  }
-  .scene-card.active .scene-meta em { background: var(--bg); color: var(--pink); border-color: var(--bg); }
-
-  /* Grilles d'assets */
-  .asset-block {
-    padding: 8px;
     background: var(--bg);
+    color: var(--text);
     border: 1px solid var(--line);
-    margin-bottom: 8px;
+    padding: 6px 8px;
+    min-width: 0;
+    flex: 1 1 auto;
   }
-  .chip-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
-    gap: 5px;
-  }
-  .chip {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    padding: 5px 3px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    color: var(--muted);
-    letter-spacing: 0;
-  }
-  .chip:hover { background: var(--hover); }
-  .chip img { width: 38px; height: 38px; object-fit: contain; }
-  .chip.dark img { filter: invert(1); }
-  .chip.active { background: var(--pink); border-color: var(--pink); color: var(--bg); font-weight: 800; }
-  .chip.dark.active img { filter: none; }
-  .chip-missing {
-    width: 38px;
-    height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid var(--line);
-    font-size: 10px;
-    color: var(--muted);
-  }
-  .chip-label { font-size: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .target-pill {
-    display: inline-block;
-    margin-top: 7px;
-    padding: 3px 7px;
-    background: var(--panel);
-    border: 1px solid var(--pink);
-    color: var(--pink);
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-  }
-  .empty { color: var(--muted); font-size: 10px; margin: 4px 0; }
-  .chip-grid .empty { grid-column: 1 / -1; }
+  select:focus { outline: none; border-color: var(--pink); }
 
-  /* Champs, lignes, sliders */
   .text-input {
+    flex: 1 1 auto;
+    min-width: 0;
     width: 100%;
-    padding: 7px 8px;
+    padding: 7px 9px;
     background: var(--bg);
     border: 1px solid var(--line);
     color: var(--text);
     font: inherit;
-    letter-spacing: 0.06em;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
   }
   .text-input:focus { outline: none; border-color: var(--pink); }
-  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .row > * { flex: 1 1 0; min-width: 0; }
-  .row.tight { gap: 4px; }
-  .row.tight > * { flex: 0 0 auto; }
-  .row.nowrap { flex-wrap: nowrap; }
 
-  .slider { display: block; margin: 4px 0 0; }
+  /* Sliders plats */
+  .slider { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; }
   .slider-head {
     display: flex;
     justify-content: space-between;
     font-size: 9px;
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.1em;
     color: var(--muted);
-    margin-bottom: 3px;
   }
-  .slider-head output { color: var(--text); font-weight: 800; }
+  .slider-head output { color: var(--text); font-variant-numeric: tabular-nums; }
   input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
     width: 100%;
-    height: 8px;
-    background: var(--ctrl);
+    height: 6px;
+    background: var(--bg);
     border: 1px solid var(--line);
-    outline: none;
+    margin: 0;
+    cursor: pointer;
   }
   input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 12px;
+    width: 10px;
     height: 16px;
-    background: var(--text);
-    border: 2px solid var(--pink);
+    background: var(--pink);
+    border: 1px solid var(--text);
     cursor: pointer;
-  }
-  input[type="range"]::-moz-range-thumb {
-    width: 12px;
-    height: 16px;
-    background: var(--text);
-    border: 2px solid var(--pink);
-    border-radius: 0;
-    cursor: pointer;
-  }
-  select {
-    width: 100%;
-    padding: 6px 8px;
-    background: var(--bg);
-    color: var(--text);
-    border: 1px solid var(--line);
-    font: inherit;
-    font-size: 10px;
-    font-weight: 700;
-  }
-  select:focus { outline: none; border-color: var(--pink); }
-  .field-label {
-    display: block;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    color: var(--muted);
-    margin: 6px 0 3px;
   }
 
-  /* Presets filtres & sets */
-  .preset-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; }
-  .preset {
+  /* Utilitaires grilles & lignes */
+  .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  .row.tight { gap: 4px; }
+  .row.nowrap { flex-wrap: nowrap; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+  .btn-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .btn-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .btn-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .btn-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .field-label {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    margin: 9px 0 4px;
+  }
+  .hint { color: var(--muted); font-size: 9px; line-height: 1.45; margin: 7px 0 0; }
+  .empty { color: var(--muted); font-size: 10px; margin: 4px 0; }
+  .hidden { display: none !important; }
+
+  /* 1. COLONNE GAUCHE : 6 CALQUES FIXES (230 px, toute la hauteur) */
+  .left-rail {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    padding: 7px;
-    text-align: left;
-  }
-  .preset strong { font-size: 10px; font-weight: 800; letter-spacing: 0.12em; color: var(--pink); }
-  .preset span { font-size: 9px; color: var(--muted); }
-  .preset.active strong, .preset.active span { color: var(--bg); }
-
-  .set-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
-  .set-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 6px;
-    background: var(--bg);
-    border: 1px solid var(--line);
-  }
-  .set-key {
-    font-size: 9px;
-    font-weight: 800;
-    color: var(--pink);
-    border: 1px solid var(--line);
-    background: var(--ctrl);
-    padding: 2px 5px;
-    white-space: nowrap;
-  }
-  .set-row .set-name {
-    flex: 1;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .set-row button { padding: 4px 8px; font-size: 9px; }
-  .io-box {
-    width: 100%;
-    height: 76px;
-    margin-top: 6px;
-    background: var(--bg);
-    color: var(--text);
-    border: 1px solid var(--line);
-    font: 10px/1.4 monospace;
+    height: 100%;
     padding: 6px;
-    resize: vertical;
+    gap: 6px;
   }
-
-  /* Lignes de calques */
-  .layer-row {
+  .rail-tab {
+    flex: 1 1 0;
+    min-height: 0;
     display: flex;
-    align-items: center;
-    gap: 5px;
-    padding: 5px 6px;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 8px;
     background: var(--bg);
     border: 1px solid var(--line);
     cursor: pointer;
-    flex: 0 0 auto;
+    user-select: none;
   }
-  .layer-row:hover { background: var(--hover); }
-  .layer-row.selected { border-color: var(--pink); background: var(--ctrl); }
-  .layer-row.off { opacity: 0.45; }
-  .layer-key {
+  .rail-tab:hover { background: var(--ctrl); border-color: var(--muted); }
+  .rail-tab.open { background: var(--ctrl); border-color: var(--pink); border-left: 4px solid var(--pink); }
+  .rail-tab.off { opacity: 0.5; }
+  .rail-tab.locked-bottom { border-top: 2px solid var(--pink); }
+  .rail-tab.dragging { opacity: 0.35; }
+  .rail-tab.drag-over { border-top: 3px solid var(--pink); }
+  .rail-top { display: flex; align-items: center; gap: 5px; }
+  .rail-key {
     font-size: 9px;
     font-weight: 800;
-    color: var(--muted);
+    padding: 2px 5px;
     background: var(--panel);
     border: 1px solid var(--line);
-    padding: 2px 5px;
-    min-width: 20px;
-    text-align: center;
+    color: var(--muted);
     flex: 0 0 auto;
   }
-  .layer-row.selected .layer-key { background: var(--pink); border-color: var(--pink); color: var(--bg); }
-  .layer-row .swatch {
-    width: 22px;
-    height: 18px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    background-size: contain;
-    background-position: center;
-    background-repeat: no-repeat;
-    flex: 0 0 22px;
+  .rail-tab.open .rail-key { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .rail-key.locked { font-size: 8px; color: var(--pink); border-color: var(--pink); }
+  .rail-name {
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .layer-row .swatch.filter-swatch { background: var(--pink); border-color: var(--pink); }
-  .layer-row .swatch.text-swatch {
-    background: var(--ctrl);
+  .rail-arrows { display: flex; gap: 2px; flex: 0 0 auto; }
+  .mini-arrow {
+    padding: 2px 4px;
+    font-size: 9px;
+    line-height: 1;
+    background: var(--panel);
+  }
+  .rail-toggle {
+    padding: 3px 6px;
+    font-size: 9px;
+    font-weight: 800;
+    flex: 0 0 auto;
+  }
+  .rail-sub {
+    font-size: 9px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    letter-spacing: 0.06em;
+  }
+
+  /* 2. COLONNE DU MILIEU (1fr, en-tête fixe + scroll interne) */
+  .center-head {
     display: flex;
     align-items: center;
-    justify-content: center;
-    font-size: 10px;
-    font-weight: 800;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    flex: 0 0 auto;
+  }
+  .center-head h2 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.16em;
     color: var(--text);
   }
-  .layer-kind {
-    font-size: 8px;
+  .active-preset-pill {
+    font-size: 9px;
     font-weight: 800;
-    letter-spacing: 0.08em;
-    color: var(--pink);
-    width: 68px;
-    flex: 0 0 68px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .layer-name {
-    flex: 1 1 0;
-    font-size: 10px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-  }
-  .layer-badge {
-    font-size: 8px;
-    font-weight: 800;
-    padding: 1px 4px;
+    letter-spacing: 0.12em;
+    padding: 4px 8px;
     background: var(--pink);
     color: var(--bg);
-    flex: 0 0 auto;
   }
-  .layer-row button { padding: 3px 6px; font-size: 9px; line-height: 1.1; flex: 0 0 auto; }
+  .close-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-color: var(--pink);
+  }
+  .close-btn svg { width: 13px; height: 13px; }
+  .close-btn:hover { background: var(--pink); color: var(--bg); }
 
-  .inspector-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
-  .inspector-full { grid-column: 1 / -1; }
-  .btn-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
-  .btn-grid-4 button { padding: 4px 2px; font-size: 8px; }
-  .btn-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
-  .btn-grid-5 button { padding: 4px 2px; font-size: 8px; }
+  .center-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
 
-  /* Colonne droite */
-  .right-block {
+  .auto-box {
+    padding: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--pink);
+  }
+  .auto-box-title {
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    color: var(--pink);
     margin-bottom: 7px;
-    padding: 7px;
+  }
+
+  .panel-card {
+    padding: 10px;
     background: var(--bg);
     border: 1px solid var(--line);
   }
-  .right-block.auto-hero { border-color: var(--pink); }
-  .right-block h3 { margin-top: 0; }
+  .panel-card.highlight-top { border-top: 2px solid var(--pink); }
 
-  .preview-head {
+  .sec-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 5px;
+    gap: 8px;
+    margin-bottom: 8px;
   }
-  .preview-head span { font-size: 10px; font-weight: 800; letter-spacing: 0.16em; color: var(--muted); }
-  .preview-head button { padding: 3px 7px; font-size: 9px; }
-  #preview-canvas {
-    display: block;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    background: #000000;
-    border: 1px solid var(--line);
-  }
-  #preview-canvas.hidden { display: none; }
-
-  .auto-master-btn {
-    width: 100%;
-    padding: 9px;
-    font-size: 11px;
+  .sec-head h3 {
+    margin: 0;
+    font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.14em;
-    border-color: var(--pink);
+    color: var(--pink);
   }
-  .pillar-row {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
-    margin: 5px 0;
-  }
-  .pillar-row button { padding: 5px 2px; font-size: 8px; font-weight: 800; }
-  .ap-progress { height: 6px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
-  .ap-progress > i { display: block; height: 100%; background: var(--pink); transform-origin: left center; transform: scaleX(0); }
 
-  /* Rack 9 FX Pads (3x3) */
-  .fx-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-    margin-bottom: 5px;
+  .beat-strip { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px; }
+  .beat-strip button { padding: 4px 8px; font-size: 9px; font-weight: 800; }
+  .toggle-btn { padding: 5px 8px; font-size: 9px; font-weight: 700; }
+
+  /* Icônes SVG façon Illustrator */
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 8px;
+    font-size: 9px;
+    font-weight: 800;
   }
-  .fx-pad-wrap { position: relative; display: flex; flex-direction: column; }
-  .fx-pad {
-    width: 100%;
-    min-height: 44px;
-    padding: 5px 4px 4px;
+  .icon-btn svg { width: 16px; height: 16px; flex: 0 0 16px; }
+  .icon-btn.mini { padding: 5px 7px; }
+  .icon-btn.mini svg { width: 13px; height: 13px; flex: 0 0 13px; }
+  .icon-square-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+    flex: 0 0 32px;
+  }
+  .icon-square-btn svg { width: 14px; height: 14px; }
+
+  /* Presets d'autopilotage */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 6px;
+  }
+  .preset-card {
+    display: flex;
+    border: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .preset-card.active { border-color: var(--pink); }
+  .preset-load {
+    flex: 1 1 auto;
+    min-width: 0;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    padding: 8px 9px;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    text-align: left;
-    background: var(--ctrl);
-    border: 1px solid var(--line);
-    color: var(--text);
+    gap: 3px;
   }
-  .fx-pad:hover { background: var(--hover); }
-  .fx-pad.held, .fx-pad.auto-active { background: var(--pink); border-color: var(--pink); color: var(--bg); }
-  .fx-pad-num { font-size: 8px; font-weight: 800; color: var(--pink); letter-spacing: 0.08em; }
-  .fx-pad.held .fx-pad-num, .fx-pad.auto-active .fx-pad-num { color: var(--bg); }
-  .fx-pad-lbl { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; line-height: 1.1; }
-  .fx-auto-flag {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    width: 17px;
-    height: 17px;
+  .preset-card.active .preset-load { background: var(--pink); color: var(--bg); }
+  .preset-load strong { font-size: 11px; font-weight: 900; letter-spacing: 0.12em; }
+  .preset-load span { font-size: 8px; opacity: 0.78; }
+  .preset-upd {
+    border: 0;
+    border-left: 1px solid var(--line);
+    padding: 0 8px;
+    font-size: 8px;
+    color: var(--muted);
+  }
+  .preset-del {
+    border: 0;
+    border-left: 1px solid var(--line);
+    width: 30px;
     padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    flex: 0 0 30px;
+  }
+  .preset-del:hover { background: var(--red); color: var(--text); }
+  .preset-del svg { width: 13px; height: 13px; }
+
+  /* Grilles de pools assets / filtres / fonds */
+  .chip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    gap: 5px;
+  }
+  .chip-wrap { position: relative; }
+  .chip {
+    width: 100%;
+    padding: 5px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    opacity: 0.42;
+  }
+  .chip.checked { opacity: 1; border-color: var(--text); }
+  .chip.current { opacity: 1; background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .chip.dark img { filter: invert(1); }
+  .chip.current.dark img { filter: none; }
+  .chip img { width: 42px; height: 42px; object-fit: contain; display: block; }
+  .chip.overlay-chip img { width: 100%; height: 42px; object-fit: cover; }
+  .chip-label {
     font-size: 8px;
     font-weight: 800;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chip-missing { font-size: 16px; font-weight: 800; color: var(--muted); height: 42px; line-height: 42px; }
+  .chip-now {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 2px 4px;
+    font-size: 8px;
     line-height: 1;
-    text-align: center;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .chip-now:hover { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+
+  /* Pool filtres & Rack FX */
+  .filter-pool-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 4px;
+  }
+  .pool-pill {
+    display: flex;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    opacity: 0.45;
+  }
+  .pool-pill.checked { opacity: 1; border-color: var(--text); }
+  .pool-pill.current { opacity: 1; border-color: var(--pink); }
+  .pool-pill.current .pool-chk { background: var(--pink); color: var(--bg); font-weight: 800; }
+  .pool-chk {
+    flex: 1 1 auto;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font-size: 9px;
+    padding: 6px 7px;
+  }
+  .pool-now {
+    flex: 0 0 24px;
+    border: 0;
+    border-left: 1px solid var(--line);
+    padding: 0;
+    font-size: 9px;
+    color: var(--muted);
+  }
+  .pool-now:hover { background: var(--pink); color: var(--bg); }
+
+  .fx-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .fx-pad-wrap { position: relative; }
+  .fx-pad {
+    width: 100%;
+    padding: 9px 7px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+  .fx-pad.held, .fx-pad.auto-active { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .fx-pad-num { font-size: 8px; opacity: 0.72; }
+  .fx-pad-lbl { font-size: 10px; font-weight: 900; }
+  .fx-auto-flag {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    font-size: 8px;
+    font-weight: 900;
     background: var(--bg);
     border: 1px solid var(--line);
     color: var(--muted);
   }
   .fx-auto-flag.on { background: var(--pink); border-color: var(--pink); color: var(--bg); }
 
-  /* Audio & BPM */
-  .audio-name { font-size: 10px; color: var(--muted); margin: 4px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meter { height: 9px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; margin: 5px 0; }
-  .meter > i { display: block; height: 100%; background: var(--pink); transform-origin: left center; transform: scaleX(0); }
-  .gauges { display: flex; gap: 5px; margin-bottom: 5px; }
-  .gauge { flex: 1; text-align: center; }
-  .gauge .track {
-    height: 28px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    display: flex;
-    align-items: flex-end;
-    overflow: hidden;
+  /* Liste textes sauvegardés */
+  .saved-text-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  .saved-text-row { display: flex; border: 1px solid var(--line); background: var(--panel); }
+  .saved-text-row.active { border-color: var(--pink); }
+  .saved-text-pick {
+    flex: 1 1 auto;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    padding: 7px 9px;
+    font-size: 11px;
+    font-weight: 800;
   }
-  .gauge .track > i { display: block; width: 100%; height: 100%; background: var(--pink); transform-origin: bottom center; transform: scaleY(0); }
-  .gauge span { display: block; font-size: 8px; font-weight: 700; color: var(--muted); letter-spacing: 0.1em; margin-top: 2px; }
+  .saved-text-row.active .saved-text-pick { background: var(--pink); color: var(--bg); }
 
-  .bpm-box {
+  /* Grille fonds (8 Grunge + Caméra + 2 Vidéos) */
+  .fond-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; }
+  .fond-card {
+    display: flex;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    opacity: 0.45;
+  }
+  .fond-card.checked { opacity: 1; border-color: var(--text); }
+  .fond-card.current { opacity: 1; border-color: var(--pink); }
+  .fond-card.current .fond-main { background: var(--pink); color: var(--bg); font-weight: 900; }
+  .fond-main {
+    flex: 1 1 auto;
+    border: 0;
+    background: transparent;
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 7px;
-    padding-top: 7px;
-    border-top: 1px solid var(--line);
+    gap: 7px;
+    padding: 7px 8px;
+    font-size: 9px;
+    font-weight: 800;
+    text-align: left;
   }
-  .bpm-led { width: 16px; height: 16px; background: var(--ctrl); border: 1px solid var(--line); flex: 0 0 16px; }
-  .bpm-led.beat { background: var(--pink); border-color: var(--pink); }
-  .bpm-readout { display: flex; flex-direction: column; min-width: 62px; }
-  .bpm-readout strong { font-size: 20px; font-weight: 800; line-height: 1; color: var(--text); }
-  .bpm-sub { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
-  .bpm-sub small { font-size: 8px; font-weight: 700; color: var(--muted); letter-spacing: 0.08em; }
-  .bpm-conf { display: inline-flex; gap: 2px; }
-  .bpm-conf i { display: block; width: 6px; height: 6px; background: var(--ctrl); border: 1px solid var(--line); }
-  .bpm-conf i.on { background: var(--pink); border-color: var(--pink); }
-  .bpm-actions { display: flex; gap: 3px; margin-left: auto; }
-  .bpm-actions button { padding: 6px 6px; font-size: 9px; font-weight: 800; }
+  .swatch-dot { width: 14px; height: 14px; border: 1px solid var(--text); flex: 0 0 14px; }
+  .fond-tag {
+    font-size: 8px;
+    font-weight: 900;
+    padding: 2px 4px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--pink);
+  }
 
-  details.shortcuts { background: var(--bg); border: 1px solid var(--line); padding: 6px 8px; }
-  details.shortcuts summary { cursor: pointer; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; color: var(--muted); }
-  details.shortcuts p { margin: 6px 0 0; font-size: 9px; line-height: 1.7; color: var(--muted); }
-  details.shortcuts b { color: var(--text); }
-
-  footer {
-    display: none;
-    padding: 7px 12px;
-    background: var(--red);
-    border-top: 1px solid var(--line);
-    color: var(--text);
-    font-size: 11px;
-    font-weight: 700;
+  /* 3. COLONNE DROITE (340 px, 3 blocs uniquement) */
+  .col.right { overflow-y: auto; padding: 8px; gap: 8px; }
+  .right-block {
+    padding: 9px;
+    background: var(--bg);
+    border: 1px solid var(--line);
     flex: 0 0 auto;
   }
-  footer.visible { display: block; }
-  .hint { color: var(--muted); font-size: 9px; line-height: 1.45; margin: 5px 0 0; }
-  .hidden { display: none !important; }
-
-  /* Prévisualisation 16:9 + bouton pop-out fenêtre live sur le coin supérieur droit */
-  .preview-stage {
-    position: relative;
-    width: 100%;
-    background: var(--bg);
+  .right-block h3 {
+    margin: 0 0 7px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--pink);
   }
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+  }
+  .preview-head button { padding: 3px 7px; font-size: 9px; }
+  .preview-stage { position: relative; width: 100%; background: var(--bg); border: 1px solid var(--line); }
+  .preview-stage.preview-off #preview-canvas { display: none; }
+  .preview-stage.preview-off { min-height: 30px; }
+  #preview-canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--bg); }
   .live-pop-btn {
     position: absolute;
     top: 0;
@@ -806,266 +630,155 @@
     color: var(--text);
     border: 1px solid var(--pink);
     font-size: 9px;
-    font-weight: 800;
+    font-weight: 900;
     letter-spacing: 0.1em;
-    cursor: pointer;
   }
-  .live-pop-btn:hover {
-    background: var(--hover);
+  .live-pop-btn.live-on { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .live-pop-btn svg { width: 12px; height: 12px; }
+
+  /* Bloc FX LIVE (MANUEL) : grille 2×2 flèches directionnelles HOLD strict */
+  .fx-live-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .fx-live-btn {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 9px;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
     color: var(--text);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-align: left;
+    user-select: none;
+    touch-action: none;
   }
-  .live-pop-btn.live-on {
+  .fx-live-btn:hover { background: var(--hover); border-color: var(--muted); }
+  .fx-live-btn.held {
     background: var(--pink);
     border-color: var(--pink);
     color: var(--bg);
+    font-weight: 900;
   }
-  .live-pop-btn svg {
-    width: 12px;
-    height: 12px;
-    flex: 0 0 12px;
+  .fx-live-btn svg {
+    width: 11px;
+    height: 11px;
+    flex: 0 0 11px;
+    display: block;
   }
 
-  /* Indicateur temps réel CHILL / GROOVE / KICKS + barre DRUMS */
+  /* Bloc 2 : Slider Maître Énergie */
+  .energy-block { border-top: 2px solid var(--pink); }
+  .energy-scale-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 8px;
+    font-weight: 800;
+    color: var(--muted);
+    margin: 4px 0 8px;
+  }
+  .energy-slider { height: 10px !important; }
+  .energy-slider::-webkit-slider-thumb { width: 14px !important; height: 22px !important; }
   .vibe-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 7px;
-    padding: 5px 7px;
+    gap: 6px;
+    margin-top: 7px;
+    padding: 5px 6px;
     background: var(--panel);
     border: 1px solid var(--line);
   }
   .vibe-badge {
     font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    padding: 3px 7px;
+    font-weight: 900;
+    padding: 3px 6px;
     background: var(--ctrl);
     border: 1px solid var(--line);
     color: var(--muted);
-    white-space: nowrap;
+    min-width: 56px;
+    text-align: center;
   }
-  .vibe-badge.groove {
-    border-color: var(--text);
-    color: var(--text);
-  }
-  .vibe-badge.peak {
-    background: var(--pink);
-    border-color: var(--pink);
-    color: var(--bg);
-  }
-  .drum-meter {
-    flex: 1 1 auto;
-    height: 8px;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    overflow: hidden;
-  }
-  .drum-meter i {
-    display: block;
-    width: 100%;
-    height: 100%;
-    background: var(--pink);
-    transform-origin: left center;
-    transform: scaleX(0);
-  }
-  .drum-label {
-    font-size: 9px;
-    font-weight: 700;
-    color: var(--muted);
-    min-width: 68px;
-    text-align: right;
-    white-space: nowrap;
-  }
-  .overlay-chip img {
-    width: 100%;
-    height: 44px;
-    object-fit: cover;
-  }
+  .vibe-badge.groove { border-color: var(--text); color: var(--text); }
+  .vibe-badge.peak { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .drum-meter { flex: 1 1 auto; height: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+  .drum-meter i { display: block; width: 100%; height: 100%; background: var(--pink); transform-origin: left center; transform: scaleX(0); }
+  .drum-label { font-size: 8px; font-weight: 800; color: var(--muted); min-width: 60px; text-align: right; }
 
-  @media (max-width: 1200px) {
-    main { grid-template-columns: minmax(0, 1fr) 330px; }
-    .ap-grid { grid-template-columns: 1fr; }
-    .layer-split { grid-template-columns: 1fr; }
+  /* Bloc 3 : Audio & BPM */
+  .audio-name {
+    font-size: 9px;
+    color: var(--muted);
+    margin: 6px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .meter { height: 8px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; margin-bottom: 6px; }
+  .meter i { display: block; width: 100%; height: 100%; background: var(--pink); transform-origin: left center; transform: scaleX(0); }
+  .gauges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 7px; }
+  .gauge { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .gauge .track { width: 100%; height: 34px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+  .gauge .track i { display: block; width: 100%; height: 100%; background: var(--pink); transform-origin: bottom center; transform: scaleY(0); }
+  .gauge span { font-size: 8px; font-weight: 800; color: var(--muted); text-align: center; }
+
+  .bpm-box {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 7px;
+    padding: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+  .bpm-led { width: 10px; height: 10px; background: var(--ctrl); border: 1px solid var(--line); flex: 0 0 10px; }
+  .bpm-led.beat { background: var(--pink); border-color: var(--pink); }
+  .bpm-readout { display: flex; flex-direction: column; min-width: 52px; }
+  .bpm-readout strong { font-size: 16px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+  .bpm-sub { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+  .bpm-sub small { font-size: 8px; color: var(--muted); }
+  .bpm-conf { display: inline-flex; gap: 2px; }
+  .bpm-conf i { width: 5px; height: 5px; background: var(--ctrl); border: 1px solid var(--line); display: block; }
+  .bpm-conf i.on { background: var(--pink); border-color: var(--pink); }
+  .bpm-actions { display: flex; gap: 3px; margin-left: auto; }
+  .bpm-actions button { padding: 4px 6px; font-size: 9px; }
+
+  @media (max-width: 1120px) {
+    main { grid-template-columns: 205px minmax(0, 1fr) 300px; }
   }
 </style>
 </head>
 <body>
 <header>
-  <div class="mark">GOTHAM <span>VJ</span></div>
-  <span class="ver-badge">V1.0.0</span>
-  <div class="status-group">
-    <span class="status" id="peer-status">LIVE OFF</span>
-    <span class="status" id="sync-status">SYNC : INIT</span>
+  <div class="brand-row">
+    <div class="mark">GOTHAM <span>VJ</span></div>
+    <span class="ver-badge">V2.0</span>
+    <span class="mode-pill">100 % AUTOPILOT</span>
   </div>
-
-  <div class="dj-bar">
-    <span class="dj-label">DJ EN COURS</span>
-    <input id="dj-name-input" type="text" maxlength="80" placeholder="NOM DU DJ…" autocomplete="off" spellcheck="false">
-    <button type="button" id="dj-toggle-btn">AFFICHER</button>
-  </div>
+  <span class="sync-pill" id="sync-pill">SYNC INIT</span>
 </header>
 
 <main>
-  <!-- Colonne gauche : 2 panneaux 100 % indépendants -->
+  <!-- 1. COLONNE GAUCHE (230 px) : LES 6 CALQUES FIXES DU HAUT VERS LE BAS -->
   <section class="col left">
-    <div class="tabs-pane">
-      <nav class="tabs" id="tabs">
-        <button type="button" class="tab active" data-tab="autopilot">AUTOPILOT</button>
-        <button type="button" class="tab" data-tab="scenes">FONDS</button>
-        <button type="button" class="tab" data-tab="assets">ASSETS</button>
-        <button type="button" class="tab" data-tab="texte">TEXTE</button>
-        <button type="button" class="tab" data-tab="filtres">FILTRES &amp; OVERLAYS</button>
-        <button type="button" class="tab" data-tab="sets">SETS</button>
-      </nav>
-
-      <div class="tab-scroll">
-        <!-- Onglet 1 : AUTOPILOT (ouvert par défaut, zéro <select>) -->
-        <div class="tab-panel" id="panel-autopilot">
-          <div id="autopilot-studio"></div>
-        </div>
-
-        <!-- Onglet 2 : FONDS (GRUNGE 8 couleurs en overlay + CAMÉRA) -->
-        <div class="tab-panel hidden" id="panel-scenes">
-          <div id="scene-list" class="scene-list"></div>
-
-          <h3>PALETTE COULEUR GRUNGE (CALQUE OVERLAY)</h3>
-          <div id="grunge-palette" class="palette-grid"></div>
-          <label class="slider" style="margin-top:8px;">
-            <span class="slider-head"><span>INTENSITÉ COULEUR OVERLAY</span><output id="grunge-color-opacity-out">85 %</output></span>
-            <input id="grunge-color-opacity" type="range" min="0" max="100" step="1" value="85">
-          </label>
-
-          <h3>TRANSITION</h3>
-          <div class="row tight" id="transition-row"></div>
-
-          <h3>CAMÉRA</h3>
-          <div class="row nowrap">
-            <select id="camera-select"></select>
-            <button type="button" id="camera-allow" style="flex:0 0 auto;">AUTORISER CAMÉRA</button>
-          </div>
-        </div>
-
-        <!-- Onglet 3 : ASSETS (SYMBOLES vs CYBER & GRAFF) -->
-        <div class="tab-panel hidden" id="panel-assets">
-          <div class="asset-block">
-            <div class="row nowrap" style="justify-content:space-between; margin-bottom:6px;">
-              <h3 style="margin:0;">SYMBOLES (GRILLES 1 / 4 / 6 / 8 / 9)</h3>
-              <button type="button" id="reload-assets" style="flex:0 0 auto; padding:5px 9px; font-size:9px;">RECHARGER LES ASSETS</button>
-            </div>
-            <div id="symbol-grid" class="chip-grid"></div>
-            <div class="target-pill" id="sym-target-label">CIBLE SYMBOLE : —</div>
-            <div class="field-label">COULEUR</div>
-            <div class="row tight" id="sym-color-row"></div>
-            <div class="field-label">DISPOSITION (GRILLE)</div>
-            <div class="row tight" id="sym-layout-row"></div>
-            <div class="field-label">ANIMATION</div>
-            <div class="row tight" id="sym-anim-row"></div>
-          </div>
-
-          <div class="asset-block">
-            <h3 style="margin-top:0;">CYBER &amp; GRAFF (PLEIN CADRE DÉBORDANT · SANS GRILLE)</h3>
-            <div id="cg-grid" class="chip-grid"></div>
-            <div class="target-pill" id="cg-target-label">CIBLE CYBER &amp; GRAFF : —</div>
-            <div class="field-label">PLAN</div>
-            <div class="row tight" id="cg-plane-row"></div>
-            <div class="field-label">COULEUR</div>
-            <div class="row tight" id="cg-color-row"></div>
-            <div class="field-label">FUSION / MASQUE</div>
-            <div class="row tight" id="cg-blend-row"></div>
-            <div class="field-label">ANIMATION</div>
-            <div class="row tight" id="cg-anim-row"></div>
-          </div>
-        </div>
-
-        <!-- Onglet 4 : TEXTE ULTRA ÉPURÉ (CENTRÉ / GRILLES · PLEIN · ÉTIREMENT 1.8×) -->
-        <div class="tab-panel hidden" id="panel-texte">
-          <h3>TEXTE LIVE (CENTRÉ / GRILLES · PLEIN · ÉTIREMENT 1.8×)</h3>
-          <input id="text-input" class="text-input" type="text" maxlength="120" placeholder="TAPER UN TEXTE PUIS ENTRÉE…" autocomplete="off" spellcheck="false">
-
-          <div class="field-label">COULEUR</div>
-          <div class="row tight" id="text-color-row"></div>
-
-          <div class="field-label">DISPOSITION (GRILLE)</div>
-          <div class="row tight" id="text-layout-row"></div>
-
-          <div class="field-label">ANIMATION BPM</div>
-          <div class="row tight" id="text-anim-row"></div>
-
-          <div class="row" style="margin-top:10px;">
-            <button type="button" id="text-apply">APPLIQUER (ENTRÉE)</button>
-            <button type="button" id="text-clear">EFFACER</button>
-          </div>
-        </div>
-
-        <!-- Onglet 5 : FILTRES & OVERLAYS -->
-        <div class="tab-panel hidden" id="panel-filtres">
-          <div class="asset-block">
-            <h3 style="margin-top:0;">OVERLAYS GRUNGE (ASSETS/OVERLAY · 20 % ÉCRAN)</h3>
-            <div id="overlay-grid" class="chip-grid"></div>
-            <div class="field-label">ANIMATION OVERLAY SUR BEATS</div>
-            <div class="row tight" id="overlay-anim-row"></div>
-          </div>
-
-          <h3>PRESETS FILTRES</h3>
-          <div id="filter-presets" class="preset-list"></div>
-
-          <h3>PILE ACTIVE</h3>
-          <div id="filter-list" class="layer-list"></div>
-
-          <h3>TOUS LES FILTRES</h3>
-          <div class="row tight" id="filter-grid"></div>
-        </div>
-
-        <!-- Onglet 6 : SETS -->
-        <div class="tab-panel hidden" id="panel-sets">
-          <h3>SAUVEGARDER UN SET</h3>
-          <div class="row nowrap">
-            <input id="set-name" class="text-input" type="text" maxlength="40" placeholder="NOM DU SET…" autocomplete="off">
-            <button type="button" id="set-save" style="flex:0 0 auto;">SAUVER</button>
-          </div>
-
-          <h3>SETS (RACCOURCI MAJ+1..9)</h3>
-          <div id="set-list" class="set-list"></div>
-
-          <h3>EXPORT / IMPORT JSON</h3>
-          <div class="row">
-            <button type="button" id="set-export">EXPORTER</button>
-            <button type="button" id="set-import">IMPORTER</button>
-          </div>
-          <textarea id="set-io" class="io-box" placeholder="JSON DU SET (EXPORTER / IMPORTER)"></textarea>
-        </div>
-      </div>
-    </div>
-
-    <!-- PANNEAU BAS : CALQUES permanent avec icônes SVG façon Illustrator -->
-    <div class="layers-pane">
-      <div class="layer-head">
-        <h2>CALQUES (A Z E R T Y)</h2>
-        <div class="add-row" id="add-row">
-          <button type="button" data-add="symbole">+ SYMBOLE</button>
-          <button type="button" data-add="cyber-graff">+ CYBER / GRAFF</button>
-          <button type="button" data-add="texte">+ TEXTE</button>
-          <button type="button" data-add="filtre">+ FILTRE</button>
-        </div>
-      </div>
-
-      <div class="layer-split">
-        <div id="layer-list" class="layer-list"></div>
-        <div id="layer-panel" class="layer-panel"></div>
-      </div>
-    </div>
+    <div class="left-rail" id="left-rail"></div>
   </section>
 
-  <!-- Colonne droite (~365 px, sans bloc Maîtres) -->
+  <!-- 2. COLONNE DU MILIEU (1fr) : VUE GÉNÉRALE AUTOPILOT & PRESETS OU VUE CALQUE + BOUTON × -->
+  <section class="col center" id="center-pane"></section>
+
+  <!-- 3. COLONNE DROITE (340 px) : 3 BLOCS UNIQUEMENT -->
   <section class="col right">
-    <!-- 1. Prévisualisation live + bouton pop-out fenêtre live sur son coin supérieur droit -->
+    <!-- BLOC 1 : APERÇU LIVE 16:9 + POP-OUT FENÊTRE LIVE [L] -->
     <div class="right-block">
       <div class="preview-head">
         <span>APERÇU LIVE</span>
         <button type="button" id="preview-toggle">APERÇU ON</button>
       </div>
-      <div class="preview-stage">
+      <div class="preview-stage" id="preview-stage">
         <canvas id="preview-canvas" width="256" height="144"></canvas>
         <button type="button" id="open-live-btn" class="live-pop-btn" title="OUVRIR FENÊTRE LIVE PLEIN ÉCRAN [L]">
           <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -1078,69 +791,91 @@
       </div>
     </div>
 
-    <!-- 2. Raccourci compact AUTOPILOT -->
-    <div class="right-block auto-hero">
-      <div class="row nowrap" style="margin-bottom:5px;">
-        <button type="button" id="auto-master" class="auto-master-btn" style="flex:1;">AUTOPILOT OFF [NUM 0]</button>
-        <button type="button" id="auto-skip-quick" style="flex:0 0 auto; padding:9px 8px; font-size:9px; font-weight:800;">SKIP</button>
+    <!-- BLOC 2 : FX LIVE (MANUEL · FLÈCHES DIRECTIONNELLES · HOLD STRICT) -->
+    <div class="right-block">
+      <h3>FX LIVE (MANUEL)</h3>
+      <div class="fx-live-grid" id="fx-live-grid">
+        <button type="button" class="fx-live-btn" data-manual-fx="flash" title="MAINTENIR FLÈCHE HAUT [▲]">
+          <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="6,1 11,10 1,10"></polygon></svg>
+          <span>FLASH ROSE</span>
+        </button>
+        <button type="button" class="fx-live-btn" data-manual-fx="flashWhite" title="MAINTENIR FLÈCHE DROITE [▶]">
+          <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="2,1 11,6 2,11"></polygon></svg>
+          <span>FLASH BLANC</span>
+        </button>
+        <button type="button" class="fx-live-btn" data-manual-fx="glitchCut" title="MAINTENIR FLÈCHE BAS [▼]">
+          <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="1,2 11,2 6,11"></polygon></svg>
+          <span>GLITCH</span>
+        </button>
+        <button type="button" class="fx-live-btn" data-manual-fx="invert" title="MAINTENIR FLÈCHE GAUCHE [◀]">
+          <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="10,1 1,6 10,11"></polygon></svg>
+          <span>INVERT</span>
+        </button>
       </div>
-      <div class="pillar-row">
-        <button type="button" id="auto-quick-fonds">FOND</button>
-        <button type="button" id="auto-quick-sym">SYM</button>
-        <button type="button" id="auto-quick-cg">CYBER</button>
-        <button type="button" id="auto-quick-fx">FX</button>
-      </div>
-      <div class="ap-progress" title="CADENCE AVANT LE PROCHAIN SWITCH AUTOPILOT"><i id="ap-progress-fill"></i></div>
     </div>
 
-    <!-- 3. RACK FX · NUMPAD 1–9 (Flashs en OVERLAY) -->
-    <div class="right-block">
-      <h3>RACK FX · NUMPAD 1–9 (OVERLAY)</h3>
-      <div class="fx-grid" id="fx-rack"></div>
-      <p class="hint">MAINTENIR PAD OU NUM 1–9 · COIN [A] = AUTORISÉ EN AUTOPILOT FX.</p>
+    <!-- BLOC 3 : SLIDER MAÎTRE D'ÉNERGIE + AUTO ÉNERGIE + CHILL/GROOVE/KICKS -->
+    <div class="right-block energy-block">
+      <h3>ÉNERGIE MAÎTRE</h3>
+      <label class="slider" style="margin-top:0;">
+        <span class="slider-head">
+          <span>NIVEAU GLOBAL</span>
+          <output id="energy-out">50 % · CROISIÈRE</output>
+        </span>
+        <input id="energy-slider" class="energy-slider" type="range" min="0" max="100" step="1" value="50">
+      </label>
+      <div class="energy-scale-labels">
+        <span>0 % CALME</span>
+        <span>50 % CROISIÈRE</span>
+        <span>100 % ÉNERGIQUE</span>
+      </div>
+      <button type="button" id="auto-energy-btn" style="width:100%;">AUTO ÉNERGIE : ON</button>
+      <div class="vibe-bar">
+        <span class="vibe-badge" id="vibe-badge">CHILL</span>
+        <div class="drum-meter"><i id="drum-fill"></i></div>
+        <span class="drum-label" id="drum-pct">DRUMS 0 %</span>
+      </div>
     </div>
 
-    <!-- 4. AUDIO, AGC & BPM -->
+    <!-- BLOC 4 : AUDIO (MP3 / CARTE SON / AUDIO PC) & BPM -->
     <div class="right-block">
-      <h3>AUDIO, AGC &amp; BPM</h3>
-      <div class="row" style="margin-bottom:5px;">
-        <button type="button" id="audio-mode-file" class="active">FICHIER</button>
-        <button type="button" id="audio-mode-mic">MICRO</button>
+      <h3>AUDIO &amp; BPM</h3>
+      <div class="btn-grid-3" style="margin-bottom:6px;">
+        <button type="button" id="audio-mode-file">MP3</button>
+        <button type="button" id="audio-mode-mic" class="active">CARTE SON</button>
+        <button type="button" id="audio-mode-system">AUDIO PC</button>
       </div>
 
-      <div id="audio-file-controls">
+      <div id="audio-file-controls" class="hidden">
         <div class="row nowrap">
-          <button type="button" id="load-audio" style="font-size:10px; white-space:nowrap;">MP3</button>
-          <button type="button" id="play" style="font-size:10px;">PLAY</button>
-          <button type="button" id="loop" style="font-size:10px;" aria-pressed="true">BOUCLE</button>
+          <button type="button" id="load-audio" style="flex:1;">CHARGER</button>
+          <button type="button" id="play" style="flex:1;" title="PLAY / PAUSE [ESPACE]">PLAY</button>
+          <button type="button" id="loop" style="flex:1;">BOUCLE</button>
         </div>
-        <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.ogg,audio/*" hidden>
+        <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac,audio/*" hidden>
       </div>
 
-      <div id="audio-mic-controls" class="hidden">
+      <div id="audio-mic-controls">
         <div class="row nowrap">
-          <select id="mic-select"></select>
+          <select id="audio-device-select"></select>
           <button type="button" id="mic-toggle" style="flex:0 0 auto;">ACTIVER</button>
         </div>
       </div>
 
-      <p class="audio-name" id="audio-name">AUCUN FICHIER</p>
+      <div id="audio-system-controls" class="hidden">
+        <button type="button" id="system-toggle" style="width:100%;">ACTIVER AUDIO PC</button>
+      </div>
 
-      <div class="meter"><i id="level-bar"></i></div>
+      <p class="audio-name" id="audio-name">ENTRÉE AUDIO ARRÊTÉE</p>
+
+      <div class="meter" title="RMS GLOBAL (FFT 1024 · 48 KHZ)"><i id="level-bar"></i></div>
       <div class="gauges">
-        <div class="gauge"><div class="track"><i id="gauge-bass"></i></div><span>GRAVES</span></div>
-        <div class="gauge"><div class="track"><i id="gauge-mid"></i></div><span>MÉDIUMS</span></div>
-        <div class="gauge"><div class="track"><i id="gauge-high"></i></div><span>AIGUS</span></div>
+        <div class="gauge"><div class="track"><i id="gauge-bass"></i></div><span>&lt; 250 HZ</span></div>
+        <div class="gauge"><div class="track"><i id="gauge-mid"></i></div><span>250–4 KHZ</span></div>
+        <div class="gauge"><div class="track"><i id="gauge-high"></i></div><span>&gt; 4 KHZ</span></div>
       </div>
 
-      <div class="row" style="margin-bottom:5px;">
-        <button type="button" id="audio-agc">GAIN AUTO (AGC)</button>
-      </div>
-
-      <label class="slider">
-        <span class="slider-head"><span>INTENSITÉ</span><output id="reactivity-out">75</output></span>
-        <input id="reactivity" type="range" min="0" max="100" step="1" value="75">
-      </label>
+      <button type="button" id="audio-agc" style="width:100%;">GAIN AUTO (AGC)</button>
 
       <div class="bpm-box">
         <div class="bpm-led" id="bpm-led"></div>
@@ -1159,27 +894,9 @@
         </div>
       </div>
     </div>
-
-    <!-- 5. RACCOURCIS CLAVIER (replié par défaut) -->
-    <details class="shortcuts">
-      <summary>RACCOURCIS CLAVIER (AZERTY + NUMPAD)</summary>
-      <p>
-        <b>L</b> : OUVRIR FENÊTRE LIVE PLEIN ÉCRAN<br>
-        <b>&amp; / É</b> (1–2) : GRUNGE / CAMÉRA<br>
-        <b>" ' ( - È _</b> (3–8) : COULEURS PALETTE GRUNGE<br>
-        <b>MAJ+1..9</b> : CHARGER SETS 1 À 9<br>
-        <b>NUM 1..9</b> (MAINTENIR) : 9 FX PADS OVERLAY<br>
-        <b>NUM 0</b> : AUTOPILOT ON/OFF · <b>NUM +</b> : FLASH ROSE<br>
-        <b>A Z E R T Y</b> : AFFICHER/MASQUER CALQUES 1 À 6<br>
-        <b>0</b> : MASQUER / RÉAFFICHER TOUS LES CALQUES<br>
-        <b>ESPACE</b> : PLAY/PAUSE · <b>M</b> : TAP BPM · <b>G</b> : FUSION<br>
-        <b>SUPPR</b> : SUPPRIMER LE CALQUE · <b>ÉCHAP</b> : QUITTER UN CHAMP
-      </p>
-    </details>
   </section>
 </main>
 
-<footer id="banner"></footer>
 <div id="audio-host" hidden></div>
 
 <script src="js/core/state.js"></script>
@@ -1192,9 +909,11 @@
 <script src="js/core/audio/bpm.js"></script>
 <script src="js/core/audio/file-module.js"></script>
 <script src="js/core/audio/mic-module.js"></script>
+<script src="js/core/audio/system-module.js"></script>
 <script src="js/core/scenes.js"></script>
 <script src="js/scenes/grunge-fond.js"></script>
 <script src="js/scenes/camera.js"></script>
+<script src="js/scenes/video-fond.js"></script>
 <script src="js/core/render-utils.js"></script>
 <script src="js/ui/controller-state.js"></script>
 <script src="js/ui/controller-layers.js"></script>

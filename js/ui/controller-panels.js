@@ -1,7 +1,9 @@
 /**
- * GOTHAM VJ — contrôleur : 6 onglets (AUTOPILOT, FONDS, ASSETS, TEXTE, FILTRES, SETS),
- * Rack 9 FX Pads (flashs OVERLAY), palette 8 couleurs GRUNGE et mini-aperçu fidèle.
- * Zéro `<select>` dans l'onglet AUTOPILOT.
+ * GOTHAM VJ — V2.0 : colonne du milieu (Vue Générale Autopilot & Presets + 6 Vues Calques
+ * avec bouton `×` et encadré `AUTOPILOT DU CALQUE`) + aperçu 16:9 anti-conflit caméra Windows.
+ *
+ * Zéro `<select>` dans les réglages des calques et dans la vue générale
+ * (seule exception matérielle : `#camera-select` dans l'onglet FOND).
  */
 (function (GVJ) {
   'use strict';
@@ -9,21 +11,11 @@
   const C = GVJ.Ctrl;
   const $ = C.$;
 
-  // --- Onglets -------------------------------------------------------------
+  let renderedViewKey = '__INIT__';
 
-  function showTab(name) {
-    C.activeTab = name;
-    for (const tab of document.querySelectorAll('.tab')) {
-      tab.classList.toggle('active', tab.getAttribute('data-tab') === name);
-    }
-    for (const panel of document.querySelectorAll('.tab-panel')) {
-      panel.classList.toggle('hidden', panel.id !== 'panel-' + name);
-    }
-  }
+  // --- Helpers de construction UI plats (100 % MAJUSCULES, zéro glow) ------
 
-  // --- Onglet 1 : AUTOPILOT (zéro <select>, 4 presets + modulation + 4 piliers) ---
-
-  function makeBeatStrip(id, values, onClick) {
+  function makeBeatStrip(id, values, activeVal, onClick) {
     const strip = document.createElement('div');
     strip.className = 'beat-strip';
     strip.id = id;
@@ -32,13 +24,14 @@
       btn.type = 'button';
       btn.dataset.val = String(n);
       btn.textContent = n + 'B';
+      btn.classList.toggle('active', n === activeVal);
       btn.addEventListener('click', () => onClick(n));
       strip.appendChild(btn);
     }
     return strip;
   }
 
-  function makeApSlider(id, label, min, max, step, unit, onInput) {
+  function makeSlider(id, label, value, min, max, step, format, onInput) {
     const wrap = document.createElement('label');
     wrap.className = 'slider';
     const head = document.createElement('span');
@@ -47,6 +40,7 @@
     name.textContent = label;
     const out = document.createElement('output');
     out.id = id + '-out';
+    out.textContent = format(value);
     head.appendChild(name);
     head.appendChild(out);
 
@@ -56,614 +50,1276 @@
     input.min = String(min);
     input.max = String(max);
     input.step = String(step);
+    input.value = String(value);
     input.addEventListener('input', () => {
       const v = Number(input.value);
-      out.textContent = (unit === '±%' ? '±' + v + ' %' : v + ' %');
+      out.textContent = format(v);
       onInput(v);
     });
-
     wrap.appendChild(head);
     wrap.appendChild(input);
     return wrap;
   }
 
-  function makeToggleBtn(id, label, onClick) {
+  function makeToggle(id, label, active, onClick) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = id;
+    btn.className = 'toggle-btn';
     btn.textContent = label;
-    btn.style.fontSize = '9px';
-    btn.style.padding = '5px 7px';
+    btn.classList.toggle('active', Boolean(active));
     btn.addEventListener('click', onClick);
     return btn;
   }
 
-  function buildAutopilotStudio() {
-    const root = $('autopilot-studio');
-    if (!root) return;
-    root.textContent = '';
+  function makeSectionTitle(text, rightNodes) {
+    const head = document.createElement('div');
+    head.className = 'sec-head';
+    const h = document.createElement('h3');
+    h.textContent = text;
+    head.appendChild(h);
+    if (rightNodes && rightNodes.length) {
+      const actions = document.createElement('div');
+      actions.className = 'row tight';
+      for (const n of rightNodes) actions.appendChild(n);
+      head.appendChild(actions);
+    }
+    return head;
+  }
 
-    // A. Bandeau Maître & 4 Presets
-    const banner = document.createElement('div');
-    banner.className = 'ap-banner';
+  function makeLayerHeader(layerId) {
+    const head = document.createElement('div');
+    head.className = 'center-head';
+    const title = document.createElement('h2');
+    title.textContent = GVJ.LAYER_LABELS[layerId];
+    head.appendChild(title);
 
-    const topRow = document.createElement('div');
-    topRow.className = 'row nowrap';
-    topRow.style.marginBottom = '6px';
+    const right = document.createElement('div');
+    right.className = 'row tight';
 
-    const masterBtn = document.createElement('button');
-    masterBtn.type = 'button';
-    masterBtn.id = 'ap-studio-master';
-    masterBtn.className = 'auto-master-btn';
-    masterBtn.style.flex = '1';
-    masterBtn.textContent = 'AUTOPILOT OFF [NUM 0]';
-    masterBtn.addEventListener('click', () => {
-      const next = !C.state.master.autopilot.on;
-      C.resetAutopilotCounters();
-      C.commit({ master: { autopilot: { on: next } } });
+    if (layerId !== 'fond') {
+      const en = Boolean(C.state.layers[layerId].enabled);
+      const tgl = document.createElement('button');
+      tgl.type = 'button';
+      tgl.id = 'view-layer-enabled';
+      tgl.textContent = en ? 'CALQUE ON' : 'CALQUE OFF';
+      tgl.classList.toggle('active', en);
+      tgl.addEventListener('click', () => C.toggleLayerEnabled(layerId));
+      right.appendChild(tgl);
+    }
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'close-layer-btn';
+    closeBtn.className = 'close-btn';
+    closeBtn.title = 'REVENIR À LA VUE GÉNÉRALE AUTOPILOT & PRESETS [ÉCHAP]';
+    closeBtn.innerHTML = C.Icons.CLOSE_SVG;
+    closeBtn.addEventListener('click', () => C.closeLayerView());
+    right.appendChild(closeBtn);
+
+    head.appendChild(right);
+    return head;
+  }
+
+  function makeAutoBox(title) {
+    const box = document.createElement('div');
+    box.className = 'auto-box';
+    const h = document.createElement('div');
+    h.className = 'auto-box-title';
+    h.textContent = title || 'AUTOPILOT DU CALQUE';
+    box.appendChild(h);
+    return box;
+  }
+
+  function makeChoiceRow(id, items, activeId, onPick, gridClass) {
+    const row = document.createElement('div');
+    row.className = gridClass || 'row tight';
+    row.id = id;
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.choice = item.id;
+      btn.textContent = item.label;
+      btn.classList.toggle('active', item.id === activeId);
+      btn.addEventListener('click', () => onPick(item.id));
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
+  function makeLayoutRow(id, activeLayout, onPick) {
+    const row = document.createElement('div');
+    row.className = 'row tight';
+    row.id = id;
+    for (const lid of GVJ.LAYOUTS) {
+      const btn = C.Icons.makeIconBtn(C.Icons.LAYOUT_SVGS[lid], GVJ.LAYOUT_LABELS[lid], 'GRILLE ' + GVJ.LAYOUT_LABELS[lid], false);
+      btn.dataset.choice = lid;
+      btn.classList.toggle('active', lid === activeLayout);
+      btn.addEventListener('click', () => onPick(lid));
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
+  function makeAnimRow(id, animIds, activeAnim, onPick) {
+    const row = document.createElement('div');
+    row.className = 'row tight';
+    row.id = id;
+    for (const aid of animIds) {
+      const btn = C.Icons.makeIconBtn(C.Icons.ANIM_SVGS[aid] || '', GVJ.ANIM_LABELS[aid], GVJ.ANIM_LABELS[aid], true);
+      btn.dataset.choice = aid;
+      btn.classList.toggle('active', aid === activeAnim);
+      btn.addEventListener('click', () => onPick(aid));
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
+  function makeAssetPoolGrid(layerId, assetType, isOverlay) {
+    const grid = document.createElement('div');
+    grid.className = 'chip-grid';
+    grid.id = 'pool-grid-' + layerId;
+    const entries = C.assets.list(assetType);
+    if (!entries.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = 'AUCUN ASSET — LANCER TOOLS/FETCH-ASSETS.PS1';
+      grid.appendChild(empty);
+      return grid;
+    }
+
+    const activeAsset = C.state.layers[layerId].asset;
+    entries.forEach((entry, idx) => {
+      const checked = C.isDynamicChecked(layerId, entry.id);
+      const wrap = document.createElement('div');
+      wrap.className = 'chip-wrap';
+
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip' + (isOverlay ? ' overlay-chip' : '');
+      chip.dataset.asset = entry.id;
+      chip.classList.toggle('checked', checked);
+      chip.classList.toggle('current', activeAsset === entry.id);
+      chip.title = entry.name.toUpperCase() + ' (CLIC = COCHER/DÉCOCHER POUR AUTOPILOT)';
+
+      const info = C.assets.info(entry.id);
+      if (!isOverlay && info.alpha && info.dark) chip.classList.add('dark');
+
+      const img = C.assets.image(entry.id);
+      if (img || isOverlay) {
+        const thumb = document.createElement('img');
+        thumb.src = encodeURI(entry.file);
+        thumb.alt = entry.name;
+        chip.appendChild(thumb);
+      } else {
+        const missing = document.createElement('span');
+        missing.className = 'chip-missing';
+        missing.textContent = '?';
+        chip.appendChild(missing);
+      }
+
+      const cap = document.createElement('span');
+      cap.className = 'chip-label';
+      if (isOverlay) {
+        cap.textContent = 'OV ' + String(idx + 1).padStart(2, '0');
+      } else {
+        const base = entry.name.replace(/\.(png|jpg|jpeg|webp)$/i, '').replace(/^GTHM_/, '').replace(/_/g, ' ');
+        cap.textContent =
+          entry.type === 'graff' && /^\d+$/.test(base)
+            ? 'G' + base.padStart(2, '0')
+            : /^\d+$/.test(base)
+              ? base.padStart(2, '0')
+              : base;
+      }
+      chip.appendChild(cap);
+
+      chip.addEventListener('click', () => C.toggleDynamicPool(layerId, entry.id));
+
+      // Petit bouton coin supérieur droit pour forcer l'aperçu immédiat de cet asset
+      const nowBtn = document.createElement('button');
+      nowBtn.type = 'button';
+      nowBtn.className = 'chip-now';
+      nowBtn.textContent = '▶';
+      nowBtn.title = 'AFFICHER MAINTENANT';
+      nowBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const patch = { layers: {} };
+        patch.layers[layerId] = { asset: entry.id, enabled: true };
+        C.commit(patch);
+      });
+
+      wrap.appendChild(chip);
+      wrap.appendChild(nowBtn);
+      grid.appendChild(wrap);
     });
+
+    return grid;
+  }
+
+  // --- VUE 0 : VUE GÉNÉRALE AUTOPILOT & PRESETS ----------------------------
+
+  function buildGeneralView(container) {
+    const head = document.createElement('div');
+    head.className = 'center-head';
+    const h2 = document.createElement('h2');
+    h2.textContent = 'AUTOPILOT & PRESETS';
+    const badge = document.createElement('span');
+    badge.className = 'active-preset-pill';
+    badge.id = 'active-preset-pill';
+    badge.textContent = C.state.activePreset ? 'ACTIF : ' + C.state.activePreset : 'MODE PERSONNALISÉ';
+    head.appendChild(h2);
+    head.appendChild(badge);
+    container.appendChild(head);
+
+    const body = document.createElement('div');
+    body.className = 'center-scroll';
+
+    // SECTION 1 — PRESETS D'AUTOPILOTAGE (cœur de la vue générale)
+    const sec1 = document.createElement('div');
+    sec1.className = 'panel-card highlight-top';
+    sec1.appendChild(makeSectionTitle("PRESETS D'AUTOPILOTAGE (ÉTAT COMPLET)"));
+
+    const saveRow = document.createElement('div');
+    saveRow.className = 'row nowrap';
+    saveRow.style.marginBottom = '10px';
+    const nameIn = document.createElement('input');
+    nameIn.type = 'text';
+    nameIn.id = 'preset-name-input';
+    nameIn.className = 'text-input';
+    nameIn.maxLength = 40;
+    nameIn.placeholder = 'NOM DU PRESET…';
+    nameIn.autocomplete = 'off';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.id = 'preset-save-btn';
+    saveBtn.className = 'btn-pink';
+    saveBtn.style.flex = '0 0 auto';
+    saveBtn.textContent = 'ENREGISTRER PRESET';
+    const doSave = () => {
+      C.savePreset(nameIn.value);
+      nameIn.value = '';
+      C.render(true);
+    };
+    saveBtn.addEventListener('click', doSave);
+    nameIn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        doSave();
+      }
+    });
+    saveRow.appendChild(nameIn);
+    saveRow.appendChild(saveBtn);
+    sec1.appendChild(saveRow);
+
+    const presetGrid = document.createElement('div');
+    presetGrid.className = 'preset-grid';
+    presetGrid.id = 'preset-grid';
+
+    const presets = GVJ.loadPresets();
+    for (const preset of presets) {
+      const card = document.createElement('div');
+      card.className = 'preset-card';
+      card.classList.toggle('active', C.state.activePreset === preset.name);
+
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'preset-load';
+      loadBtn.dataset.presetId = preset.id;
+      const pName = document.createElement('strong');
+      pName.textContent = preset.name;
+      const pMeta = document.createElement('span');
+      const eVal = typeof preset.state.energy === 'number' ? preset.state.energy : 50;
+      pMeta.textContent = 'ÉNERGIE ' + eVal + ' % · ' + (preset.state.autoEnergy !== false ? 'AUTO' : 'MANUEL');
+      loadBtn.appendChild(pName);
+      loadBtn.appendChild(pMeta);
+      loadBtn.addEventListener('click', () => C.loadPreset(preset.id));
+
+      const updBtn = document.createElement('button');
+      updBtn.type = 'button';
+      updBtn.className = 'preset-upd';
+      updBtn.textContent = 'MÀJ';
+      updBtn.title = 'ÉCRASER CE PRESET AVEC LES RÉGLAGES ACTUELS';
+      updBtn.addEventListener('click', () => {
+        C.updatePreset(preset.id);
+        C.render(true);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'preset-del';
+      delBtn.title = 'SUPPRIMER CE PRESET';
+      delBtn.innerHTML = C.Icons.TRASH_SVG;
+      delBtn.addEventListener('click', () => C.deletePreset(preset.id));
+
+      card.appendChild(loadBtn);
+      card.appendChild(updBtn);
+      card.appendChild(delBtn);
+      presetGrid.appendChild(card);
+    }
+    sec1.appendChild(presetGrid);
+    body.appendChild(sec1);
+
+    // SECTION 2 — PARAMÈTRES TRÈS GÉNÉRAUX DE L'AUTOPILOTAGE
+    const sec2 = document.createElement('div');
+    sec2.className = 'panel-card';
+    sec2.appendChild(makeSectionTitle("PARAMÈTRES GÉNÉRAUX DE L'AUTOPILOTAGE"));
 
     const skipBtn = document.createElement('button');
     skipBtn.type = 'button';
-    skipBtn.id = 'ap-skip-now';
-    skipBtn.style.flex = '0 0 auto';
-    skipBtn.style.padding = '9px 12px';
-    skipBtn.style.borderColor = '#FF1AAC';
-    skipBtn.textContent = 'SKIP MAINTENANT';
+    skipBtn.id = 'gen-skip-btn';
+    skipBtn.className = 'btn-wide-pink';
+    skipBtn.textContent = 'SKIP MAINTENANT (FORCER UN CYCLE GLOBAL)';
     skipBtn.addEventListener('click', () => C.skipNow());
+    sec2.appendChild(skipBtn);
 
-    topRow.appendChild(masterBtn);
-    topRow.appendChild(skipBtn);
-    banner.appendChild(topRow);
+    const slGrid = document.createElement('div');
+    slGrid.className = 'two-col';
+    slGrid.style.marginTop = '10px';
+    slGrid.appendChild(
+      makeSlider(
+        'gen-amplitude',
+        'AMPLITUDE ANIMATIONS',
+        C.state.general.amplitude,
+        0,
+        150,
+        5,
+        (v) => v + ' %',
+        (v) => C.commit({ general: { amplitude: v } }),
+      ),
+    );
+    slGrid.appendChild(
+      makeSlider(
+        'gen-drop-sens',
+        'SENSIBILITÉ AUX DROPS',
+        C.state.general.dropSens,
+        0,
+        100,
+        1,
+        (v) => v + ' %',
+        (v) => C.commit({ general: { dropSens: v } }),
+      ),
+    );
+    sec2.appendChild(slGrid);
 
-    const prog = document.createElement('div');
-    prog.className = 'ap-progress';
-    prog.style.marginBottom = '7px';
-    const progFill = document.createElement('i');
-    progFill.id = 'ap-studio-progress';
-    prog.appendChild(progFill);
-    banner.appendChild(prog);
+    const tRow = document.createElement('div');
+    tRow.className = 'row tight';
+    tRow.style.marginTop = '10px';
+    tRow.appendChild(
+      makeToggle('gen-silent-clock', 'HORLOGE AUTONOME SI SILENCE', C.state.general.silentClock, () =>
+        C.commit({ general: { silentClock: !C.state.general.silentClock } }),
+      ),
+    );
+    tRow.appendChild(
+      makeToggle('gen-dual-cam', 'APERÇU CAM DOUBLE FLUX', C.state.general.dualCamPreview, () =>
+        C.commit({ general: { dualCamPreview: !C.state.general.dualCamPreview } }),
+      ),
+    );
+    sec2.appendChild(tRow);
 
-    // Indicateur temps réel CHILL / GROOVE / KICKS + mini barre DRUMS
-    const vibeRow = document.createElement('div');
-    vibeRow.className = 'vibe-bar';
-    const vibeLbl = document.createElement('span');
-    vibeLbl.className = 'vibe-badge';
-    vibeLbl.id = 'ap-vibe-badge';
-    vibeLbl.textContent = 'AMBIANCE : CHILL';
-    const drumMeter = document.createElement('div');
-    drumMeter.className = 'drum-meter';
-    const drumFill = document.createElement('i');
-    drumFill.id = 'ap-drum-fill';
-    drumMeter.appendChild(drumFill);
-    const drumTxt = document.createElement('span');
-    drumTxt.className = 'drum-label';
-    drumTxt.id = 'ap-drum-pct';
-    drumTxt.textContent = 'DRUMS 0 %';
-    vibeRow.appendChild(vibeLbl);
-    vibeRow.appendChild(drumMeter);
-    vibeRow.appendChild(drumTxt);
-    banner.appendChild(vibeRow);
+    const hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent =
+      'CLIQUER UN DES 6 CALQUES À GAUCHE POUR OUVRIR SES OPTIONS ET SON POOL COCHABLE · GLISSER-DÉPOSER POUR RÉORDONNER.';
+    sec2.appendChild(hint);
 
-    const presetRow = document.createElement('div');
-    presetRow.className = 'row tight';
-    presetRow.id = 'ap-preset-row';
-    for (const key of ['calme', 'club', 'energie', 'chaos']) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.dataset.preset = key;
-      btn.textContent = GVJ.AUTOPILOT_PRESETS[key].label;
-      btn.style.flex = '1 1 auto';
-      btn.addEventListener('click', () => C.applyAutopilotPreset(key));
-      presetRow.appendChild(btn);
-    }
-    banner.appendChild(presetRow);
+    body.appendChild(sec2);
+    container.appendChild(body);
+  }
 
-    const modeRow = document.createElement('div');
-    modeRow.className = 'row tight';
-    modeRow.style.marginTop = '6px';
-    const adaptBtn = makeToggleBtn('ap-adapt-vibe', 'ADAPTATION CHILL / KICKS', () => {
-      C.commit({ master: { autopilot: { adaptVibe: !C.state.master.autopilot.adaptVibe } } });
-    });
-    adaptBtn.style.flex = '1 1 auto';
-    const silentBtn = makeToggleBtn('ap-silent-clock', 'HORLOGE AUTONOME SI SILENCE', () => {
-      C.commit({ master: { autopilot: { silentClock: !C.state.master.autopilot.silentClock } } });
-    });
-    silentBtn.style.flex = '1 1 auto';
-    modeRow.appendChild(adaptBtn);
-    modeRow.appendChild(silentBtn);
-    banner.appendChild(modeRow);
-    root.appendChild(banner);
+  // --- VUE 1 : FILTRES (Filtres + Mosaïque 1/2/3 + Rack 9 FX Pads) ---------
 
-    const grid = document.createElement('div');
-    grid.className = 'ap-grid';
+  function buildFiltresView(container) {
+    const fl = C.state.layers.filtres;
+    container.appendChild(makeLayerHeader('filtres'));
+    const body = document.createElement('div');
+    body.className = 'center-scroll';
 
-    // B. Modulation temps réel autour des réglages manuels de base
-    const modCard = document.createElement('div');
-    modCard.className = 'ap-card full';
-    const modHead = document.createElement('div');
-    modHead.className = 'ap-card-head';
-    const modTitle = document.createElement('h3');
-    modTitle.textContent = 'MODULATION SUR TES RÉGLAGES DE BASE (SANS ÉCRASER TES SLIDERS)';
-    modHead.appendChild(modTitle);
-    modCard.appendChild(modHead);
-
-    const modGrid = document.createElement('div');
-    modGrid.className = 'inspector-grid';
-    modGrid.appendChild(
-      makeApSlider('ap-mod-opacity', 'JEU OPACITÉ (± %)', 0, 50, 1, '±%', (v) =>
-        C.commit({ master: { autopilot: { modOpacity: v } } }),
+    // Encadré AUTOPILOT DU CALQUE
+    const autoBox = makeAutoBox('AUTOPILOT · FILTRES & RACK FX');
+    const row1 = document.createElement('div');
+    row1.className = 'row tight';
+    row1.appendChild(
+      makeToggle('fl-auto-on', 'AUTO FILTRES', fl.auto.on, () =>
+        C.commit({ layers: { filtres: { auto: { on: !C.state.layers.filtres.auto.on } } } }),
       ),
     );
-    modGrid.appendChild(
-      makeApSlider('ap-mod-scale', 'JEU ÉCHELLE (± %)', 0, 60, 1, '±%', (v) =>
-        C.commit({ master: { autopilot: { modScale: v } } }),
-      ),
-    );
-    modGrid.appendChild(
-      makeApSlider('ap-mod-motion', 'JEU MOUVEMENT / ROTATION', 0, 100, 1, '%', (v) =>
-        C.commit({ master: { autopilot: { modMotion: v } } }),
-      ),
-    );
-    modGrid.appendChild(
-      makeApSlider('ap-drop-sens', 'SENSIBILITÉ AUX DROPS', 0, 100, 1, '%', (v) =>
-        C.commit({ master: { autopilot: { dropSens: v } } }),
-      ),
-    );
-    modCard.appendChild(modGrid);
-    grid.appendChild(modCard);
-
-    // C. Pilier 1 — FOND & PALETTE COULEURS
-    const cFonds = document.createElement('div');
-    cFonds.className = 'ap-card';
-    const hFonds = document.createElement('div');
-    hFonds.className = 'ap-card-head';
-    const tFonds = document.createElement('h3');
-    tFonds.textContent = '1 · FOND & PALETTE COULEURS';
-    hFonds.appendChild(tFonds);
-    hFonds.appendChild(
-      makeToggleBtn('ap-p-fonds', 'AUTO COULEURS', () => {
-        const next = !C.state.master.autopilot.fonds;
-        C.commit({ master: { autopilot: { fonds: next } } });
-      }),
-    );
-    cFonds.appendChild(hFonds);
-    cFonds.appendChild(
-      makeBeatStrip('ap-fonds-beats', GVJ.FONDS_BEATS, (n) =>
-        C.commit({ master: { autopilot: { fondsEveryBeats: n } } }),
-      ),
-    );
-    const fOpts = document.createElement('div');
-    fOpts.className = 'row tight';
-    fOpts.appendChild(
-      makeToggleBtn('ap-drop-color', 'COUPURE SUR DROP', () =>
-        C.commit({ master: { autopilot: { dropColorCut: !C.state.master.autopilot.dropColorCut } } }),
-      ),
-    );
-    fOpts.appendChild(
-      makeToggleBtn('ap-inc-cam', 'INCLURE CAMÉRA', () =>
-        C.commit({ master: { autopilot: { includeCamera: !C.state.master.autopilot.includeCamera } } }),
-      ),
-    );
-    cFonds.appendChild(fOpts);
-
-    const poolWrap = document.createElement('div');
-    poolWrap.className = 'ap-color-pool';
-    poolWrap.id = 'ap-color-pool';
-    for (const col of GVJ.GRUNGE_COLORS) {
-      const sq = document.createElement('button');
-      sq.type = 'button';
-      sq.className = 'ap-color-sq';
-      sq.dataset.colorId = col.id;
-      sq.style.background = col.hex;
-      sq.title = col.label;
-      sq.addEventListener('click', () => {
-        const cur = Boolean(C.state.master.autopilot.colorPool[col.id]);
-        const patch = {};
-        patch[col.id] = !cur;
-        C.commit({ master: { autopilot: { colorPool: patch } } });
-      });
-      poolWrap.appendChild(sq);
-    }
-    cFonds.appendChild(poolWrap);
-    grid.appendChild(cFonds);
-
-    // D. Pilier 2 — SYMBOLES & PRESETS D'ANIMATION AUTO PAR BLOCS
-    const cSym = document.createElement('div');
-    cSym.className = 'ap-card';
-    const hSym = document.createElement('div');
-    hSym.className = 'ap-card-head';
-    const tSym = document.createElement('h3');
-    tSym.textContent = '2 · SYMBOLES & ANIMATIONS';
-    hSym.appendChild(tSym);
-    hSym.appendChild(
-      makeToggleBtn('ap-p-sym', 'SWITCH SYMBOLES', () =>
-        C.commit({ master: { autopilot: { symboles: !C.state.master.autopilot.symboles } } }),
-      ),
-    );
-    cSym.appendChild(hSym);
-    cSym.appendChild(
-      makeBeatStrip('ap-sym-beats', GVJ.SYM_BEATS, (n) =>
-        C.commit({ master: { autopilot: { symbolesEveryBeats: n } } }),
-      ),
-    );
-    const sOpts = document.createElement('div');
-    sOpts.className = 'row tight';
-    sOpts.appendChild(
-      makeToggleBtn('ap-sym-switch', 'SWITCH VISUEL', () =>
-        C.commit({ master: { autopilot: { symSwitch: !C.state.master.autopilot.symSwitch } } }),
-      ),
-    );
-    sOpts.appendChild(
-      makeToggleBtn('ap-sym-layout', 'VARIER GRILLES', () =>
-        C.commit({ master: { autopilot: { symVaryLayout: !C.state.master.autopilot.symVaryLayout } } }),
-      ),
-    );
-    sOpts.appendChild(
-      makeToggleBtn('ap-sym-color', 'VARIER COULEURS', () =>
-        C.commit({ master: { autopilot: { symVaryColor: !C.state.master.autopilot.symVaryColor } } }),
-      ),
-    );
-    cSym.appendChild(sOpts);
-
-    // Sous-bloc explicite PRESETS D'ANIMATION AUTO (par blocs de 4 / 8 / 16 / 32 beats)
-    const animHead = document.createElement('div');
-    animHead.className = 'row tight';
-    animHead.style.borderTop = '1px solid #2E2E2E';
-    animHead.style.paddingTop = '6px';
-    animHead.appendChild(
-      makeToggleBtn('ap-anim-auto', 'AUTO ANIMATIONS (BLOCS)', () =>
-        C.commit({ master: { autopilot: { animAuto: !C.state.master.autopilot.animAuto } } }),
-      ),
-    );
-    animHead.appendChild(
-      makeToggleBtn('ap-anim-text', 'ANIMER LE TEXTE', () =>
-        C.commit({ master: { autopilot: { animText: !C.state.master.autopilot.animText } } }),
-      ),
-    );
-    cSym.appendChild(animHead);
-    cSym.appendChild(
-      makeBeatStrip('ap-anim-beats', GVJ.ANIM_BEATS, (n) =>
-        C.commit({ master: { autopilot: { animEveryBeats: n } } }),
-      ),
-    );
-    grid.appendChild(cSym);
-
-    // E. Pilier 3 — CYBER & GRAFF
-    const cCg = document.createElement('div');
-    cCg.className = 'ap-card';
-    const hCg = document.createElement('div');
-    hCg.className = 'ap-card-head';
-    const tCg = document.createElement('h3');
-    tCg.textContent = '3 · CYBER & GRAFF (FOND / DEVANT)';
-    hCg.appendChild(tCg);
-    hCg.appendChild(
-      makeToggleBtn('ap-p-cg', 'AUTO CYBER/GRAFF', () =>
-        C.commit({ master: { autopilot: { cyberGraff: !C.state.master.autopilot.cyberGraff } } }),
-      ),
-    );
-    cCg.appendChild(hCg);
-    cCg.appendChild(
-      makeBeatStrip('ap-cg-beats', GVJ.CG_BEATS, (n) =>
-        C.commit({ master: { autopilot: { cyberGraffEveryBeats: n } } }),
-      ),
-    );
-    const cgOpts = document.createElement('div');
-    cgOpts.className = 'row tight';
-    cgOpts.appendChild(
-      makeToggleBtn('ap-cg-switch', 'SWITCH VISUEL', () =>
-        C.commit({ master: { autopilot: { cgSwitch: !C.state.master.autopilot.cgSwitch } } }),
-      ),
-    );
-    cgOpts.appendChild(
-      makeToggleBtn('ap-cg-plane', 'DERRIÈRE / DEVANT', () =>
-        C.commit({ master: { autopilot: { cgFlipPlane: !C.state.master.autopilot.cgFlipPlane } } }),
-      ),
-    );
-    cgOpts.appendChild(
-      makeToggleBtn('ap-cg-blend', 'VARIER FUSION', () =>
-        C.commit({ master: { autopilot: { cgVaryBlend: !C.state.master.autopilot.cgVaryBlend } } }),
-      ),
-    );
-    cgOpts.appendChild(
-      makeToggleBtn('ap-cg-drift', 'DÉRIVE & ZOOM', () =>
-        C.commit({ master: { autopilot: { cgContinuousDrift: !C.state.master.autopilot.cgContinuousDrift } } }),
-      ),
-    );
-    cCg.appendChild(cgOpts);
-    grid.appendChild(cCg);
-
-    // F. Pilier 4 — OVERLAYS GRUNGE, FILTRES & RACK FX
-    const cFx = document.createElement('div');
-    cFx.className = 'ap-card';
-    const hFx = document.createElement('div');
-    hFx.className = 'ap-card-head';
-    const tFx = document.createElement('h3');
-    tFx.textContent = '4 · OVERLAYS, FILTRES & RACK FX';
-    hFx.appendChild(tFx);
-    cFx.appendChild(hFx);
-
-    // Sous-bloc Overlays Grunge (8 textures assets/overlay/)
-    const ovRow = document.createElement('div');
-    ovRow.className = 'row tight';
-    ovRow.appendChild(
-      makeToggleBtn('ap-p-overlays', 'AUTO OVERLAYS GRUNGE', () =>
-        C.commit({ master: { autopilot: { overlays: !C.state.master.autopilot.overlays } } }),
-      ),
-    );
-    cFx.appendChild(ovRow);
-    cFx.appendChild(
-      makeBeatStrip('ap-overlays-beats', GVJ.OVERLAY_BEATS, (n) =>
-        C.commit({ master: { autopilot: { overlaysEveryBeats: n } } }),
+    autoBox.appendChild(row1);
+    autoBox.appendChild(
+      makeBeatStrip('fl-auto-beats', GVJ.BEATS_4_64, fl.auto.everyBeats, (n) =>
+        C.commit({ layers: { filtres: { auto: { everyBeats: n } } } }),
       ),
     );
 
-    // Sous-bloc Filtres
-    const fRow = document.createElement('div');
-    fRow.className = 'row tight';
-    fRow.style.borderTop = '1px solid #2E2E2E';
-    fRow.style.paddingTop = '6px';
-    fRow.appendChild(
-      makeToggleBtn('ap-p-filtres', 'AUTO FILTRES', () =>
-        C.commit({ master: { autopilot: { filtres: !C.state.master.autopilot.filtres } } }),
-      ),
-    );
-    fRow.appendChild(
-      makeToggleBtn('ap-filtres-max-1', '1 MAX', () =>
-        C.commit({ master: { autopilot: { filtresMax: 1 } } }),
-      ),
-    );
-    fRow.appendChild(
-      makeToggleBtn('ap-filtres-max-2', '2 MAX', () =>
-        C.commit({ master: { autopilot: { filtresMax: 2 } } }),
-      ),
-    );
-    cFx.appendChild(fRow);
-    cFx.appendChild(
-      makeBeatStrip('ap-filtres-beats', GVJ.FILTRES_BEATS, (n) =>
-        C.commit({ master: { autopilot: { filtresEveryBeats: n } } }),
-      ),
-    );
-
-    // Sous-bloc Rack FX
     const fxRow = document.createElement('div');
     fxRow.className = 'row tight';
+    fxRow.style.marginTop = '8px';
+    fxRow.style.paddingTop = '8px';
     fxRow.style.borderTop = '1px solid #2E2E2E';
-    fxRow.style.paddingTop = '6px';
     fxRow.appendChild(
-      makeToggleBtn('ap-p-fx', 'AUTO RACK FX', () =>
-        C.commit({ master: { autopilot: { fx: !C.state.master.autopilot.fx } } }),
+      makeToggle('fx-auto-on', 'AUTO RACK FX', fl.fx.on, () =>
+        C.commit({ layers: { filtres: { fx: { on: !C.state.layers.filtres.fx.on } } } }),
       ),
     );
     for (const m of GVJ.FX_MODES) {
-      const mBtn = makeToggleBtn('ap-fx-mode-' + m, GVJ.FX_MODE_LABELS[m], () =>
-        C.commit({ master: { autopilot: { fxMode: m } } }),
+      const b = makeToggle('fx-mode-' + m, GVJ.FX_MODE_LABELS[m], fl.fx.mode === m, () =>
+        C.commit({ layers: { filtres: { fx: { mode: m } } } }),
       );
-      mBtn.dataset.fxMode = m;
-      fxRow.appendChild(mBtn);
+      b.dataset.fxMode = m;
+      fxRow.appendChild(b);
     }
-    cFx.appendChild(fxRow);
-    cFx.appendChild(
-      makeBeatStrip('ap-fx-beats', GVJ.FX_BEATS, (n) =>
-        C.commit({ master: { autopilot: { fxEveryBeats: n } } }),
+    autoBox.appendChild(fxRow);
+    autoBox.appendChild(
+      makeBeatStrip('fx-auto-beats', GVJ.BEATS_2_32, fl.fx.everyBeats, (n) =>
+        C.commit({ layers: { filtres: { fx: { everyBeats: n } } } }),
+      ),
+    );
+    autoBox.appendChild(
+      makeBeatStrip('fx-auto-density', GVJ.FX_DENSITIES, fl.fx.density, (d) =>
+        C.commit({ layers: { filtres: { fx: { density: d } } } }),
+      ),
+    );
+    // Label % sur densité
+    for (const btn of autoBox.querySelectorAll('#fx-auto-density button')) {
+      btn.textContent = 'DENSITÉ ' + btn.dataset.val + ' %';
+    }
+    body.appendChild(autoBox);
+
+    // Rack 9 FX Pads (Numpad 1–9)
+    const fxCard = document.createElement('div');
+    fxCard.className = 'panel-card';
+    fxCard.appendChild(makeSectionTitle('RACK 9 FX PADS (MAINTENIR CLIC OU NUMPAD 1–9 · COIN [A] = AUTO)'));
+    const rack = document.createElement('div');
+    rack.className = 'fx-grid-3';
+    rack.id = 'fx-rack';
+    for (const pad of GVJ.FX_PADS) {
+      const wrap = document.createElement('div');
+      wrap.className = 'fx-pad-wrap';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fx-pad';
+      btn.id = 'fx-pad-' + pad.id;
+      btn.dataset.fx = pad.id;
+      const num = document.createElement('span');
+      num.className = 'fx-pad-num';
+      num.textContent = 'NUM ' + pad.num;
+      const lbl = document.createElement('span');
+      lbl.className = 'fx-pad-lbl';
+      lbl.textContent = pad.label;
+      btn.appendChild(num);
+      btn.appendChild(lbl);
+
+      btn.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        if (btn.setPointerCapture) {
+          try {
+            btn.setPointerCapture(event.pointerId);
+          } catch (e) {}
+        }
+        C.setHold(pad.id, true);
+      });
+      const end = () => C.setHold(pad.id, false);
+      btn.addEventListener('pointerup', end);
+      btn.addEventListener('pointercancel', end);
+      btn.addEventListener('lostpointercapture', end);
+
+      const autoBtn = document.createElement('button');
+      autoBtn.type = 'button';
+      autoBtn.className = 'fx-auto-flag';
+      autoBtn.id = 'fx-auto-' + pad.id;
+      autoBtn.textContent = 'A';
+      autoBtn.classList.toggle('on', Boolean(fl.fx.pool[pad.id]));
+      autoBtn.title = 'AUTORISER ' + pad.label + ' EN AUTOPILOT FX';
+      autoBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const cur = Boolean(C.state.layers.filtres.fx.pool[pad.id]);
+        const p = {};
+        p[pad.id] = !cur;
+        C.commit({ layers: { filtres: { fx: { pool: p } } } });
+      });
+
+      wrap.appendChild(btn);
+      wrap.appendChild(autoBtn);
+      rack.appendChild(wrap);
+    }
+    fxCard.appendChild(rack);
+    body.appendChild(fxCard);
+
+    // Pool de Filtres cochables (inclut MOSAÏQUE 1 / 2 / 3)
+    const poolCard = document.createElement('div');
+    poolCard.className = 'panel-card';
+    const bAll = makeToggle('fl-all', 'TOUT', false, () => C.setFixedPoolAll('filtres', GVJ.FILTER_IDS, true));
+    const bNone = makeToggle('fl-none', 'AUCUN', false, () => C.setFixedPoolAll('filtres', GVJ.FILTER_IDS, false));
+    const bOff = makeToggle('fl-clear', 'AUCUN ACTIF', !fl.active, () =>
+      C.commit({ layers: { filtres: { active: null } } }),
+    );
+    poolCard.appendChild(makeSectionTitle('POOL FILTRES COCHABLES (INCLUT MOSAÏQUE 1 / 2 / 3)', [bAll, bNone, bOff]));
+
+    const fgrid = document.createElement('div');
+    fgrid.className = 'filter-pool-grid';
+    fgrid.id = 'filter-pool-grid';
+    for (const item of GVJ.FILTER_ITEMS) {
+      const wrap = document.createElement('div');
+      wrap.className = 'pool-pill';
+      wrap.dataset.filterId = item.id;
+      wrap.classList.toggle('checked', Boolean(fl.pool[item.id]));
+      wrap.classList.toggle('current', fl.active === item.id);
+
+      const chk = document.createElement('button');
+      chk.type = 'button';
+      chk.className = 'pool-chk';
+      chk.textContent = item.label;
+      chk.addEventListener('click', () => {
+        const cur = Boolean(C.state.layers.filtres.pool[item.id]);
+        const p = {};
+        p[item.id] = !cur;
+        C.commit({ layers: { filtres: { pool: p } } });
+      });
+
+      const play = document.createElement('button');
+      play.type = 'button';
+      play.className = 'pool-now';
+      play.textContent = '▶';
+      play.title = 'ACTIVER MAINTENANT';
+      play.addEventListener('click', () => {
+        const next = C.state.layers.filtres.active === item.id ? null : item.id;
+        C.commit({ layers: { filtres: { active: next, enabled: true } } });
+      });
+
+      wrap.appendChild(chk);
+      wrap.appendChild(play);
+      fgrid.appendChild(wrap);
+    }
+    poolCard.appendChild(fgrid);
+
+    const optLabel1 = document.createElement('div');
+    optLabel1.className = 'field-label';
+    optLabel1.textContent = 'MODE DE FUSION';
+    poolCard.appendChild(optLabel1);
+    poolCard.appendChild(
+      makeChoiceRow(
+        'fl-blend-row',
+        GVJ.FILTER_BLENDS,
+        fl.blend,
+        (b) => C.commit({ layers: { filtres: { blend: b } } }),
+        'btn-grid-3',
       ),
     );
 
-    const densRow = document.createElement('div');
-    densRow.className = 'beat-strip';
-    densRow.id = 'ap-fx-density';
-    for (const d of GVJ.FX_DENSITIES) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.dataset.val = String(d);
-      btn.textContent = 'DENSITÉ ' + d + ' %';
-      btn.addEventListener('click', () => C.commit({ master: { autopilot: { fxDensity: d } } }));
-      densRow.appendChild(btn);
-    }
-    cFx.appendChild(densRow);
-    grid.appendChild(cFx);
+    const optLabel2 = document.createElement('div');
+    optLabel2.className = 'field-label';
+    optLabel2.textContent = 'RÉACTION BEAT';
+    poolCard.appendChild(optLabel2);
+    poolCard.appendChild(
+      makeChoiceRow(
+        'fl-beat-row',
+        GVJ.FULL_BEATS.map((id) => ({ id: id, label: GVJ.BEAT_LABELS[id] })),
+        fl.beat,
+        (b) => C.commit({ layers: { filtres: { beat: b } } }),
+        'btn-grid-5',
+      ),
+    );
 
-    root.appendChild(grid);
+    body.appendChild(poolCard);
+    container.appendChild(body);
   }
 
-  function syncAutopilotUI() {
-    const ap = C.state.master.autopilot;
+  // --- VUE 2 : TEXTURES (8 overlays grunge assets/overlay/) ----------------
 
-    const setBtn = (id, active, text) => {
-      const el = $(id);
-      if (!el) return;
-      el.classList.toggle('active', Boolean(active));
-      if (typeof text === 'string') el.textContent = text;
-    };
+  function buildTexturesView(container) {
+    const tx = C.state.layers.textures;
+    container.appendChild(makeLayerHeader('textures'));
+    const body = document.createElement('div');
+    body.className = 'center-scroll';
 
-    const masterTxt = ap.on ? 'AUTOPILOT ON [NUM 0]' : 'AUTOPILOT OFF [NUM 0]';
-    setBtn('auto-master', ap.on, masterTxt);
-    setBtn('ap-studio-master', ap.on, masterTxt);
+    const autoBox = makeAutoBox('AUTOPILOT · TEXTURES GRUNGE');
+    autoBox.appendChild(
+      makeBeatStrip('tx-auto-beats', GVJ.BEATS_4_64, tx.auto.everyBeats, (n) =>
+        C.commit({ layers: { textures: { auto: { everyBeats: n } } } }),
+      ),
+    );
+    const aRow = document.createElement('div');
+    aRow.className = 'row tight';
+    aRow.style.marginTop = '6px';
+    aRow.appendChild(
+      makeToggle('tx-auto-on', 'SWITCH TEXTURE AUTO', tx.auto.on, () =>
+        C.commit({ layers: { textures: { auto: { on: !C.state.layers.textures.auto.on } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('tx-auto-anim', 'VARIER ANIMATION (BLOCS)', tx.auto.varyAnim, () =>
+        C.commit({ layers: { textures: { auto: { varyAnim: !C.state.layers.textures.auto.varyAnim } } } }),
+      ),
+    );
+    autoBox.appendChild(aRow);
+    body.appendChild(autoBox);
 
-    setBtn('auto-quick-fonds', ap.on && ap.fonds);
-    setBtn('auto-quick-sym', ap.on && ap.symboles);
-    setBtn('auto-quick-cg', ap.on && ap.cyberGraff);
-    setBtn('auto-quick-fx', ap.on && ap.fx);
-
-    setBtn('ap-adapt-vibe', ap.adaptVibe);
-    setBtn('ap-silent-clock', ap.silentClock);
-    setBtn('ap-p-fonds', ap.fonds);
-    setBtn('ap-drop-color', ap.dropColorCut);
-    setBtn('ap-inc-cam', ap.includeCamera);
-    setBtn('ap-p-sym', ap.symboles);
-    setBtn('ap-sym-switch', ap.symSwitch);
-    setBtn('ap-sym-layout', ap.symVaryLayout);
-    setBtn('ap-sym-color', ap.symVaryColor);
-    setBtn('ap-anim-auto', ap.animAuto);
-    setBtn('ap-anim-text', ap.animText);
-    setBtn('ap-p-cg', ap.cyberGraff);
-    setBtn('ap-cg-switch', ap.cgSwitch);
-    setBtn('ap-cg-plane', ap.cgFlipPlane);
-    setBtn('ap-cg-blend', ap.cgVaryBlend);
-    setBtn('ap-cg-drift', ap.cgContinuousDrift);
-    setBtn('ap-p-overlays', ap.overlays);
-    setBtn('ap-p-filtres', ap.filtres);
-    setBtn('ap-filtres-max-1', ap.filtresMax === 1);
-    setBtn('ap-filtres-max-2', ap.filtresMax === 2);
-    setBtn('ap-p-fx', ap.fx);
-
-    for (const m of GVJ.FX_MODES) setBtn('ap-fx-mode-' + m, ap.fxMode === m);
-
-    for (const btn of document.querySelectorAll('#ap-preset-row button[data-preset]')) {
-      btn.classList.toggle('active', btn.getAttribute('data-preset') === ap.preset);
-    }
-
-    const syncStrip = (id, val) => {
-      const strip = $(id);
-      if (!strip) return;
-      for (const btn of strip.querySelectorAll('button[data-val]')) {
-        btn.classList.toggle('active', Number(btn.getAttribute('data-val')) === val);
-      }
-    };
-    syncStrip('ap-fonds-beats', ap.fondsEveryBeats);
-    syncStrip('ap-sym-beats', ap.symbolesEveryBeats);
-    syncStrip('ap-anim-beats', ap.animEveryBeats);
-    syncStrip('ap-cg-beats', ap.cyberGraffEveryBeats);
-    syncStrip('ap-overlays-beats', ap.overlaysEveryBeats);
-    syncStrip('ap-filtres-beats', ap.filtresEveryBeats);
-    syncStrip('ap-fx-beats', ap.fxEveryBeats);
-    syncStrip('ap-fx-density', ap.fxDensity);
-
-    for (const sq of document.querySelectorAll('#ap-color-pool .ap-color-sq')) {
-      const cid = sq.getAttribute('data-color-id');
-      sq.classList.toggle('on', Boolean(ap.colorPool && ap.colorPool[cid]));
-    }
-
-    const syncSlider = (id, val, unit) => {
-      const input = $(id);
-      const out = $(id + '-out');
-      if (input && document.activeElement !== input) input.value = String(val);
-      if (out) out.textContent = unit === '±%' ? '±' + val + ' %' : val + ' %';
-    };
-    syncSlider('ap-mod-opacity', ap.modOpacity, '±%');
-    syncSlider('ap-mod-scale', ap.modScale, '±%');
-    syncSlider('ap-mod-motion', ap.modMotion, '%');
-    syncSlider('ap-drop-sens', ap.dropSens, '%');
-  }
-
-  function syncVibeUI(vibe, drumScore) {
-    const score = typeof drumScore === 'number' ? Math.max(0, Math.min(1, drumScore)) : 0;
-    const label = vibe === 'peak' ? 'KICKS' : vibe === 'groove' ? 'GROOVE' : 'CHILL';
-    const badge = $('ap-vibe-badge');
-    if (badge) {
-      badge.textContent = 'AMBIANCE : ' + label;
-      badge.classList.toggle('peak', vibe === 'peak');
-      badge.classList.toggle('groove', vibe === 'groove');
-    }
-    const fill = $('ap-drum-fill');
-    if (fill) fill.style.transform = 'scaleX(' + score.toFixed(3) + ')';
-    const pct = $('ap-drum-pct');
-    if (pct) pct.textContent = 'DRUMS ' + Math.round(score * 100) + ' %';
-  }
-
-  // --- Onglet 2 : FONDS (GRUNGE 8 couleurs OVERLAY + CAMÉRA) ---------------
-
-  function buildScenes() {
-    const list = $('scene-list');
-    if (!list) return;
-    list.textContent = '';
-    C.sceneCards = [];
-    const ids = GVJ.Scenes.ids();
-    ids.forEach((id, index) => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'scene-card';
-      card.dataset.scene = id;
-
-      const thumb = document.createElement('canvas');
-      thumb.width = 160;
-      thumb.height = 90;
-      thumb.className = 'scene-thumb';
-
-      const meta = document.createElement('span');
-      meta.className = 'scene-meta';
-      const name = document.createElement('strong');
-      name.textContent = GVJ.Scenes.nameOf(id);
-      const key = document.createElement('em');
-      key.textContent = String(index + 1);
-      meta.appendChild(name);
-      meta.appendChild(key);
-
-      card.appendChild(thumb);
-      card.appendChild(meta);
-      card.addEventListener('click', () => C.selectScene(id));
-      list.appendChild(card);
-      C.sceneCards.push({ id: id, node: card });
-      renderThumb(thumb, id);
+    // Pool cochable des 8 textures assets/overlay/
+    const poolCard = document.createElement('div');
+    poolCard.className = 'panel-card';
+    const bAll = makeToggle('tx-all', 'TOUT', false, () => C.setDynamicPoolAll('textures', 'overlay', true));
+    const bNone = makeToggle('tx-none', 'AUCUN', false, () => C.setDynamicPoolAll('textures', 'overlay', false));
+    const bReload = makeToggle('tx-reload', 'RECHARGER', false, () => {
+      if (typeof C.reloadAllAssets === 'function') C.reloadAllAssets();
     });
+    poolCard.appendChild(makeSectionTitle('POOL OVERLAYS GRUNGE (ASSETS/OVERLAY · COVER 1.18×)', [bAll, bNone, bReload]));
+    poolCard.appendChild(makeAssetPoolGrid('textures', 'overlay', true));
+    body.appendChild(poolCard);
+
+    // Uniquement 3 options : OPACITÉ (défaut 20 %), FUSION (4), ANIMATION (5)
+    const optCard = document.createElement('div');
+    optCard.className = 'panel-card';
+    optCard.appendChild(makeSectionTitle('OPTIONS TEXTURES'));
+    optCard.appendChild(
+      makeSlider(
+        'tx-opacity',
+        'OPACITÉ',
+        Math.round(tx.opacity * 100),
+        0,
+        100,
+        1,
+        (v) => v + ' %',
+        (v) => C.commit({ layers: { textures: { opacity: v / 100 } } }),
+      ),
+    );
+
+    const lbl1 = document.createElement('div');
+    lbl1.className = 'field-label';
+    lbl1.textContent = 'MODE DE FUSION';
+    optCard.appendChild(lbl1);
+    optCard.appendChild(
+      makeChoiceRow(
+        'tx-blend-row',
+        GVJ.TEXTURE_BLENDS,
+        tx.blend,
+        (b) => C.commit({ layers: { textures: { blend: b } } }),
+        'btn-grid-4',
+      ),
+    );
+
+    const lbl2 = document.createElement('div');
+    lbl2.className = 'field-label';
+    lbl2.textContent = 'ANIMATION';
+    optCard.appendChild(lbl2);
+    optCard.appendChild(
+      makeAnimRow('tx-anim-row', GVJ.TEXTURE_ANIMS, tx.anim, (a) =>
+        C.commit({ layers: { textures: { anim: a } } }),
+      ),
+    );
+    body.appendChild(optCard);
+    container.appendChild(body);
   }
 
-  function renderThumb(canvas, id) {
-    try {
-      GVJ.STATIC_THUMB = true;
-      const ctx = canvas.getContext('2d');
-      const scene = GVJ.Scenes.create(id, ctx, canvas, C.assets, 2);
-      scene.resize(canvas.width, canvas.height);
-      scene.update(0.016, null, C.state, 1.2);
-      scene.draw(ctx, C.state);
-      scene.destroy();
-    } catch (error) {
-      /* silencieux */
-    } finally {
-      GVJ.STATIC_THUMB = false;
+  // --- VUE 3 : TEXTE (PLEIN 1.8×, centré/1-4-6-9, liste sauvegardée) -------
+
+  function buildTexteView(container) {
+    const t = C.state.layers.texte;
+    container.appendChild(makeLayerHeader('texte'));
+    const body = document.createElement('div');
+    body.className = 'center-scroll';
+
+    const autoBox = makeAutoBox('AUTOPILOT · TEXTE (NE MODIFIE JAMAIS LE MOT AFFICHÉ)');
+    autoBox.appendChild(
+      makeBeatStrip('txt-auto-beats', GVJ.BEATS_4_32, t.auto.everyBeats, (n) =>
+        C.commit({ layers: { texte: { auto: { everyBeats: n } } } }),
+      ),
+    );
+    const aRow = document.createElement('div');
+    aRow.className = 'row tight';
+    aRow.style.marginTop = '6px';
+    aRow.appendChild(
+      makeToggle('txt-auto-layout', 'VARIER GRILLES (1/4/6/9)', t.auto.varyLayout, () =>
+        C.commit({ layers: { texte: { auto: { varyLayout: !C.state.layers.texte.auto.varyLayout } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('txt-auto-anim', 'VARIER ANIMATIONS', t.auto.varyAnim, () =>
+        C.commit({ layers: { texte: { auto: { varyAnim: !C.state.layers.texte.auto.varyAnim } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('txt-auto-color', 'VARIER COULEURS', t.auto.varyColor, () =>
+        C.commit({ layers: { texte: { auto: { varyColor: !C.state.layers.texte.auto.varyColor } } } }),
+      ),
+    );
+    autoBox.appendChild(aRow);
+    body.appendChild(autoBox);
+
+    // Saisie + Liste sauvegardée (DJs / Textes)
+    const listCard = document.createElement('div');
+    listCard.className = 'panel-card';
+    listCard.appendChild(makeSectionTitle('DJS & TEXTES SAUVEGARDÉS (PLEIN · ÉTIREMENT 1.8×)'));
+
+    const inputRow = document.createElement('div');
+    inputRow.className = 'row nowrap';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = 'texte-input';
+    inp.className = 'text-input';
+    inp.maxLength = 120;
+    inp.value = t.content;
+    inp.placeholder = 'NOM DU DJ OU TEXTE PUIS ENTRÉE…';
+    inp.autocomplete = 'off';
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.id = 'texte-add-btn';
+    addBtn.className = 'icon-square-btn';
+    addBtn.title = 'AFFICHER ET AJOUTER À LA LISTE [ENTRÉE]';
+    addBtn.innerHTML = C.Icons.PLUS_SVG;
+    const commitInput = () => {
+      C.addAndApplyText(inp.value);
+      C.render(true);
+    };
+    addBtn.addEventListener('click', commitInput);
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitInput();
+        inp.blur();
+      }
+    });
+    inputRow.appendChild(inp);
+    inputRow.appendChild(addBtn);
+    listCard.appendChild(inputRow);
+
+    const savedWrap = document.createElement('div');
+    savedWrap.className = 'saved-text-list';
+    savedWrap.id = 'saved-text-list';
+    if (!t.savedTexts.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = 'AUCUN TEXTE ENREGISTRÉ — SAISIR UN NOM ET APPUYER SUR ENTRÉE.';
+      savedWrap.appendChild(empty);
+    } else {
+      for (const item of t.savedTexts) {
+        const row = document.createElement('div');
+        row.className = 'saved-text-row';
+        const isCurrent = t.enabled && t.content.toUpperCase() === item.toUpperCase();
+        row.classList.toggle('active', isCurrent);
+
+        const selBtn = document.createElement('button');
+        selBtn.type = 'button';
+        selBtn.className = 'saved-text-pick';
+        selBtn.textContent = item;
+        selBtn.addEventListener('click', () => {
+          C.selectSavedText(item);
+          C.render(true);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'preset-del';
+        delBtn.title = 'SUPPRIMER DE LA LISTE';
+        delBtn.innerHTML = C.Icons.TRASH_SVG;
+        delBtn.addEventListener('click', () => {
+          C.deleteSavedText(item);
+          C.render(true);
+        });
+
+        row.appendChild(selBtn);
+        row.appendChild(delBtn);
+        savedWrap.appendChild(row);
+      }
     }
+    listCard.appendChild(savedWrap);
+    body.appendChild(listCard);
+
+    // Options strictes TEXTE : 1/4/6/9, ÉCHELLE, COULEURS, NORMAL/INVERT, FIXE/PULSE/FLASH/GLITCH, BEAT
+    const optCard = document.createElement('div');
+    optCard.className = 'panel-card';
+    optCard.appendChild(makeSectionTitle('OPTIONS TEXTE (CENTRÉ · ZÉRO ROTATION · ZÉRO OPACITÉ)'));
+
+    const l1 = document.createElement('div');
+    l1.className = 'field-label';
+    l1.textContent = 'DISPOSITION (GRILLE)';
+    optCard.appendChild(l1);
+    optCard.appendChild(
+      makeLayoutRow('txt-layout-row', t.layout, (lid) => C.commit({ layers: { texte: { layout: lid } } })),
+    );
+
+    optCard.appendChild(
+      makeSlider(
+        'txt-scale',
+        'ÉCHELLE (0.25 → 2.20)',
+        t.scale,
+        0.25,
+        2.2,
+        0.05,
+        (v) => Number(v).toFixed(2),
+        (v) => C.commit({ layers: { texte: { scale: v } } }),
+      ),
+    );
+
+    const l2 = document.createElement('div');
+    l2.className = 'field-label';
+    l2.textContent = 'COULEUR';
+    optCard.appendChild(l2);
+    optCard.appendChild(
+      makeChoiceRow(
+        'txt-color-row',
+        GVJ.COLORS.map((id) => ({ id: id, label: GVJ.COLOR_LABELS[id] })),
+        t.color,
+        (c) => C.commit({ layers: { texte: { color: c } } }),
+        'btn-grid-4',
+      ),
+    );
+
+    const l3 = document.createElement('div');
+    l3.className = 'field-label';
+    l3.textContent = 'MODE DE FUSION';
+    optCard.appendChild(l3);
+    optCard.appendChild(
+      makeChoiceRow(
+        'txt-blend-row',
+        GVJ.TEXT_BLENDS,
+        t.blend,
+        (b) => C.commit({ layers: { texte: { blend: b } } }),
+        'btn-grid-2',
+      ),
+    );
+
+    const l4 = document.createElement('div');
+    l4.className = 'field-label';
+    l4.textContent = 'ANIMATION';
+    optCard.appendChild(l4);
+    optCard.appendChild(
+      makeAnimRow('txt-anim-row', GVJ.TEXT_ANIMS, t.anim, (a) => C.commit({ layers: { texte: { anim: a } } })),
+    );
+
+    const l5 = document.createElement('div');
+    l5.className = 'field-label';
+    l5.textContent = 'RÉACTION BEAT';
+    optCard.appendChild(l5);
+    optCard.appendChild(
+      makeChoiceRow(
+        'txt-beat-row',
+        GVJ.TEXT_BEATS.map((id) => ({ id: id, label: GVJ.BEAT_LABELS[id] })),
+        t.beat,
+        (b) => C.commit({ layers: { texte: { beat: b } } }),
+        'btn-grid-4',
+      ),
+    );
+
+    body.appendChild(optCard);
+    container.appendChild(body);
   }
 
-  function buildGrungePalette() {
-    const grid = $('grunge-palette');
-    if (!grid) return;
-    grid.textContent = '';
-    for (const col of GVJ.GRUNGE_COLORS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'color-swatch-btn';
-      btn.dataset.grungeColor = col.id;
-      const dot = document.createElement('span');
-      dot.className = 'swatch-dot';
-      dot.style.background = col.hex;
+  // --- VUE 4 : SYMBOLES ----------------------------------------------------
+
+  function buildSymbolesView(container) {
+    const s = C.state.layers.symboles;
+    container.appendChild(makeLayerHeader('symboles'));
+    const body = document.createElement('div');
+    body.className = 'center-scroll';
+
+    const autoBox = makeAutoBox('AUTOPILOT · SYMBOLES');
+    autoBox.appendChild(
+      makeBeatStrip('sym-auto-beats', GVJ.BEATS_2_32, s.auto.everyBeats, (n) =>
+        C.commit({ layers: { symboles: { auto: { everyBeats: n } } } }),
+      ),
+    );
+    const aRow = document.createElement('div');
+    aRow.className = 'row tight';
+    aRow.style.marginTop = '6px';
+    aRow.appendChild(
+      makeToggle('sym-auto-switch', 'SWITCH SYMBOLE', s.auto.switchAsset, () =>
+        C.commit({ layers: { symboles: { auto: { switchAsset: !C.state.layers.symboles.auto.switchAsset } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('sym-auto-layout', 'VARIER GRILLES', s.auto.varyLayout, () =>
+        C.commit({ layers: { symboles: { auto: { varyLayout: !C.state.layers.symboles.auto.varyLayout } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('sym-auto-anim', 'VARIER ANIMATIONS', s.auto.varyAnim, () =>
+        C.commit({ layers: { symboles: { auto: { varyAnim: !C.state.layers.symboles.auto.varyAnim } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('sym-auto-color', 'VARIER COULEURS', s.auto.varyColor, () =>
+        C.commit({ layers: { symboles: { auto: { varyColor: !C.state.layers.symboles.auto.varyColor } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('sym-auto-rot', 'ANIMER ROTATION', s.auto.animRotation, () =>
+        C.commit({ layers: { symboles: { auto: { animRotation: !C.state.layers.symboles.auto.animRotation } } } }),
+      ),
+    );
+    autoBox.appendChild(aRow);
+    body.appendChild(autoBox);
+
+    // Pool cochable
+    const poolCard = document.createElement('div');
+    poolCard.className = 'panel-card';
+    const bAll = makeToggle('sym-all', 'TOUT', false, () => C.setDynamicPoolAll('symboles', 'symbole', true));
+    const bNone = makeToggle('sym-none', 'AUCUN', false, () => C.setDynamicPoolAll('symboles', 'symbole', false));
+    poolCard.appendChild(makeSectionTitle('POOL SYMBOLES COCHABLES (1 AFFICHÉ À LA FOIS)', [bAll, bNone]));
+    poolCard.appendChild(makeAssetPoolGrid('symboles', 'symbole', false));
+    body.appendChild(poolCard);
+
+    // Options strictes SYMBOLES
+    const optCard = document.createElement('div');
+    optCard.className = 'panel-card';
+    optCard.appendChild(makeSectionTitle('OPTIONS SYMBOLES (CENTRÉ EN VUE 1 · ZÉRO OPACITÉ)'));
+
+    const l1 = document.createElement('div');
+    l1.className = 'field-label';
+    l1.textContent = 'DISPOSITION (GRILLE)';
+    optCard.appendChild(l1);
+    optCard.appendChild(
+      makeLayoutRow('sym-layout-row', s.layout, (lid) => C.commit({ layers: { symboles: { layout: lid } } })),
+    );
+
+    const slRow = document.createElement('div');
+    slRow.className = 'two-col';
+    slRow.style.marginTop = '8px';
+    slRow.appendChild(
+      makeSlider(
+        'sym-scale',
+        'ÉCHELLE (0.70 → 1.30)',
+        s.scale,
+        0.7,
+        1.3,
+        0.02,
+        (v) => Number(v).toFixed(2),
+        (v) => C.commit({ layers: { symboles: { scale: v } } }),
+      ),
+    );
+    slRow.appendChild(
+      makeSlider(
+        'sym-rotation',
+        'ROTATION (°)',
+        s.rotation,
+        -45,
+        45,
+        1,
+        (v) => Math.round(v) + '°',
+        (v) => C.commit({ layers: { symboles: { rotation: Math.round(v) } } }),
+      ),
+    );
+    optCard.appendChild(slRow);
+
+    const l2 = document.createElement('div');
+    l2.className = 'field-label';
+    l2.textContent = 'COULEUR';
+    optCard.appendChild(l2);
+    optCard.appendChild(
+      makeChoiceRow(
+        'sym-color-row',
+        GVJ.COLORS.map((id) => ({ id: id, label: GVJ.COLOR_LABELS[id] })),
+        s.color,
+        (c) => C.commit({ layers: { symboles: { color: c } } }),
+        'btn-grid-4',
+      ),
+    );
+
+    const l3 = document.createElement('div');
+    l3.className = 'field-label';
+    l3.textContent = 'MODE DE FUSION';
+    optCard.appendChild(l3);
+    optCard.appendChild(
+      makeChoiceRow(
+        'sym-blend-row',
+        GVJ.SYMBOLE_BLENDS,
+        s.blend,
+        (b) => C.commit({ layers: { symboles: { blend: b } } }),
+        'btn-grid-4',
+      ),
+    );
+
+    const l4 = document.createElement('div');
+    l4.className = 'field-label';
+    l4.textContent = 'ANIMATION';
+    optCard.appendChild(l4);
+    optCard.appendChild(
+      makeAnimRow('sym-anim-row', GVJ.SYMBOLE_ANIMS, s.anim, (a) => C.commit({ layers: { symboles: { anim: a } } })),
+    );
+
+    const l5 = document.createElement('div');
+    l5.className = 'field-label';
+    l5.textContent = 'RÉACTION BEAT';
+    optCard.appendChild(l5);
+    optCard.appendChild(
+      makeChoiceRow(
+        'sym-beat-row',
+        GVJ.FULL_BEATS.map((id) => ({ id: id, label: GVJ.BEAT_LABELS[id] })),
+        s.beat,
+        (b) => C.commit({ layers: { symboles: { beat: b } } }),
+        'btn-grid-5',
+      ),
+    );
+
+    body.appendChild(optCard);
+    container.appendChild(body);
+  }
+
+  // --- VUE 5 : CYBER (Cyber + Graff réunis, plein cadre débordant) ---------
+
+  function buildCyberView(container) {
+    const cy = C.state.layers.cyber;
+    container.appendChild(makeLayerHeader('cyber'));
+    const body = document.createElement('div');
+    body.className = 'center-scroll';
+
+    const autoBox = makeAutoBox('AUTOPILOT · CYBER & GRAFF');
+    autoBox.appendChild(
+      makeBeatStrip('cy-auto-beats', GVJ.BEATS_4_64, cy.auto.everyBeats, (n) =>
+        C.commit({ layers: { cyber: { auto: { everyBeats: n } } } }),
+      ),
+    );
+    const aRow = document.createElement('div');
+    aRow.className = 'row tight';
+    aRow.style.marginTop = '6px';
+    aRow.appendChild(
+      makeToggle('cy-auto-switch', 'SWITCH VISUEL', cy.auto.switchAsset, () =>
+        C.commit({ layers: { cyber: { auto: { switchAsset: !C.state.layers.cyber.auto.switchAsset } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('cy-auto-anim', 'VARIER ANIMATIONS', cy.auto.varyAnim, () =>
+        C.commit({ layers: { cyber: { auto: { varyAnim: !C.state.layers.cyber.auto.varyAnim } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('cy-auto-color', 'VARIER COULEURS', cy.auto.varyColor, () =>
+        C.commit({ layers: { cyber: { auto: { varyColor: !C.state.layers.cyber.auto.varyColor } } } }),
+      ),
+    );
+    aRow.appendChild(
+      makeToggle('cy-auto-blend', 'VARIER FUSION', cy.auto.varyBlend, () =>
+        C.commit({ layers: { cyber: { auto: { varyBlend: !C.state.layers.cyber.auto.varyBlend } } } }),
+      ),
+    );
+    autoBox.appendChild(aRow);
+    body.appendChild(autoBox);
+
+    // Pool cochable CYBER + GRAFF unifié
+    const poolCard = document.createElement('div');
+    poolCard.className = 'panel-card';
+    const bAll = makeToggle('cy-all', 'TOUT', false, () => C.setDynamicPoolAll('cyber', 'cyber-graff', true));
+    const bNone = makeToggle('cy-none', 'AUCUN', false, () => C.setDynamicPoolAll('cyber', 'cyber-graff', false));
+    poolCard.appendChild(makeSectionTitle('POOL CYBER + GRAFF (PLEIN CADRE DÉBORDANT)', [bAll, bNone]));
+    poolCard.appendChild(makeAssetPoolGrid('cyber', 'cyber-graff', false));
+    body.appendChild(poolCard);
+
+    // Options strictes CYBER
+    const optCard = document.createElement('div');
+    optCard.className = 'panel-card';
+    optCard.appendChild(makeSectionTitle('OPTIONS CYBER (TOUJOURS SEUL · ZÉRO OPACITÉ)'));
+
+    const slRow = document.createElement('div');
+    slRow.className = 'two-col';
+    slRow.appendChild(
+      makeSlider(
+        'cy-scale',
+        'ÉCHELLE (1.15 → 2.60)',
+        cy.scale,
+        1.15,
+        2.6,
+        0.05,
+        (v) => Number(v).toFixed(2),
+        (v) => C.commit({ layers: { cyber: { scale: v } } }),
+      ),
+    );
+    slRow.appendChild(
+      makeSlider(
+        'cy-rotation',
+        'ROTATION (°)',
+        cy.rotation,
+        -45,
+        45,
+        1,
+        (v) => Math.round(v) + '°',
+        (v) => C.commit({ layers: { cyber: { rotation: Math.round(v) } } }),
+      ),
+    );
+    optCard.appendChild(slRow);
+
+    const l1 = document.createElement('div');
+    l1.className = 'field-label';
+    l1.textContent = 'COULEUR';
+    optCard.appendChild(l1);
+    optCard.appendChild(
+      makeChoiceRow(
+        'cy-color-row',
+        GVJ.COLORS.map((id) => ({ id: id, label: GVJ.COLOR_LABELS[id] })),
+        cy.color,
+        (c) => C.commit({ layers: { cyber: { color: c } } }),
+        'btn-grid-4',
+      ),
+    );
+
+    const l2 = document.createElement('div');
+    l2.className = 'field-label';
+    l2.textContent = 'MODE DE FUSION';
+    optCard.appendChild(l2);
+    optCard.appendChild(
+      makeChoiceRow(
+        'cy-blend-row',
+        GVJ.CYBER_BLENDS,
+        cy.blend,
+        (b) => C.commit({ layers: { cyber: { blend: b } } }),
+        'btn-grid-3',
+      ),
+    );
+
+    const l3 = document.createElement('div');
+    l3.className = 'field-label';
+    l3.textContent = 'ANIMATION';
+    optCard.appendChild(l3);
+    optCard.appendChild(
+      makeAnimRow('cy-anim-row', GVJ.CYBER_ANIMS, cy.anim, (a) => C.commit({ layers: { cyber: { anim: a } } })),
+    );
+
+    const l4 = document.createElement('div');
+    l4.className = 'field-label';
+    l4.textContent = 'RÉACTION BEAT';
+    optCard.appendChild(l4);
+    optCard.appendChild(
+      makeChoiceRow(
+        'cy-beat-row',
+        GVJ.FULL_BEATS.map((id) => ({ id: id, label: GVJ.BEAT_LABELS[id] })),
+        cy.beat,
+        (b) => C.commit({ layers: { cyber: { beat: b } } }),
+        'btn-grid-5',
+      ),
+    );
+
+    body.appendChild(optCard);
+    container.appendChild(body);
+  }
+
+  // --- VUE 6 : FOND (verrouillé en bas — Grunge 8 + Caméra + 2 Vidéos) -----
+
+  function buildFondView(container) {
+    const fo = C.state.layers.fond;
+    container.appendChild(makeLayerHeader('fond'));
+    const body = document.createElement('div');
+    body.className = 'center-scroll';
+
+    const autoBox = makeAutoBox('AUTOPILOT · FOND (TOUJOURS EN CUT 0 MS)');
+    autoBox.appendChild(
+      makeBeatStrip('fo-auto-beats', GVJ.BEATS_4_64, fo.auto.everyBeats, (n) =>
+        C.commit({ layers: { fond: { auto: { everyBeats: n } } } }),
+      ),
+    );
+    const aRow = document.createElement('div');
+    aRow.className = 'row tight';
+    aRow.style.marginTop = '6px';
+    aRow.appendChild(
+      makeToggle('fo-cut-drop', 'CUT SUR DROP', fo.auto.cutOnDrop, () =>
+        C.commit({ layers: { fond: { auto: { cutOnDrop: !C.state.layers.fond.auto.cutOnDrop } } } }),
+      ),
+    );
+    autoBox.appendChild(aRow);
+    body.appendChild(autoBox);
+
+    // Grille cochable unifiée : 8 GRUNGE + CAMÉRA + SUBWAY + SLIME
+    const poolCard = document.createElement('div');
+    poolCard.className = 'panel-card';
+    const bAll = makeToggle('fo-all', 'TOUT', false, () => C.setFixedPoolAll('fond', GVJ.FOND_IDS, true));
+    const bGrunge = makeToggle('fo-grunge-only', 'GRUNGE SEUL', false, () => {
+      const pool = {};
+      for (const item of GVJ.FOND_ITEMS) pool[item.id] = item.kind === 'grunge';
+      C.commit({ layers: { fond: { pool: pool } } }, { snapshot: true });
+    });
+    poolCard.appendChild(makeSectionTitle('FONDS AUTORISÉS (GRUNGE 8 COULEURS · CAMÉRA · VIDÉOS)', [bAll, bGrunge]));
+
+    const grid = document.createElement('div');
+    grid.className = 'fond-grid';
+    grid.id = 'fond-pool-grid';
+
+    for (const item of GVJ.FOND_ITEMS) {
+      const wrap = document.createElement('div');
+      wrap.className = 'fond-card';
+      wrap.dataset.fondId = item.id;
+      wrap.classList.toggle('checked', Boolean(fo.pool[item.id]));
+      wrap.classList.toggle('current', fo.active === item.id);
+
+      const mainBtn = document.createElement('button');
+      mainBtn.type = 'button';
+      mainBtn.className = 'fond-main';
+
+      if (item.kind === 'grunge') {
+        const dot = document.createElement('span');
+        dot.className = 'swatch-dot';
+        dot.style.background = item.hex;
+        mainBtn.appendChild(dot);
+      } else {
+        const tag = document.createElement('span');
+        tag.className = 'fond-tag';
+        tag.textContent = item.kind === 'video' ? 'MP4' : 'CAM';
+        mainBtn.appendChild(tag);
+      }
       const lbl = document.createElement('span');
-      lbl.textContent = col.label;
-      btn.appendChild(dot);
-      btn.appendChild(lbl);
-      btn.addEventListener('click', () => C.selectGrungeColor(col.id));
-      grid.appendChild(btn);
-    }
+      lbl.textContent = item.label;
+      mainBtn.appendChild(lbl);
 
-    const opSlider = $('grunge-color-opacity');
-    const opOut = $('grunge-color-opacity-out');
-    if (opSlider) {
-      opSlider.addEventListener('input', () => {
-        const pct = Number(opSlider.value);
-        if (opOut) opOut.textContent = pct + ' %';
-        C.commit({ scene: { colorOpacity: pct / 100 } });
+      mainBtn.addEventListener('click', () => {
+        const cur = Boolean(C.state.layers.fond.pool[item.id]);
+        const p = {};
+        p[item.id] = !cur;
+        C.commit({ layers: { fond: { pool: p } } });
       });
+
+      const nowBtn = document.createElement('button');
+      nowBtn.type = 'button';
+      nowBtn.className = 'pool-now';
+      nowBtn.textContent = '▶';
+      nowBtn.title = 'AFFICHER CE FOND MAINTENANT';
+      nowBtn.addEventListener('click', () => {
+        C.commit({ layers: { fond: { active: item.id } } }, { snapshot: true });
+      });
+
+      wrap.appendChild(mainBtn);
+      wrap.appendChild(nowBtn);
+      grid.appendChild(wrap);
     }
+    poolCard.appendChild(grid);
+
+    const vidHint = document.createElement('p');
+    vidHint.className = 'hint';
+    vidHint.textContent =
+      'VIDÉOS : DÉPOSER SUBWAY_SURFERS.MP4 ET SLIME.MP4 DANS ASSETS/VIDEOS/. FIN DE VIDÉO = FIGÉE PUIS SWITCH AU PROCHAIN BEAT.';
+    poolCard.appendChild(vidHint);
+    body.appendChild(poolCard);
+
+    // Périphérique Caméra (exception matérielle <select>)
+    const camCard = document.createElement('div');
+    camCard.className = 'panel-card';
+    camCard.appendChild(makeSectionTitle('PÉRIPHÉRIQUE CAMÉRA'));
+    const camRow = document.createElement('div');
+    camRow.className = 'row nowrap';
+    const sel = document.createElement('select');
+    sel.id = 'camera-select';
+    sel.addEventListener('change', () => {
+      const opt = sel.options[sel.selectedIndex];
+      const label = opt && opt.dataset ? opt.dataset.label || '' : '';
+      C.commit({ layers: { fond: { camera: { deviceId: sel.value || null, deviceLabel: label } } } });
+    });
+    const allowBtn = document.createElement('button');
+    allowBtn.type = 'button';
+    allowBtn.id = 'camera-allow';
+    allowBtn.style.flex = '0 0 auto';
+    allowBtn.textContent = 'AUTORISER CAMÉRA';
+    allowBtn.addEventListener('click', () => allowCamera());
+    camRow.appendChild(sel);
+    camRow.appendChild(allowBtn);
+    camCard.appendChild(camRow);
+    body.appendChild(camCard);
+
+    container.appendChild(body);
+    refreshCameras();
   }
 
-  function buildTransitionRow() {
-    const row = $('transition-row');
-    if (!row) return;
-    row.textContent = '';
-    for (const item of GVJ.TRANSITIONS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.dataset.transition = String(item.ms);
-      btn.textContent = item.label;
-      btn.addEventListener('click', () => C.commit({ scene: { transitionMs: item.ms } }));
-      row.appendChild(btn);
-    }
-  }
+  // --- Caméra : liste & autorisation sans conflit Windows ------------------
 
   function refreshCameras() {
     const select = $('camera-select');
     if (!select) return;
-    const currentId = C.state.camera.deviceId || '';
-    const currentLabel = C.state.camera.deviceLabel || '';
+    const cam = C.state.layers.fond.camera || {};
+    const currentId = cam.deviceId || '';
+    const currentLabel = cam.deviceLabel || '';
     select.textContent = '';
     const auto = document.createElement('option');
     auto.value = '';
@@ -687,32 +1343,25 @@
     navigator.mediaDevices
       .enumerateDevices()
       .then((devices) => {
-        let index = 0;
-        for (const device of devices) {
-          if (device.kind !== 'videoinput') continue;
-          index += 1;
-          const option = document.createElement('option');
-          option.value = device.deviceId;
-          option.dataset.label = device.label || '';
-          option.textContent = (device.label || 'CAMÉRA ' + index).toUpperCase();
-          select.appendChild(option);
+        let idx = 0;
+        for (const d of devices) {
+          if (d.kind !== 'videoinput') continue;
+          idx += 1;
+          const opt = document.createElement('option');
+          opt.value = d.deviceId;
+          opt.dataset.label = d.label || '';
+          opt.textContent = (d.label || 'CAMÉRA ' + idx).toUpperCase();
+          select.appendChild(opt);
         }
         finish();
       })
       .catch(finish);
   }
 
-  /**
-   * Autorise la caméra sans conflit de verrouillage Windows :
-   * 1. Probe `getUserMedia({ video: true })` pour débloquer les labels `enumerateDevices()`;
-   * 2. Enregistre `deviceLabel` + `deviceId`;
-   * 3. Libère immédiatement la piste probe;
-   * 4. Attend 150 ms puis incrémente `retryToken` pour lancer le vrai flux dans l'aperçu & la live.
-   */
   function allowCamera() {
+    const cam = C.state.layers.fond.camera || {};
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      const nextToken = ((C.state.camera && C.state.camera.retryToken) || 0) + 1;
-      C.commit({ camera: { retryToken: nextToken } });
+      C.commit({ layers: { fond: { camera: { retryToken: (cam.retryToken || 0) + 1 } } } });
       return;
     }
     let activeLabel = '';
@@ -726,7 +1375,6 @@
           const settings = typeof track.getSettings === 'function' ? track.getSettings() : {};
           activeId = settings.deviceId || '';
         }
-        // Libérer la piste probe AVANT de déclencher le vrai flux
         for (const t of stream.getTracks()) t.stop();
         return navigator.mediaDevices.enumerateDevices ? navigator.mediaDevices.enumerateDevices() : [];
       })
@@ -740,629 +1388,207 @@
       .catch(() => {})
       .finally(() => {
         window.setTimeout(() => {
-          const nextToken = ((C.state.camera && C.state.camera.retryToken) || 0) + 1;
-          const patch = { retryToken: nextToken };
-          if (activeLabel && !C.state.camera.deviceLabel) patch.deviceLabel = activeLabel;
-          if (activeId && !C.state.camera.deviceId) patch.deviceId = activeId;
-          C.commit({ camera: patch });
+          const c = C.state.layers.fond.camera || {};
+          const patch = { retryToken: (c.retryToken || 0) + 1 };
+          if (activeLabel && !c.deviceLabel) patch.deviceLabel = activeLabel;
+          if (activeId && !c.deviceId) patch.deviceId = activeId;
+          C.commit({ layers: { fond: { camera: patch } } });
         }, 150);
       });
   }
 
-  // --- Onglet 3 : ASSETS (SYMBOLES vs CYBER & GRAFF) -----------------------
+  // --- Rendu & synchronisation de la colonne du milieu ---------------------
 
-  function assignAsset(kind, id) {
-    const selected = C.selectedLayer();
-    let target = selected && selected.kind === kind ? selected : null;
-    if (!target) target = C.state.layers.find((layer) => layer.kind === kind) || null;
-    if (target) {
-      C.updateLayers((layers) => {
-        for (const layer of layers) {
-          if (layer.id === target.id) {
-            layer.asset = layer.asset === id ? null : id;
-            layer.visible = true;
-          }
+  function renderCenter(force) {
+    const pane = $('center-pane');
+    if (!pane) return;
+    const key = C.openLayer || 'general';
+    if (force || key !== renderedViewKey) {
+      renderedViewKey = key;
+      pane.textContent = '';
+      if (key === 'general') buildGeneralView(pane);
+      else if (key === 'filtres') buildFiltresView(pane);
+      else if (key === 'textures') buildTexturesView(pane);
+      else if (key === 'texte') buildTexteView(pane);
+      else if (key === 'symboles') buildSymbolesView(pane);
+      else if (key === 'cyber') buildCyberView(pane);
+      else if (key === 'fond') buildFondView(pane);
+    }
+    syncCenterValues();
+  }
+
+  function syncStrip(id, val) {
+    const el = $(id);
+    if (!el) return;
+    for (const btn of el.querySelectorAll('button[data-val]')) {
+      btn.classList.toggle('active', Number(btn.dataset.val) === val);
+    }
+  }
+
+  function syncChoiceRow(id, val) {
+    const el = $(id);
+    if (!el) return;
+    for (const btn of el.querySelectorAll('button[data-choice]')) {
+      btn.classList.toggle('active', btn.dataset.choice === val);
+    }
+  }
+
+  function syncToggle(id, active, text) {
+    const el = $(id);
+    if (!el) return;
+    el.classList.toggle('active', Boolean(active));
+    if (typeof text === 'string') el.textContent = text;
+  }
+
+  function syncSliderVal(id, val, fmt) {
+    const inp = $(id);
+    const out = $(id + '-out');
+    if (inp && document.activeElement !== inp) inp.value = String(val);
+    if (out) out.textContent = fmt(val);
+  }
+
+  function syncCenterValues() {
+    const key = C.openLayer || 'general';
+    const L = C.state.layers;
+
+    if (key !== 'general' && key !== 'fond') {
+      const en = Boolean(L[key].enabled);
+      syncToggle('view-layer-enabled', en, en ? 'CALQUE ON' : 'CALQUE OFF');
+    }
+
+    if (key === 'general') {
+      const pill = $('active-preset-pill');
+      if (pill) pill.textContent = C.state.activePreset ? 'ACTIF : ' + C.state.activePreset : 'MODE PERSONNALISÉ';
+      syncSliderVal('gen-amplitude', C.state.general.amplitude, (v) => v + ' %');
+      syncSliderVal('gen-drop-sens', C.state.general.dropSens, (v) => v + ' %');
+      syncToggle('gen-silent-clock', C.state.general.silentClock);
+      syncToggle('gen-dual-cam', C.state.general.dualCamPreview);
+      return;
+    }
+
+    if (key === 'filtres') {
+      const fl = L.filtres;
+      syncToggle('fl-auto-on', fl.auto.on);
+      syncStrip('fl-auto-beats', fl.auto.everyBeats);
+      syncToggle('fx-auto-on', fl.fx.on);
+      for (const m of GVJ.FX_MODES) syncToggle('fx-mode-' + m, fl.fx.mode === m);
+      syncStrip('fx-auto-beats', fl.fx.everyBeats);
+      syncStrip('fx-auto-density', fl.fx.density);
+      syncToggle('fl-clear', !fl.active);
+      syncChoiceRow('fl-blend-row', fl.blend);
+      syncChoiceRow('fl-beat-row', fl.beat);
+      for (const pill of document.querySelectorAll('#filter-pool-grid .pool-pill')) {
+        const fid = pill.dataset.filterId;
+        pill.classList.toggle('checked', Boolean(fl.pool[fid]));
+        pill.classList.toggle('current', fl.active === fid);
+      }
+      for (const pad of GVJ.FX_PADS) {
+        const btn = $('fx-pad-' + pad.id);
+        if (btn) {
+          btn.classList.toggle('held', Boolean(C.state.hold[pad.id]));
+          btn.classList.toggle('auto-active', C.state.autoFx && C.state.autoFx.key === pad.id);
         }
-      });
-      C.selectedLayerId = target.id;
-      C.panelLayerId = '';
-      C.render(true);
+        const flg = $('fx-auto-' + pad.id);
+        if (flg) flg.classList.toggle('on', Boolean(fl.fx.pool[pad.id]));
+      }
       return;
     }
-    C.addLayer(kind, { asset: id });
-  }
 
-  function buildAssetGrid(type, container, kind) {
-    if (!container) return;
-    container.textContent = '';
-    const entries = C.assets.list(type);
-    if (!entries.length) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = 'AUCUN ASSET — EXÉCUTER TOOLS/FETCH-ASSETS.PS1';
-      container.appendChild(empty);
+    if (key === 'textures') {
+      const tx = L.textures;
+      syncStrip('tx-auto-beats', tx.auto.everyBeats);
+      syncToggle('tx-auto-on', tx.auto.on);
+      syncToggle('tx-auto-anim', tx.auto.varyAnim);
+      syncSliderVal('tx-opacity', Math.round(tx.opacity * 100), (v) => v + ' %');
+      syncChoiceRow('tx-blend-row', tx.blend);
+      syncChoiceRow('tx-anim-row', tx.anim);
+      for (const chip of document.querySelectorAll('#pool-grid-textures .chip')) {
+        const aid = chip.dataset.asset;
+        chip.classList.toggle('checked', C.isDynamicChecked('textures', aid));
+        chip.classList.toggle('current', tx.asset === aid);
+      }
       return;
     }
-    for (const entry of entries) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'chip';
-      chip.dataset.asset = entry.id;
-      chip.title = entry.name.toUpperCase();
-      const info = C.assets.info(entry.id);
-      if (info.alpha && info.dark) chip.classList.add('dark');
-      const img = C.assets.image(entry.id);
-      if (img) {
-        const thumb = document.createElement('img');
-        thumb.src = encodeURI(entry.file);
-        thumb.alt = entry.name;
-        chip.appendChild(thumb);
-      } else {
-        const missing = document.createElement('span');
-        missing.className = 'chip-missing';
-        missing.textContent = '?';
-        chip.appendChild(missing);
-      }
-      const caption = document.createElement('span');
-      caption.className = 'chip-label';
-      const base = entry.name.replace(/\.(png|jpg|jpeg|webp|otf)$/i, '').replace(/^GTHM_/, '').replace(/_/g, ' ');
-      caption.textContent =
-        entry.type === 'graff' && /^\d+$/.test(base)
-          ? 'G' + base.padStart(2, '0')
-          : /^\d+$/.test(base)
-            ? base.padStart(2, '0')
-            : base;
-      chip.appendChild(caption);
-      chip.addEventListener('click', () => assignAsset(kind, entry.id));
-      container.appendChild(chip);
-    }
-  }
 
-  function buildAllAssetGrids() {
-    buildAssetGrid('symbole', $('symbol-grid'), 'symbole');
-    buildAssetGrid('cyber-graff', $('cg-grid'), 'cyber-graff');
-    buildOverlayGrid();
-  }
-
-  function buildOverlayGrid() {
-    const container = $('overlay-grid');
-    if (!container) return;
-    container.textContent = '';
-    const entries = C.assets.list('overlay');
-    if (!entries.length) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = 'AUCUN OVERLAY — AJOUTER DES IMAGES DANS ASSETS/OVERLAY/ PUIS LANCER TOOLS/FETCH-ASSETS.PS1';
-      container.appendChild(empty);
+    if (key === 'texte') {
+      const t = L.texte;
+      syncStrip('txt-auto-beats', t.auto.everyBeats);
+      syncToggle('txt-auto-layout', t.auto.varyLayout);
+      syncToggle('txt-auto-anim', t.auto.varyAnim);
+      syncToggle('txt-auto-color', t.auto.varyColor);
+      syncChoiceRow('txt-layout-row', t.layout);
+      syncSliderVal('txt-scale', t.scale, (v) => Number(v).toFixed(2));
+      syncChoiceRow('txt-color-row', t.color);
+      syncChoiceRow('txt-blend-row', t.blend);
+      syncChoiceRow('txt-anim-row', t.anim);
+      syncChoiceRow('txt-beat-row', t.beat);
       return;
     }
-    entries.forEach((entry, idx) => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'chip overlay-chip';
-      chip.dataset.overlayAsset = entry.id;
-      chip.title = entry.name.toUpperCase();
-      const thumb = document.createElement('img');
-      thumb.src = encodeURI(entry.file);
-      thumb.alt = entry.name;
-      chip.appendChild(thumb);
-      const caption = document.createElement('span');
-      caption.className = 'chip-label';
-      caption.textContent = 'OV ' + String(idx + 1).padStart(2, '0');
-      chip.appendChild(caption);
-      chip.addEventListener('click', () => C.toggleOverlayTexture(entry.id));
-      container.appendChild(chip);
-    });
 
-    const animRow = $('overlay-anim-row');
-    if (animRow) {
-      animRow.textContent = '';
-      const Icons = C.Icons;
-      for (const aid of GVJ.OVERLAY_ANIMS) {
-        const btn = Icons.makeIconBtn(Icons.ANIM_SVGS[aid] || '', GVJ.ANIM_LABELS[aid], GVJ.ANIM_LABELS[aid], true);
-        btn.dataset.ovAnim = aid;
-        btn.addEventListener('click', () => C.setOverlayAnim(aid));
-        animRow.appendChild(btn);
+    if (key === 'symboles') {
+      const s = L.symboles;
+      syncStrip('sym-auto-beats', s.auto.everyBeats);
+      syncToggle('sym-auto-switch', s.auto.switchAsset);
+      syncToggle('sym-auto-layout', s.auto.varyLayout);
+      syncToggle('sym-auto-anim', s.auto.varyAnim);
+      syncToggle('sym-auto-color', s.auto.varyColor);
+      syncToggle('sym-auto-rot', s.auto.animRotation);
+      syncChoiceRow('sym-layout-row', s.layout);
+      syncSliderVal('sym-scale', s.scale, (v) => Number(v).toFixed(2));
+      syncSliderVal('sym-rotation', s.rotation, (v) => Math.round(v) + '°');
+      syncChoiceRow('sym-color-row', s.color);
+      syncChoiceRow('sym-blend-row', s.blend);
+      syncChoiceRow('sym-anim-row', s.anim);
+      syncChoiceRow('sym-beat-row', s.beat);
+      for (const chip of document.querySelectorAll('#pool-grid-symboles .chip')) {
+        const aid = chip.dataset.asset;
+        chip.classList.toggle('checked', C.isDynamicChecked('symboles', aid));
+        chip.classList.toggle('current', s.asset === aid);
       }
-    }
-  }
-
-  function refreshChips() {
-    const active = new Set(C.state.layers.filter((layer) => layer.asset).map((layer) => layer.asset));
-    for (const id of ['symbol-grid', 'cg-grid']) {
-      const container = $(id);
-      if (!container) continue;
-      for (const chip of container.querySelectorAll('.chip')) {
-        chip.classList.toggle('active', active.has(chip.getAttribute('data-asset')));
-      }
-    }
-  }
-
-  function buildAssetControls() {
-    const Icons = C.Icons;
-
-    // Contrôles SYMBOLES
-    const symCol = $('sym-color-row');
-    if (symCol) {
-      symCol.textContent = '';
-      for (const col of GVJ.COLORS) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.dataset.symColor = col;
-        btn.textContent = GVJ.COLOR_LABELS[col];
-        btn.addEventListener('click', () => C.patchAssetTarget({ color: col }, 'symbole'));
-        symCol.appendChild(btn);
-      }
-    }
-
-    const symLay = $('sym-layout-row');
-    if (symLay) {
-      symLay.textContent = '';
-      for (const lid of GVJ.LAYOUTS) {
-        const btn = Icons.makeIconBtn(Icons.LAYOUT_SVGS[lid], GVJ.LAYOUT_LABELS[lid], 'GRILLE ' + GVJ.LAYOUT_LABELS[lid], false);
-        btn.dataset.symLayout = lid;
-        btn.addEventListener('click', () => C.patchAssetTarget({ layout: lid }, 'symbole'));
-        symLay.appendChild(btn);
-      }
-    }
-
-    const symAnim = $('sym-anim-row');
-    if (symAnim) {
-      symAnim.textContent = '';
-      for (const aid of GVJ.SYMBOLE_ANIMS) {
-        const btn = Icons.makeIconBtn(Icons.ANIM_SVGS[aid] || '', GVJ.ANIM_LABELS[aid], GVJ.ANIM_LABELS[aid], true);
-        btn.dataset.symAnim = aid;
-        btn.addEventListener('click', () => C.patchAssetTarget({ anim: aid }, 'symbole'));
-        symAnim.appendChild(btn);
-      }
-    }
-
-    // Contrôles CYBER & GRAFF (jamais de disposition en grille)
-    const cgPlane = $('cg-plane-row');
-    if (cgPlane) {
-      cgPlane.textContent = '';
-      for (const pl of GVJ.PLANES) {
-        const btn = Icons.makeIconBtn(Icons.PLANE_SVGS[pl], GVJ.PLANE_LABELS[pl], GVJ.PLANE_LABELS[pl], true);
-        btn.dataset.cgPlane = pl;
-        btn.addEventListener('click', () => C.patchAssetTarget({ plane: pl }, 'cyber-graff'));
-        cgPlane.appendChild(btn);
-      }
-    }
-
-    const cgCol = $('cg-color-row');
-    if (cgCol) {
-      cgCol.textContent = '';
-      for (const col of GVJ.COLORS) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.dataset.cgColor = col;
-        btn.textContent = GVJ.COLOR_LABELS[col];
-        btn.addEventListener('click', () => C.patchAssetTarget({ color: col }, 'cyber-graff'));
-        cgCol.appendChild(btn);
-      }
-    }
-
-    const cgBlend = $('cg-blend-row');
-    if (cgBlend) {
-      cgBlend.textContent = '';
-      for (const b of GVJ.BLENDS) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.dataset.cgBlend = b.id;
-        btn.textContent = b.label;
-        btn.style.fontSize = '9px';
-        btn.addEventListener('click', () => C.patchAssetTarget({ blend: b.id }, 'cyber-graff'));
-        cgBlend.appendChild(btn);
-      }
-    }
-
-    const cgAnim = $('cg-anim-row');
-    if (cgAnim) {
-      cgAnim.textContent = '';
-      for (const aid of GVJ.CG_ANIMS) {
-        const btn = Icons.makeIconBtn(Icons.ANIM_SVGS[aid] || '', GVJ.ANIM_LABELS[aid], GVJ.ANIM_LABELS[aid], true);
-        btn.dataset.cgAnim = aid;
-        btn.addEventListener('click', () => C.patchAssetTarget({ anim: aid }, 'cyber-graff'));
-        cgAnim.appendChild(btn);
-      }
-    }
-  }
-
-  // --- Onglet 4 : TEXTE ULTRA ÉPURÉ (PLEIN · 1.8 FIXE) ---------------------
-
-  function activeTextLayer() {
-    const selected = C.selectedLayer();
-    if (selected && selected.kind === 'texte') return selected;
-    return (
-      C.state.layers.find((layer) => layer.kind === 'texte' && !layer.dj) ||
-      C.state.layers.find((layer) => layer.kind === 'texte') ||
-      null
-    );
-  }
-
-  function applyText() {
-    const input = $('text-input');
-    const content = input ? input.value : '';
-    const target = activeTextLayer();
-    if (!target) {
-      C.addLayer('texte', { content: content, style: 'plein' });
       return;
     }
-    C.updateLayers((layers) => {
-      for (const layer of layers) {
-        if (layer.id === target.id) {
-          layer.content = content;
-          layer.style = 'plein';
-          layer.visible = true;
-        }
-      }
-    });
-    C.selectedLayerId = target.id;
-    C.panelLayerId = '';
-    C.render(true);
-  }
 
-  function patchTextTarget(patch) {
-    let target = activeTextLayer();
-    if (!target) {
-      C.addLayer('texte', Object.assign({ content: ($('text-input') && $('text-input').value) || '', style: 'plein' }, patch));
+    if (key === 'cyber') {
+      const cy = L.cyber;
+      syncStrip('cy-auto-beats', cy.auto.everyBeats);
+      syncToggle('cy-auto-switch', cy.auto.switchAsset);
+      syncToggle('cy-auto-anim', cy.auto.varyAnim);
+      syncToggle('cy-auto-color', cy.auto.varyColor);
+      syncToggle('cy-auto-blend', cy.auto.varyBlend);
+      syncSliderVal('cy-scale', cy.scale, (v) => Number(v).toFixed(2));
+      syncSliderVal('cy-rotation', cy.rotation, (v) => Math.round(v) + '°');
+      syncChoiceRow('cy-color-row', cy.color);
+      syncChoiceRow('cy-blend-row', cy.blend);
+      syncChoiceRow('cy-anim-row', cy.anim);
+      syncChoiceRow('cy-beat-row', cy.beat);
+      for (const chip of document.querySelectorAll('#pool-grid-cyber .chip')) {
+        const aid = chip.dataset.asset;
+        chip.classList.toggle('checked', C.isDynamicChecked('cyber', aid));
+        chip.classList.toggle('current', cy.asset === aid);
+      }
       return;
     }
-    C.updateLayers((layers) => {
-      for (const layer of layers) {
-        if (layer.id === target.id) Object.assign(layer, patch);
-      }
-    });
-    C.selectedLayerId = target.id;
-    C.panelLayerId = '';
-    C.render(true);
-  }
 
-  function buildTextControls() {
-    const Icons = C.Icons;
-    const row = $('text-color-row');
-    if (row) {
-      row.textContent = '';
-      for (const col of GVJ.COLORS) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.dataset.textColor = col;
-        btn.textContent = GVJ.COLOR_LABELS[col];
-        btn.addEventListener('click', () => patchTextTarget({ color: col }));
-        row.appendChild(btn);
-      }
-    }
-
-    const layRow = $('text-layout-row');
-    if (layRow) {
-      layRow.textContent = '';
-      for (const lid of GVJ.LAYOUTS) {
-        const btn = Icons.makeIconBtn(Icons.LAYOUT_SVGS[lid], GVJ.LAYOUT_LABELS[lid], 'GRILLE ' + GVJ.LAYOUT_LABELS[lid], false);
-        btn.dataset.textLayout = lid;
-        btn.addEventListener('click', () => patchTextTarget({ layout: lid }));
-        layRow.appendChild(btn);
-      }
-    }
-
-    const animRow = $('text-anim-row');
-    if (animRow) {
-      animRow.textContent = '';
-      for (const aid of GVJ.SYMBOLE_ANIMS) {
-        const btn = Icons.makeIconBtn(Icons.ANIM_SVGS[aid] || '', GVJ.ANIM_LABELS[aid], GVJ.ANIM_LABELS[aid], true);
-        btn.dataset.textAnim = aid;
-        btn.addEventListener('click', () => patchTextTarget({ anim: aid }));
-        animRow.appendChild(btn);
+    if (key === 'fond') {
+      const fo = L.fond;
+      syncStrip('fo-auto-beats', fo.auto.everyBeats);
+      syncToggle('fo-cut-drop', fo.auto.cutOnDrop);
+      for (const card of document.querySelectorAll('#fond-pool-grid .fond-card')) {
+        const fid = card.dataset.fondId;
+        card.classList.toggle('checked', Boolean(fo.pool[fid]));
+        card.classList.toggle('current', fo.active === fid);
       }
     }
   }
 
-  // --- Onglet 5 : FILTRES --------------------------------------------------
-
-  function buildFilterPresets() {
-    const container = $('filter-presets');
-    if (!container) return;
-    container.textContent = '';
-    for (const preset of C.FILTER_PRESETS) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'preset';
-      button.dataset.preset = preset.name;
-      const name = document.createElement('strong');
-      name.textContent = preset.name;
-      const desc = document.createElement('span');
-      desc.textContent = preset.desc;
-      button.appendChild(name);
-      button.appendChild(desc);
-      button.addEventListener('click', () => C.applyFilterPreset(preset));
-      container.appendChild(button);
-    }
-  }
-
-  function buildFilterGrid() {
-    const container = $('filter-grid');
-    if (!container) return;
-    container.textContent = '';
-    for (const id of GVJ.FILTERS) {
-      if (id === 'overlay-tex') continue;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.filter = id;
-      button.textContent = GVJ.FILTER_LABELS[id];
-      button.addEventListener('click', () => {
-        C.toggleFilter(id);
-        C.render(true);
-      });
-      container.appendChild(button);
-    }
-  }
-
-  function renderFilterList() {
-    const container = $('filter-list');
-    if (!container) return;
-    container.textContent = '';
-    const filters = C.state.layers.filter((layer) => layer.kind === 'filtre');
-    if (!filters.length) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = 'AUCUN FILTRE ACTIF.';
-      container.appendChild(empty);
-      return;
-    }
-    for (const layer of filters) {
-      const row = document.createElement('div');
-      row.className = 'layer-row';
-      row.classList.toggle('off', !layer.visible);
-      const name = document.createElement('span');
-      name.className = 'layer-name';
-      name.textContent = C.layerLabel(layer) + ' · ' + Math.round(layer.opacity * 100) + ' %';
-      const toggle = document.createElement('button');
-      toggle.type = 'button';
-      toggle.textContent = layer.visible ? 'ON' : 'OFF';
-      toggle.classList.toggle('active', layer.visible);
-      toggle.addEventListener('click', () => C.toggleVisible(layer.id));
-      const edit = document.createElement('button');
-      edit.type = 'button';
-      edit.textContent = 'RÉGLAGES';
-      edit.addEventListener('click', () => C.selectLayer(layer.id));
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.textContent = '×';
-      del.className = 'danger';
-      del.addEventListener('click', () => C.removeLayer(layer.id));
-      row.appendChild(name);
-      row.appendChild(toggle);
-      row.appendChild(edit);
-      row.appendChild(del);
-      container.appendChild(row);
-    }
-  }
-
-  // --- Onglet 6 : SETS -----------------------------------------------------
-
-  function refreshSets() {
-    const sets = GVJ.loadSets();
-    const container = $('set-list');
-    if (!container) return sets;
-    container.textContent = '';
-    if (!sets.length) {
-      const empty = document.createElement('p');
-      empty.className = 'empty';
-      empty.textContent = 'AUCUN SET SAUVEGARDÉ.';
-      container.appendChild(empty);
-      return sets;
-    }
-    sets.forEach((set, index) => {
-      const row = document.createElement('div');
-      row.className = 'set-row';
-      if (index < 9) {
-        const key = document.createElement('span');
-        key.className = 'set-key';
-        key.textContent = 'MAJ+' + (index + 1);
-        row.appendChild(key);
-      }
-      const name = document.createElement('span');
-      name.className = 'set-name';
-      name.textContent = set.name;
-      const load = document.createElement('button');
-      load.type = 'button';
-      load.textContent = 'CHARGER';
-      load.classList.toggle('active', C.state.set === set.name);
-      load.addEventListener('click', () => C.loadSet(index));
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'danger';
-      del.textContent = 'SUPPR';
-      del.addEventListener('click', () => C.deleteSet(index));
-      row.appendChild(name);
-      row.appendChild(load);
-      row.appendChild(del);
-      container.appendChild(row);
-    });
-    return sets;
-  }
-
-  // --- Rack 9 FX Pads (Numpad 1–9 + coin [A]) ------------------------------
-
-  function buildFxRack() {
-    const rack = $('fx-rack');
-    if (!rack) return;
-    rack.textContent = '';
-    for (const pad of GVJ.FX_PADS) {
-      const wrap = document.createElement('div');
-      wrap.className = 'fx-pad-wrap';
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'fx-pad';
-      btn.id = 'fx-pad-' + pad.id;
-      btn.dataset.fx = pad.id;
-
-      const num = document.createElement('span');
-      num.className = 'fx-pad-num';
-      num.textContent = 'NUM ' + pad.num;
-
-      const lbl = document.createElement('span');
-      lbl.className = 'fx-pad-lbl';
-      lbl.textContent = pad.label;
-
-      btn.appendChild(num);
-      btn.appendChild(lbl);
-
-      btn.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        if (btn.setPointerCapture) {
-          try {
-            btn.setPointerCapture(event.pointerId);
-          } catch (err) {}
-        }
-        C.setHold(pad.id, true);
-      });
-      const end = () => C.setHold(pad.id, false);
-      btn.addEventListener('pointerup', end);
-      btn.addEventListener('pointercancel', end);
-      btn.addEventListener('lostpointercapture', end);
-
-      const autoBtn = document.createElement('button');
-      autoBtn.type = 'button';
-      autoBtn.className = 'fx-auto-flag';
-      autoBtn.id = 'fx-auto-' + pad.id;
-      autoBtn.textContent = 'A';
-      autoBtn.title = 'AUTORISER ' + pad.label + ' EN AUTOPILOT FX';
-      autoBtn.addEventListener('click', (event) => {
-        event.stopPropagation();
-        const cur = Boolean(C.state.master.autopilot.fxPool && C.state.master.autopilot.fxPool[pad.id]);
-        const patchPool = {};
-        patchPool[pad.id] = !cur;
-        C.commit({ master: { autopilot: { fxPool: patchPool } } });
-      });
-
-      wrap.appendChild(btn);
-      wrap.appendChild(autoBtn);
-      rack.appendChild(wrap);
-    }
-  }
-
-  function syncFxRack() {
-    const hold = (C.state.master && C.state.master.hold) || {};
-    const autoFxKey = C.state.master && C.state.master.autoFx ? C.state.master.autoFx.key : null;
-    const pool = (C.state.master.autopilot && C.state.master.autopilot.fxPool) || {};
-    for (const pad of GVJ.FX_PADS) {
-      const btn = $('fx-pad-' + pad.id);
-      if (btn) {
-        btn.classList.toggle('held', Boolean(hold[pad.id]));
-        btn.classList.toggle('auto-active', autoFxKey === pad.id);
-      }
-      const flag = $('fx-auto-' + pad.id);
-      if (flag) flag.classList.toggle('on', Boolean(pool[pad.id]));
-    }
-  }
-
-  function syncPanelsUI() {
-    for (const card of C.sceneCards) {
-      card.node.classList.toggle('active', card.id === C.state.scene.id);
-    }
-    for (const btn of document.querySelectorAll('#grunge-palette button[data-grunge-color]')) {
-      btn.classList.toggle('active', btn.getAttribute('data-grunge-color') === C.state.scene.color);
-    }
-    const opPct = Math.round((typeof C.state.scene.colorOpacity === 'number' ? C.state.scene.colorOpacity : 0.85) * 100);
-    const opEl = $('grunge-color-opacity');
-    const opOut = $('grunge-color-opacity-out');
-    if (opEl && document.activeElement !== opEl) opEl.value = String(opPct);
-    if (opOut) opOut.textContent = opPct + ' %';
-
-    for (const btn of document.querySelectorAll('#transition-row button')) {
-      btn.classList.toggle('active', Number(btn.getAttribute('data-transition')) === C.state.scene.transitionMs);
-    }
-
-    // Cible SYMBOLES
-    const symTarget = C.targetAssetLayer(false, 'symbole');
-    const symLbl = $('sym-target-label');
-    if (symLbl) {
-      symLbl.textContent = symTarget
-        ? 'CIBLE SYMBOLE : ' + C.layerLabel(symTarget)
-        : 'CIBLE SYMBOLE : AUCUN CALQUE (CLIQUER UN SYMBOLE)';
-    }
-    for (const btn of document.querySelectorAll('#sym-color-row button')) {
-      btn.classList.toggle('active', Boolean(symTarget) && (symTarget.color || 'auto') === btn.getAttribute('data-sym-color'));
-    }
-    for (const btn of document.querySelectorAll('#sym-layout-row button')) {
-      btn.classList.toggle('active', Boolean(symTarget) && symTarget.layout === btn.getAttribute('data-sym-layout'));
-    }
-    for (const btn of document.querySelectorAll('#sym-anim-row button')) {
-      btn.classList.toggle('active', Boolean(symTarget) && symTarget.anim === btn.getAttribute('data-sym-anim'));
-    }
-
-    // Cible CYBER & GRAFF
-    const cgTarget = C.targetAssetLayer(false, 'cyber-graff');
-    const cgLbl = $('cg-target-label');
-    if (cgLbl) {
-      cgLbl.textContent = cgTarget
-        ? 'CIBLE CYBER & GRAFF : ' + C.layerLabel(cgTarget) + ' (' + (cgTarget.plane === 'front' ? 'DEVANT' : 'DERRIÈRE') + ')'
-        : 'CIBLE CYBER & GRAFF : AUCUN CALQUE (CLIQUER UN VISUEL)';
-    }
-    for (const btn of document.querySelectorAll('#cg-plane-row button')) {
-      btn.classList.toggle('active', Boolean(cgTarget) && (cgTarget.plane || 'back') === btn.getAttribute('data-cg-plane'));
-    }
-    for (const btn of document.querySelectorAll('#cg-color-row button')) {
-      btn.classList.toggle('active', Boolean(cgTarget) && (cgTarget.color || 'auto') === btn.getAttribute('data-cg-color'));
-    }
-    for (const btn of document.querySelectorAll('#cg-blend-row button')) {
-      btn.classList.toggle('active', Boolean(cgTarget) && cgTarget.blend === btn.getAttribute('data-cg-blend'));
-    }
-    for (const btn of document.querySelectorAll('#cg-anim-row button')) {
-      btn.classList.toggle('active', Boolean(cgTarget) && cgTarget.anim === btn.getAttribute('data-cg-anim'));
-    }
-
-    // Texte couleur, disposition & animation
-    const txtLayer = activeTextLayer();
-    for (const btn of document.querySelectorAll('#text-color-row button')) {
-      btn.classList.toggle('active', Boolean(txtLayer) && (txtLayer.color || 'auto') === btn.getAttribute('data-text-color'));
-    }
-    for (const btn of document.querySelectorAll('#text-layout-row button')) {
-      btn.classList.toggle('active', Boolean(txtLayer) && (txtLayer.layout || 'un') === btn.getAttribute('data-text-layout'));
-    }
-    for (const btn of document.querySelectorAll('#text-anim-row button')) {
-      btn.classList.toggle('active', Boolean(txtLayer) && (txtLayer.anim || 'fixe') === btn.getAttribute('data-text-anim'));
-    }
-
-    // Overlays grunge (assets/overlay/)
-    const ovLayer = C.activeOverlayLayer();
-    for (const chip of document.querySelectorAll('#overlay-grid .chip')) {
-      chip.classList.toggle('active', Boolean(ovLayer) && ovLayer.asset === chip.getAttribute('data-overlay-asset'));
-    }
-    for (const btn of document.querySelectorAll('#overlay-anim-row button')) {
-      btn.classList.toggle('active', Boolean(ovLayer) && ovLayer.anim === btn.getAttribute('data-ov-anim'));
-    }
-
-    // Filtres
-    for (const btn of document.querySelectorAll('#filter-grid button')) {
-      const id = btn.getAttribute('data-filter');
-      btn.classList.toggle('active', C.state.layers.some((layer) => layer.kind === 'filtre' && layer.filter === id));
-    }
-    for (const btn of document.querySelectorAll('#filter-presets button')) {
-      const name = btn.getAttribute('data-preset');
-      const preset = C.FILTER_PRESETS.find((p) => p.name === name);
-      btn.classList.toggle(
-        'active',
-        Boolean(preset) &&
-          C.state.layers.some((l) => l.kind === 'filtre' && l.filter === preset.filter && l.asset === preset.asset),
-      );
-    }
-
-    refreshChips();
-    renderFilterList();
-    syncAutopilotUI();
-    syncFxRack();
-  }
-
-  // --- Mini-aperçu fidèle à la live (~20 fps, basé sur GVJ.Render) ---------
+  // --- Aperçu 16:9 fidèle à la live (anti-conflit caméra Windows) ----------
 
   const preview = (function () {
     let enabled = true;
     try {
       const saved = window.localStorage.getItem(GVJ.PREVIEW_KEY);
       if (saved === '0') enabled = false;
-    } catch (error) {}
+    } catch (err) {}
 
     const previewBudget = new GVJ.Scenes.StrobeBudget();
     const previewFlash = new GVJ.Scenes.FlashGuard(previewBudget);
@@ -1374,19 +1600,19 @@
 
     function syncButton() {
       const btn = $('preview-toggle');
-      const canvas = $('preview-canvas');
+      const stage = $('preview-stage');
       if (btn) {
         btn.textContent = enabled ? 'APERÇU ON' : 'APERÇU OFF';
         btn.classList.toggle('active', enabled);
       }
-      if (canvas) canvas.classList.toggle('hidden', !enabled);
+      if (stage) stage.classList.toggle('preview-off', !enabled);
     }
 
     function toggle() {
       enabled = !enabled;
       try {
         window.localStorage.setItem(GVJ.PREVIEW_KEY, enabled ? '1' : '0');
-      } catch (error) {}
+      } catch (err) {}
       if (!enabled && scene) {
         if (typeof scene.destroy === 'function') scene.destroy();
         scene = null;
@@ -1411,15 +1637,19 @@
       const w = canvas.width;
       const h = canvas.height;
 
-      const wanted = C.state.scene.id;
-      if (wanted !== sceneId || !scene) {
+      const wantedFond = C.state.layers.fond.active || 'grunge:rose';
+      const wantedScene = GVJ.Scenes.sceneIdForFond(wantedFond);
+      if (wantedScene !== sceneId || !scene) {
         if (scene && typeof scene.destroy === 'function') scene.destroy();
-        scene = GVJ.Scenes.create(wanted, ctx, canvas, C.assets, 2);
+        scene = GVJ.Scenes.create(wantedScene, ctx, canvas, C.assets, 2);
         scene.resize(w, h);
-        sceneId = wanted;
+        sceneId = wantedScene;
       }
 
-      // Ne JAMAIS poser GVJ.STATIC_THUMB ici : la caméra doit tourner en direct dans la prévisualisation !
+      // Anti-conflit Windows : si live connectée et double-flux caméra OFF, pause la webcam dans l'aperçu
+      GVJ.CAM_PAUSED_FOR_LIVE = Boolean(
+        wantedScene === 'camera' && C.bus.hasPeer() && !C.state.general.dualCamPreview,
+      );
       scene.update(dt, audioFrame, C.state, nowMs / 1000);
       renderer.updateReactions(C.state, audioFrame, dt, nowMs);
       previewFlash.update(nowMs);
@@ -1445,36 +1675,18 @@
         ctx.translate(-w / 2, -h / 2);
       }
       scene.draw(ctx, C.state);
-
-      renderer.drawContentLayers(ctx, canvas, C.state, w, h, nowMs, audioFrame, energyFactor);
-      renderer.drawFilterLayers(ctx, canvas, C.state, w, h, nowMs, audioFrame, energyFactor);
+      renderer.drawOrderedLayers(ctx, canvas, C.state, w, h, nowMs, energyFactor);
       ctx.restore();
 
       renderer.drawFxPads(ctx, canvas, C.state, w, h, nowMs, audioFrame);
+      GVJ.CAM_PAUSED_FOR_LIVE = false;
     }
 
-    return { syncButton: syncButton, toggle: toggle, tick: tick, clearCaches: clearCaches, isEnabled: () => enabled };
+    return { syncButton: syncButton, toggle: toggle, tick: tick, clearCaches: clearCaches };
   })();
 
-  C.showTab = showTab;
-  C.buildAutopilotStudio = buildAutopilotStudio;
-  C.syncVibeUI = syncVibeUI;
-  C.buildScenes = buildScenes;
-  C.renderThumb = renderThumb;
-  C.buildGrungePalette = buildGrungePalette;
-  C.buildTransitionRow = buildTransitionRow;
+  C.renderCenter = renderCenter;
   C.refreshCameras = refreshCameras;
   C.allowCamera = allowCamera;
-  C.buildAllAssetGrids = buildAllAssetGrids;
-  C.buildOverlayGrid = buildOverlayGrid;
-  C.buildAssetControls = buildAssetControls;
-  C.buildTextControls = buildTextControls;
-  C.applyText = applyText;
-  C.activeTextLayer = activeTextLayer;
-  C.buildFilterPresets = buildFilterPresets;
-  C.buildFilterGrid = buildFilterGrid;
-  C.refreshSets = refreshSets;
-  C.buildFxRack = buildFxRack;
-  C.syncPanelsUI = syncPanelsUI;
   C.preview = preview;
 })(window.GVJ = window.GVJ || {});

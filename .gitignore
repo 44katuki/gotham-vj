@@ -28,6 +28,10 @@ assets/overlay/*.png
 assets/overlay/*.jpg
 assets/overlay/*.jpeg
 assets/overlay/*.webp
+assets/videos/
+
+# Binaires téléchargés par tools/fetch-assets.ps1 (ffmpeg portable)
+tools/bin/
 
 # Divers Windows
 Thumbs.db

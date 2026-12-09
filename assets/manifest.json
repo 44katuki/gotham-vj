@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-09 18:46",
+  "generated": "2026-12-10 00:28",
   "assets": [
     { "id": "sym-01", "type": "symbole", "name": "1.png", "file": "assets/symboles/1.png", "alpha": true, "dark": true },
     { "id": "sym-02", "type": "symbole", "name": "2.png", "file": "assets/symboles/2.png", "alpha": true, "dark": true },
@@ -54,6 +54,8 @@
     { "id": "tex-1", "type": "texture", "name": "TEXTURE_1.png", "file": "assets/textures/TEXTURE_1.png", "alpha": true, "dark": true },
     { "id": "tex-2", "type": "texture", "name": "TEXTURE_2.png", "file": "assets/textures/TEXTURE_2.png", "alpha": true, "dark": true },
     { "id": "tex-3", "type": "texture", "name": "TEXTURE_3.png", "file": "assets/textures/TEXTURE_3.png", "alpha": false, "dark": false },
+    { "id": "vid-slime", "type": "video", "name": "slime.mp4", "file": "assets/videos/slime.mp4" },
+    { "id": "vid-subway-surfers", "type": "video", "name": "subway_surfers.mp4", "file": "assets/videos/subway_surfers.mp4" },
     { "id": "police-black", "type": "police", "name": "Gotham-Black.otf", "file": "assets/polices/Gotham-Black.otf" },
     { "id": "police-bold", "type": "police", "name": "Gotham-Bold.otf", "file": "assets/polices/Gotham-Bold.otf" },
     { "id": "police-book", "type": "police", "name": "Gotham-Book.otf", "file": "assets/polices/Gotham-Book.otf" },

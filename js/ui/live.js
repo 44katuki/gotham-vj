@@ -1,16 +1,11 @@
 /**
- * GOTHAM VJ — page live : rendu plein écran v1.0.0.
+ * GOTHAM VJ — page live V2.0 (rendu plein écran 60 FPS).
  *
  * Pipeline :
- *   Fond (GRUNGE noir + couleur overlay / CAMÉRA sans cadre rose)
- *   → CYBER & GRAFF derrière
- *   → SYMBOLES & TEXTES (PLEIN, centrés/grilles, étirés 1.8×)
- *   → CYBER & GRAFF devant
- *   → Filtres + Overlays Grunge (`assets/overlay/` en `screen` 20 % animés)
- *   → Grain pur → 9 FX Pads (flashs en `overlay` Photoshop).
- *
- * Inclut un bouton discret en coin sur `live.html` si la caméra nécessite un
- * geste utilisateur d'autorisation dans cette 2e fenêtre (`file://`).
+ *   1. FOND (Grunge 8 couleurs overlay / Caméra / Vidéos préchargées SUBWAY & SLIME)
+ *   2. Les 5 calques mobiles selon `state.layerOrder` (`cyber`, `symboles`, `texte`, `textures`, `filtres`)
+ *   3. Grain pur
+ *   4. Rack 9 FX Pads (flashs Rose / Blanc / Noir en `overlay` Photoshop)
  */
 (function (GVJ) {
   'use strict';
@@ -70,6 +65,12 @@
 
   const bus = new GVJ.SyncBus('live', { onMessage: handleMessage });
 
+  if (GVJ.VideoFond) {
+    GVJ.VideoFond.onEnded((fondId) => {
+      bus.send({ type: 'video-ended', id: fondId });
+    });
+  }
+
   if (camBtn) {
     camBtn.addEventListener('click', () => {
       if (manager.current && typeof manager.current.retryNow === 'function') {
@@ -80,12 +81,15 @@
 
   function syncCameraPermissionButton() {
     if (!camBtn) return;
-    const isCam = state.scene && state.scene.id === 'camera' && manager.current && manager.current.id === 'camera';
+    const isCam =
+      state.layers &&
+      state.layers.fond &&
+      state.layers.fond.active === 'camera' &&
+      manager.current &&
+      manager.current.id === 'camera';
     const show = Boolean(isCam && manager.current.hasFailed && !manager.current.isLive);
     camBtn.classList.toggle('visible', show);
   }
-
-  // --- Wake Lock silencieux ------------------------------------------------
 
   function requestWakeLock() {
     try {
@@ -110,8 +114,6 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !wakeLock) requestWakeLock();
   });
-
-  // --- Audio ---------------------------------------------------------------
 
   function nextAudio(dt, now) {
     if (now - received.at > AUDIO_TIMEOUT_MS) {
@@ -157,10 +159,6 @@
       lastVersion = version;
       state.v = version;
       GVJ.applyPatch(state, msg.patch);
-      if (msg.patch && Array.isArray(msg.patch.layers)) {
-        state = GVJ.sanitize(state);
-        renderer.pruneLayerBeat(state.layers);
-      }
       return;
     }
     if (msg.type === 'snapshot') {
@@ -170,7 +168,6 @@
       if (senderId) lastControllerId = senderId;
       state = snapshot;
       lastVersion = state.v;
-      renderer.pruneLayerBeat(state.layers);
       return;
     }
     if (msg.type === 'audio') {
@@ -189,19 +186,8 @@
       received.t = frame.t || 0;
       received.at = performance.now();
       if (frame.beat || frame.clockBeat) pendingBeat = true;
-      return;
-    }
-    if (msg.type === 'flash') {
-      flash.request(performance.now(), GVJ.PALETTE.pink, {
-        mode: 'overlay',
-        durationMs: 120,
-        alpha: 0.95,
-        secondAlpha: 0.55,
-      });
     }
   }
-
-  // --- Dimensions ----------------------------------------------------------
 
   function resize() {
     dpr = Math.min(1.5, window.devicePixelRatio || 1);
@@ -217,8 +203,6 @@
     renderer.ensureFx(width, height);
   }
 
-  // --- Rendu ---------------------------------------------------------------
-
   function draw(now, dt, audioFrame) {
     const energy = audioFrame && typeof audioFrame.energy === 'number' ? audioFrame.energy : 1;
     const energyFactor = Math.min(2.0, Math.max(0.75, 0.78 + 0.35 * energy));
@@ -231,7 +215,6 @@
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.filter = 'none';
-
     ctx.fillStyle = GVJ.PALETTE.black;
     ctx.fillRect(0, 0, width, height);
 
@@ -243,23 +226,20 @@
       ctx.translate(-width / 2, -height / 2);
     }
 
-    manager.draw(ctx, state, dt);
-    renderer.drawContentLayers(ctx, canvas, state, width, height, now, audioFrame, energyFactor);
-    renderer.drawFilterLayers(ctx, canvas, state, width, height, now, audioFrame, energyFactor);
+    manager.draw(ctx, state);
+    renderer.drawOrderedLayers(ctx, canvas, state, width, height, now, energyFactor);
     ctx.restore();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     grain.draw(ctx);
-
-    // 9 FX Pads (flashs en OVERLAY Photoshop + StrobeBudget)
     renderer.drawFxPads(ctx, canvas, state, width, height, now, audioFrame);
   }
 
   function frame(dt, now) {
     try {
       const audio = nextAudio(dt, now);
-      manager.setScene(state.scene.id, state);
-      if (state.scene.instant) state.scene.instant = false;
+      const activeFond = (state.layers && state.layers.fond && state.layers.fond.active) || 'grunge:rose';
+      manager.setScene(activeFond);
       manager.update(dt, audio, state, now / 1000);
       syncCameraPermissionButton();
       renderer.updateReactions(state, audio, dt, now);
@@ -279,12 +259,10 @@
     onQuality: (quality) => manager.setQuality(quality),
   });
 
-  // --- Démarrage -----------------------------------------------------------
-
   window.addEventListener('resize', resize);
   resize();
 
-  manager.setScene(state.scene.id, state);
+  manager.setScene((state.layers && state.layers.fond && state.layers.fond.active) || 'grunge:rose');
   loop.start();
   draw(performance.now(), 0, null);
 
@@ -306,12 +284,6 @@
     get sceneId() {
       return manager.currentId;
     },
-    get audioFrame() {
-      return liveAudio;
-    },
-    get audioLive() {
-      return performance.now() - received.at < AUDIO_TIMEOUT_MS;
-    },
     bus: bus,
     assets: assets,
     manager: manager,
@@ -319,6 +291,5 @@
     loop: loop,
     flash: flash,
     budget: budget,
-    grain: grain,
   };
 })(window.GVJ = window.GVJ || {});

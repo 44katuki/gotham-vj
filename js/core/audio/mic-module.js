@@ -1,18 +1,39 @@
 /**
- * GOTHAM VJ — module audio Micro / Entrée Ligne (`getUserMedia`).
+ * GOTHAM VJ — module audio CARTE SON USB / TABLE DE MIXAGE (V2.0).
  *
- * Chaîne : `MediaStreamAudioSourceNode` → `AnalyserNode(fftSize 2048)`.
- * NE JAMAIS connecter à `context.destination` (protection absolue anti-larsen).
- * Libère systématiquement les tracks précédents (`track.stop()`) lors d'un
- * changement de périphérique ou d'un retour en mode fichier.
+ * Spécifications strictes :
+ *  - AudioContext PCM 48 kHz (`sampleRate: 48000`).
+ *  - Capture stéréo brute (`channelCount: { ideal: 2 }`, `sampleRate: { ideal: 48000 }`,
+ *    `echoCancellation: false`, `noiseSuppression: false`, `autoGainControl: false`).
+ *  - NE JAMAIS connecter à `context.destination` (zéro larsen).
+ *  - `AnalyserNode(fftSize = 1024)` (~21 ms de latence à 48 kHz) →
+ *    GRAVES (< 250 Hz), MÉDIUMS (250 Hz–4 kHz), AIGUS (> 4 kHz) + RMS global Float32.
+ *  - Résolution périphérique par `deviceLabel` (privilégie les entrées USB / Line In).
  */
 (function (GVJ) {
   'use strict';
 
-  const FFT_SIZE = 2048;
-  const SMOOTHING = 0.72;
+  const FFT_SIZE = 1024;
+  const TARGET_SAMPLE_RATE = 48000;
+  const SMOOTHING = 0.68;
   const MIN_DB = -90;
   const MAX_DB = -10;
+
+  function createAudioContext48k() {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    try {
+      return new AudioCtor({ sampleRate: TARGET_SAMPLE_RATE });
+    } catch (err) {
+      return new AudioCtor();
+    }
+  }
+
+  function isExternalAudioLabel(label) {
+    if (!label) return false;
+    return /\b(usb|line|interface|mixer|djm|focusrite|scarlett|behringer|steinberg|motu|audient|roland|pioneer|traktor|native|soundcard|audio\s*box|asio|virtual|cable|stereo\s*mix)\b/i.test(
+      label,
+    );
+  }
 
   class MicModule extends GVJ.Audio.AudioModule {
     /** @param {{bpmEngine?: any}} [options] */
@@ -32,16 +53,18 @@
       /** @type {MediaStream|null} */
       this.stream = null;
       this.deviceId = null;
+      this.deviceLabel = '';
       this.active = false;
       this.errorLabel = '';
 
       this.freqData = null;
       this.timeData = null;
+      this.floatTimeData = null;
       this.levels = { bass: 0, mid: 0, high: 0, level: 0, energy: 1 };
-      this.smoothBass = new GVJ.Audio.Smoother(30, 260);
-      this.smoothMid = new GVJ.Audio.Smoother(30, 260);
-      this.smoothHigh = new GVJ.Audio.Smoother(30, 260);
-      this.smoothLevel = new GVJ.Audio.Smoother(30, 260);
+      this.smoothBass = new GVJ.Audio.Smoother(26, 240);
+      this.smoothMid = new GVJ.Audio.Smoother(26, 240);
+      this.smoothHigh = new GVJ.Audio.Smoother(26, 240);
+      this.smoothLevel = new GVJ.Audio.Smoother(26, 240);
 
       this.frame = {
         level: 0,
@@ -60,7 +83,7 @@
         bpmConfidence: 0,
         t: 0,
       };
-      this.sourceLabel = 'micro arrêté';
+      this.sourceLabel = 'ENTRÉE AUDIO ARRÊTÉE';
       this.lastComputedAt = 0;
     }
 
@@ -70,70 +93,99 @@
     }
 
     /**
-     * Démarre la capture micro / entrée ligne sur le périphérique choisi.
+     * Démarre la capture PCM stéréo 48 kHz sur la carte son USB / table de mixage.
      * @param {string|null} [deviceId]
+     * @param {string} [deviceLabel]
      * @returns {Promise<void>}
      */
-    start(deviceId) {
+    start(deviceId, deviceLabel) {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        this.errorLabel = 'Entrée micro indisponible dans ce navigateur';
+        this.errorLabel = 'ENTRÉE AUDIO INDISPONIBLE';
         this.sourceLabel = this.errorLabel;
         return Promise.reject(new Error(this.errorLabel));
       }
 
       this.stop();
       this.deviceId = deviceId || null;
+      this.deviceLabel = deviceLabel || '';
       this.errorLabel = '';
 
-      const audioConstraints = {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-      };
-      if (this.deviceId) {
-        audioConstraints.deviceId = { exact: this.deviceId };
-      }
+      const resolveId =
+        typeof navigator.mediaDevices.enumerateDevices === 'function'
+          ? navigator.mediaDevices
+              .enumerateDevices()
+              .then((list) => {
+                const inputs = list.filter((d) => d.kind === 'audioinput');
+                if (this.deviceLabel) {
+                  const byLabel = inputs.find((d) => d.label && d.label === this.deviceLabel);
+                  if (byLabel && byLabel.deviceId) return byLabel.deviceId;
+                }
+                if (this.deviceId) {
+                  const byId = inputs.find((d) => d.deviceId === this.deviceId);
+                  if (byId && byId.deviceId) return byId.deviceId;
+                }
+                const usb = inputs.find((d) => isExternalAudioLabel(d.label));
+                if (usb && usb.deviceId) return usb.deviceId;
+                return this.deviceId || null;
+              })
+              .catch(() => this.deviceId || null)
+          : Promise.resolve(this.deviceId || null);
 
-      return navigator.mediaDevices
-        .getUserMedia({ audio: audioConstraints, video: false })
-        .then((stream) => {
-          this.stream = stream;
-          const AudioCtor = window.AudioContext || window.webkitAudioContext;
-          if (!this.context) {
-            this.context = new AudioCtor();
-          } else if (this.context.state === 'suspended') {
-            this.context.resume().catch(() => {});
-          }
+      return resolveId.then((selectedId) => {
+        const audioConstraints = {
+          channelCount: { ideal: 2 },
+          sampleRate: { ideal: TARGET_SAMPLE_RATE },
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        };
+        if (selectedId) {
+          audioConstraints.deviceId = { ideal: selectedId };
+        }
 
-          this.analyser = this.context.createAnalyser();
-          this.analyser.fftSize = FFT_SIZE;
-          this.analyser.smoothingTimeConstant = SMOOTHING;
-          this.analyser.minDecibels = MIN_DB;
-          this.analyser.maxDecibels = MAX_DB;
+        return navigator.mediaDevices
+          .getUserMedia({ audio: audioConstraints, video: false })
+          .then((stream) => {
+            this.stream = stream;
+            if (!this.context) {
+              this.context = createAudioContext48k();
+            } else if (this.context.state === 'suspended') {
+              this.context.resume().catch(() => {});
+            }
 
-          this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
-          this.timeData = new Uint8Array(this.analyser.fftSize);
+            this.analyser = this.context.createAnalyser();
+            this.analyser.fftSize = FFT_SIZE;
+            this.analyser.smoothingTimeConstant = SMOOTHING;
+            this.analyser.minDecibels = MIN_DB;
+            this.analyser.maxDecibels = MAX_DB;
 
-          // Anti-larsen : connecter UNIQUEMENT à l'analyseur, JAMAIS à context.destination.
-          this.sourceNode = this.context.createMediaStreamSource(stream);
-          this.sourceNode.connect(this.analyser);
+            this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+            this.timeData = new Uint8Array(this.analyser.fftSize);
+            this.floatTimeData = new Float32Array(this.analyser.fftSize);
 
-          const track = stream.getAudioTracks()[0];
-          this.sourceLabel = (track && track.label) || 'Micro / Ligne actif';
-          this.active = true;
-          this.agc.reset();
-          this.drumDetector.reset();
-          this.bpmEngine.reset();
-        })
-        .catch((error) => {
-          this.active = false;
-          this.errorLabel =
-            error && error.name === 'NotAllowedError'
-              ? 'Accès micro refusé'
-              : 'Aucun micro détecté';
-          this.sourceLabel = this.errorLabel;
-          throw error;
-        });
+            // Anti-larsen absolu : connecter UNIQUEMENT à l'analyseur, JAMAIS à context.destination.
+            this.sourceNode = this.context.createMediaStreamSource(stream);
+            this.sourceNode.connect(this.analyser);
+
+            const track = stream.getAudioTracks()[0];
+            this.deviceLabel = (track && track.label) || this.deviceLabel;
+            const rateK = Math.round((this.context.sampleRate || TARGET_SAMPLE_RATE) / 1000);
+            this.sourceLabel = ((track && track.label) || 'CARTE SON / TABLE').toUpperCase() + ' · ' + rateK + ' KHZ';
+            this.active = true;
+            this.agc.reset();
+            this.drumDetector.reset();
+            this.bpmEngine.reset();
+          })
+          .catch((error) => {
+            this.active = false;
+            this.errorLabel =
+              error && error.name === 'NotAllowedError'
+                ? 'ACCÈS AUDIO REFUSÉ'
+                : 'AUCUNE ENTRÉE AUDIO DÉTECTÉE';
+            this.sourceLabel = this.errorLabel;
+            throw error;
+          });
+      });
     }
 
     getFrame() {
@@ -165,7 +217,7 @@
         return frame;
       }
 
-      GVJ.Audio.read(this.analyser, this.freqData, this.timeData, this.levels);
+      GVJ.Audio.read(this.analyser, this.freqData, this.timeData, this.levels, this.floatTimeData);
       this.agc.process(this.levels, dt, this.agcEnabled);
 
       frame.bass = this.smoothBass.push(this.levels.bass, dt);
@@ -223,9 +275,10 @@
         this.stream = null;
       }
       this.analyser = null;
-      this.sourceLabel = 'micro arrêté';
+      this.sourceLabel = 'ENTRÉE AUDIO ARRÊTÉE';
     }
   }
 
+  GVJ.Audio.isExternalAudioLabel = isExternalAudioLabel;
   GVJ.Audio.MicModule = MicModule;
 })(window.GVJ = window.GVJ || {});

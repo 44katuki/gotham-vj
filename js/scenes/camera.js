@@ -1,17 +1,11 @@
 /**
- * GOTHAM VJ — fond 2 : CAMÉRA (v1.0.0).
+ * GOTHAM VJ — fond CAMÉRA V2.0 (zéro rectangle rose, anti-conflit Windows, label matching).
  *
- * Correctifs complets :
- *  - Zéro rectangle rose ni voile rose : fond `#141414` uni propre tant que
- *    la vidéo n'est pas prête, vidéo brute en `cover` dès qu'elle tourne.
- *  - Utilise `GVJ.STATIC_THUMB` (uniquement les vignettes statiques d'onglet)
- *    et NON `GVJ.THUMBNAIL`, afin que la prévisualisation live affiche bien
- *    la caméra en direct.
- *  - Résout le vrai `deviceId` local via `enumerateDevices()` + `deviceLabel`
- *    (indispensable entre `index.html` et `live.html` en `file://`).
- *  - Utilise `deviceId: { ideal }` + un seul repli `{ video: true, audio: false }`
- *    sur `OverconstrainedError` / `NotReadableError`, puis `failed = true`
- *    (jamais de boucle infinie `getUserMedia`).
+ * - Résout le `deviceId` local via `enumerateDevices()` + `deviceLabel`.
+ * - Utilise `{ deviceId: { ideal } }` + repli unique `{ video: true }`, zéro boucle infinie.
+ * - Quand `GVJ.CAM_PAUSED_FOR_LIVE` est vrai (prévisualisation contrôleur alors que `live.html`
+ *   est connectée et `dualCamPreview` est OFF), libère le flux dans l'aperçu pour éviter tout
+ *   verrouillage exclusif `NotReadableError` sous Windows.
  */
 (function (GVJ) {
   'use strict';
@@ -23,6 +17,7 @@
     let stream = null;
     let requested = false;
     let failed = false;
+    let pausedForLive = false;
     let errorName = '';
     let errorLabel = '';
     let deviceId = '';
@@ -62,7 +57,6 @@
     function failWith(error) {
       errorName = (error && error.name) || 'Error';
       errorLabel = errorName === 'NotAllowedError' ? 'ACCÈS REFUSÉ' : 'PAS DE CAMÉRA';
-      // NE JAMAIS remettre requested = false ici (anti-boucle).
       failed = true;
     }
 
@@ -134,6 +128,7 @@
       init() {
         requested = false;
         failed = false;
+        pausedForLive = false;
         errorName = '';
         errorLabel = '';
         lastRetryToken = -1;
@@ -143,9 +138,29 @@
         height = h;
       },
       update(dt, audio, state) {
-        // Ignorer uniquement les vignettes statiques d'onglet (jamais la prévisualisation live).
         if (GVJ.STATIC_THUMB) return;
-        const cam = state && state.camera ? state.camera : {};
+
+        // Anti-conflit Windows : si la live tourne et double-flux est OFF, libérer la webcam dans l'aperçu
+        if (GVJ.CAM_PAUSED_FOR_LIVE) {
+          if (!pausedForLive) {
+            pausedForLive = true;
+            requestGen += 1;
+            requested = false;
+            failed = false;
+            stop();
+          }
+          return;
+        }
+        if (pausedForLive) {
+          pausedForLive = false;
+        }
+
+        const cam =
+          state && state.layers && state.layers.fond && state.layers.fond.camera
+            ? state.layers.fond.camera
+            : state && state.camera
+              ? state.camera
+              : {};
         const wantedId = cam.deviceId || '';
         const wantedLabel = cam.deviceLabel || '';
         const retryToken = typeof cam.retryToken === 'number' ? cam.retryToken : 0;
@@ -171,6 +186,15 @@
         ctx.save();
         ctx.fillStyle = GVJ.PALETTE.black;
         ctx.fillRect(0, 0, width, height);
+        if (pausedForLive) {
+          ctx.fillStyle = '#9A9A9A';
+          ctx.font = '700 10px "Gotham", "Helvetica Neue", Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('CAMÉRA ACTIVE SUR LIVE', width / 2, height / 2);
+          ctx.restore();
+          return;
+        }
         if (video && video.readyState >= 2) {
           const vw = video.videoWidth || 1280;
           const vh = video.videoHeight || 720;
@@ -188,6 +212,7 @@
         requestGen += 1;
         requested = false;
         failed = false;
+        pausedForLive = false;
         stop();
       },
       get status() {

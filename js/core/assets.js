@@ -52,7 +52,7 @@
       );
     }
 
-    /** @param {string} type symbole|cyber|graff|cyber-graff|overlay|texture|police */
+    /** @param {string} type symbole|cyber|graff|cyber-graff|overlay|texture|video|police */
     list(type) {
       if (type === 'cyber-graff') {
         return this.entries.filter((entry) => entry.type === 'cyber' || entry.type === 'graff');
@@ -161,7 +161,7 @@
 
       const jobs = [];
       for (const entry of this.entries) {
-        if (entry.type === 'police') continue;
+        if (entry.type === 'police' || entry.type === 'video') continue;
         jobs.push(this._loadImage(entry, cacheBust));
       }
 

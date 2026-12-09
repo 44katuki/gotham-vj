@@ -1,99 +1,107 @@
 /**
- * GOTHAM VJ — contrôleur : état, commits sans double IPC, DJ atomique, sets
- * et moteur AUTOPILOT v0.6.0 (4 piliers + horloge autonome si silence + skip immédiat).
+ * GOTHAM VJ — contrôleur V2.0 : état, 100 % AUTOPILOT, slider maître d'énergie,
+ * presets complets, pools cochables, textes sauvegardés et réordonnancement des 6 calques.
  */
 (function (GVJ) {
   'use strict';
 
   const $ = (id) => document.getElementById(id);
 
-  /** Presets de filtres prêts à l'emploi (100 % MAJUSCULES). */
-  const FILTER_PRESETS = [
-    { name: 'GRUNGE TEX', desc: 'TEXTURE 1 · OVERLAY · 30 %', asset: 'tex-1', filter: null, blend: 'overlay', opacity: 0.3, beat: 'pulse' },
-    { name: 'GRANIT', desc: 'TEXTURE 2 · SUPERPOS. · 25 %', asset: 'tex-2', filter: null, blend: 'screen', opacity: 0.25, beat: 'none' },
-    { name: 'FUMÉE ROSE', desc: 'HALATION · ÉCLAIRCIR · 22 %', asset: null, filter: 'halation', blend: 'lighten', opacity: 0.22, beat: 'pulse' },
-    { name: 'ANALOGIQUE', desc: 'VHS · NORMAL · 55 %', asset: null, filter: 'vhs', blend: 'source-over', opacity: 0.55, beat: 'glitch' },
-    { name: 'CATHODIQUE', desc: 'SCANLINES · PRODUIT · 22 %', asset: null, filter: 'scanlines', blend: 'multiply', opacity: 0.22, beat: 'none' },
-    { name: "BAIN D'ENCRE", desc: 'ENCLOUÉ · NORMAL · 70 %', asset: null, filter: 'encloue', blend: 'source-over', opacity: 0.7, beat: 'drift' },
-  ];
-
-  /** Combinaisons cohérentes pour l'Autopilote Filtres. */
-  const AUTO_FILTER_COMBOS = [
-    [{ filter: 'scanlines', blend: 'multiply', opacity: 0.22 }],
-    [{ filter: 'aberration', blend: 'source-over', opacity: 0.55 }],
-    [{ filter: 'grain', blend: 'source-over', opacity: 0.4 }, { filter: 'lignes', blend: 'multiply', opacity: 0.25 }],
-    [{ filter: 'vhs', blend: 'source-over', opacity: 0.5 }],
-    [{ filter: 'halation', blend: 'lighten', opacity: 0.24 }],
-    [{ filter: 'teinte-rose', blend: 'overlay', opacity: 0.4 }, { filter: 'scanlines', blend: 'multiply', opacity: 0.18 }],
-    [{ filter: 'noir', blend: 'source-over', opacity: 0.85 }, { filter: 'grain', blend: 'source-over', opacity: 0.32 }],
-    [{ filter: 'bandes', blend: 'multiply', opacity: 0.3 }],
-    [],
-  ];
-
-  const CG_AUTO_BLENDS = ['overlay', 'difference', 'mask', 'exclusion', 'screen', 'source-over'];
-  const SYM_AUTO_COLORS = ['pink', 'white', 'black', 'auto'];
-  const CALM_ANIMS = ['fixe', 'derive', 'tourne'];
-  const KICK_ANIMS = ['pulse', 'glitch', 'flash', 'defile'];
   const CALM_LAYOUTS = ['un', 'coins'];
-  const KICK_LAYOUTS = ['coins', 'six', 'huit', 'neuf'];
+  const CALM_SYM_ANIMS = ['fixe', 'derive'];
+  const ENERGETIC_SYM_ANIMS = ['pulse', 'flash', 'glitch', 'defile'];
+  const CALM_CYBER_ANIMS = ['fixe', 'derive', 'zoom'];
+  const ENERGETIC_CYBER_ANIMS = ['pulse', 'flash', 'glitch', 'tourne'];
+  const CALM_TEXT_ANIMS = ['fixe'];
+  const ENERGETIC_TEXT_ANIMS = ['pulse', 'flash', 'glitch'];
+  const CALM_TEX_ANIMS = ['fixe', 'derive'];
+  const ENERGETIC_TEX_ANIMS = ['pulse', 'beat-flip', 'glitch'];
   const AGGRESSIVE_FX = ['strobe', 'glitchCut', 'zoomSlam', 'flash', 'flashWhite', 'blackCut'];
 
   const stateObj = GVJ.loadPersisted() || GVJ.defaultState();
   const assets = new GVJ.Assets();
+
+  // Compteurs autopilote indépendants par calque
+  let fondBeats = 0;
+  let symBeats = 0;
+  let cyberBeats = 0;
+  let texBeats = 0;
+  let txtBeats = 0;
+  let filtresBeats = 0;
+  let fxBeats = 0;
+  let lastAutoBeatMs = -1e9;
+  let lastSilentBeatMs = -1e9;
+  let lastDropFondMs = -1e9;
+  let lastDropFxMs = -1e9;
+  let lastAutoEnergyCommitMs = 0;
+  let lastAutoSeq = 0;
+  let autoFxTimer = 0;
+  let pendingVideoSwitch = false;
+
+  const symHistory = [];
+  const cyberHistory = [];
+  let lastTexId = '';
+  let lastFilterId = '';
+  let lastFxId = '';
+  let lastSymAnim = '';
+  let lastCyberAnim = '';
+  let lastTxtAnim = '';
+  let lastTexAnim = '';
+
   const bus = new GVJ.SyncBus('controller', {
     onMessage: (msg) => {
-      if (msg.type === 'hello' || msg.type === 'probe') C.sendSnapshot();
+      if (msg.type === 'hello' || msg.type === 'probe') {
+        C.sendSnapshot();
+      } else if (msg.type === 'video-ended') {
+        if (C.state.layers.fond.active === msg.id) {
+          pendingVideoSwitch = true;
+        }
+      }
     },
     onMode: () => {
       if (typeof C.updateStatus === 'function') C.updateStatus();
     },
   });
 
-  function initialSelectedId(layers) {
-    const firstSym = layers.find((l) => l.kind === 'symbole');
-    if (firstSym) return firstSym.id;
-    const firstAsset = layers.find((l) => GVJ.ASSET_KINDS.indexOf(l.kind) !== -1);
-    if (firstAsset) return firstAsset.id;
-    return layers.length ? layers[layers.length - 1].id : '';
+  if (GVJ.VideoFond) {
+    GVJ.VideoFond.onEnded((fondId) => {
+      if (C.state.layers.fond.active === fondId) {
+        pendingVideoSwitch = true;
+      }
+    });
   }
 
-  // Compteurs autopilote indépendants par pilier
-  let fondsBeatCount = 0;
-  let symBeatCount = 0;
-  let animBeatCount = 0;
-  let cgBeatCount = 0;
-  let overlayBeatCount = 0;
-  let filtresBeatCount = 0;
-  let fxBeatCount = 0;
-  let chillBeatParity = false;
-  let lastAutoAnim = '';
-  let lastAutoOverlayId = '';
-  let lastAutoBeatMs = -1e9;
-  let lastSilentBeatMs = -1e9;
-  let lastDropColorMs = -1e9;
-  let lastDropFxMs = -1e9;
-  let lastComboIdx = -1;
-  let lastFxIdx = -1;
-  let autoFxTimer = 0;
-  let lastAutoSeq = 0;
-  const layerAssetHistory = new Map();
+  /** Multiplicateur de cadence piloté par le slider maître Énergie (0% -> ×3, 50% -> ×1, 100% -> ÷2). */
+  function energyBeatMult(energy) {
+    const e = Math.max(0, Math.min(100, typeof energy === 'number' ? energy : 50)) / 100;
+    return e <= 0.5 ? 3 - e * 4 : 1 - (e - 0.5);
+  }
+
+  function effectiveBeats(baseBeats) {
+    const mult = energyBeatMult(C.state.energy);
+    return Math.max(1, Math.round((baseBeats || 8) * mult));
+  }
+
+  function pickDifferent(list, lastVal) {
+    if (!list.length) return null;
+    if (list.length === 1) return list[0];
+    const filtered = list.filter((v) => v !== lastVal);
+    const pool = filtered.length ? filtered : list;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
 
   const C = {
     $: $,
-    FILTER_PRESETS: FILTER_PRESETS,
     state: stateObj,
     assets: assets,
     bus: bus,
-    selectedLayerId: initialSelectedId(stateObj.layers),
-    panelLayerId: '',
-    activeTab: 'autopilot',
+    /** Calque ouvert dans la colonne du milieu (`null` = Vue Générale Autopilot & Presets). */
+    openLayer: null,
     currentVibe: 'chill',
     currentDrumScore: 0,
     lastSnapshot: 0,
-    sceneCards: [],
     render: function () {},
     updateStatus: function () {},
-    refreshSets: function () {},
 
     commit(patch, options) {
       C.state.v += 1;
@@ -104,7 +112,7 @@
       } else {
         C.bus.send({ type: 'patch', v: C.state.v, patch: patch });
       }
-      C.render();
+      if (!options || !options.silent) C.render();
     },
 
     sendSnapshot() {
@@ -112,758 +120,459 @@
       C.lastSnapshot = performance.now();
     },
 
-    updateLayers(mutate, extraPatch) {
-      const layers = C.state.layers.map((layer) => Object.assign({}, layer));
-      mutate(layers);
-      const patch = Object.assign({ layers: layers.slice(0, GVJ.MAX_LAYERS) }, extraPatch || {});
+    // --- Navigation colonne du milieu --------------------------------------
+
+    setOpenLayer(layerId) {
+      if (!layerId || C.openLayer === layerId) {
+        C.openLayer = null;
+      } else if (GVJ.ALL_LAYERS.indexOf(layerId) !== -1) {
+        C.openLayer = layerId;
+      }
+      C.render(true);
+    },
+
+    closeLayerView() {
+      if (C.openLayer !== null) {
+        C.openLayer = null;
+        C.render(true);
+      }
+    },
+
+    // --- Activation & réordonnancement des 6 calques -----------------------
+
+    toggleLayerEnabled(layerId) {
+      if (layerId === 'fond' || !C.state.layers[layerId]) return;
+      const next = !C.state.layers[layerId].enabled;
+      const patch = { layers: {} };
+      patch.layers[layerId] = { enabled: next };
+      C.commit(patch);
+    },
+
+    toggleLayerByVisualIndex(idx) {
+      const id = C.state.layerOrder[idx];
+      if (id) C.toggleLayerEnabled(id);
+    },
+
+    moveLayer(fromId, toId) {
+      if (fromId === toId || fromId === 'fond' || toId === 'fond') return;
+      const order = C.state.layerOrder.slice();
+      const fromIdx = order.indexOf(fromId);
+      const toIdx = order.indexOf(toId);
+      if (fromIdx === -1 || toIdx === -1) return;
+      order.splice(fromIdx, 1);
+      order.splice(toIdx, 0, fromId);
+      C.commit({ layerOrder: order }, { snapshot: true });
+    },
+
+    nudgeLayer(layerId, delta) {
+      if (layerId === 'fond') return;
+      const order = C.state.layerOrder.slice();
+      const idx = order.indexOf(layerId);
+      const next = idx + delta;
+      if (idx === -1 || next < 0 || next >= order.length) return;
+      const tmp = order[next];
+      order[next] = order[idx];
+      order[idx] = tmp;
+      C.commit({ layerOrder: order }, { snapshot: true });
+    },
+
+    // --- Helpers pools cochables -------------------------------------------
+
+    isDynamicChecked(layerId, assetId) {
+      const pool = C.state.layers[layerId].pool || {};
+      return pool[assetId] !== false;
+    },
+
+    checkedAssets(layerId, assetType) {
+      const list = C.assets.list(assetType);
+      return list.filter((e) => C.isDynamicChecked(layerId, e.id)).map((e) => e.id);
+    },
+
+    toggleDynamicPool(layerId, assetId) {
+      const cur = C.isDynamicChecked(layerId, assetId);
+      const patch = { layers: {} };
+      patch.layers[layerId] = { pool: {} };
+      patch.layers[layerId].pool[assetId] = !cur;
+      // Si on coche un asset et qu'aucun n'est actif, l'afficher immédiatement
+      if (!cur && !C.state.layers[layerId].asset) {
+        patch.layers[layerId].asset = assetId;
+      }
+      C.commit(patch);
+    },
+
+    setDynamicPoolAll(layerId, assetType, value) {
+      const entries = C.assets.list(assetType);
+      const pool = {};
+      for (const e of entries) pool[e.id] = Boolean(value);
+      const patch = { layers: {} };
+      patch.layers[layerId] = { pool: pool };
       C.commit(patch, { snapshot: true });
     },
 
-    layerById(id) {
-      return C.state.layers.find((layer) => layer.id === id) || null;
+    setFixedPoolAll(layerId, ids, value) {
+      const pool = {};
+      for (const id of ids) pool[id] = Boolean(value);
+      const patch = { layers: {} };
+      patch.layers[layerId] = { pool: pool };
+      C.commit(patch, { snapshot: true });
     },
 
-    selectedLayer() {
-      return C.layerById(C.selectedLayerId) || C.state.layers[C.state.layers.length - 1] || null;
+    ensureDefaultAssets() {
+      let changed = false;
+      const overlays = C.assets.list('overlay');
+      if (overlays.length && (!C.state.layers.textures.asset || !overlays.some((e) => e.id === C.state.layers.textures.asset))) {
+        C.state.layers.textures.asset = overlays[0].id;
+        changed = true;
+      }
+      const syms = C.assets.list('symbole');
+      if (syms.length && !syms.some((e) => e.id === C.state.layers.symboles.asset)) {
+        C.state.layers.symboles.asset = syms[0].id;
+        changed = true;
+      }
+      const cgs = C.assets.list('cyber-graff');
+      if (cgs.length && !cgs.some((e) => e.id === C.state.layers.cyber.asset)) {
+        C.state.layers.cyber.asset = cgs[0].id;
+        changed = true;
+      }
+      if (changed) C.sendSnapshot();
     },
 
-    /** Cible un calque asset (priorité au calque sélectionné s'il correspond au type demandé). */
-    targetAssetLayer(autoSelect, preferredKind) {
-      const sel = C.selectedLayer();
-      if (sel && GVJ.ASSET_KINDS.indexOf(sel.kind) !== -1) {
-        if (!preferredKind || sel.kind === preferredKind) return sel;
+    // --- Textes sauvegardés (DJs / Textes) ---------------------------------
+
+    addAndApplyText(rawText) {
+      const clean = (rawText || '').trim().slice(0, 120);
+      if (!clean) return;
+      const list = C.state.layers.texte.savedTexts.slice();
+      const upper = clean.toUpperCase();
+      if (!list.some((t) => t.toUpperCase() === upper)) {
+        list.unshift(upper);
       }
-      const list = C.state.layers;
-      let target = null;
-      if (preferredKind) {
-        target = list.find((l) => l.visible && l.kind === preferredKind) || list.find((l) => l.kind === preferredKind) || null;
-      }
-      if (!target) {
-        target =
-          list.find((l) => l.visible && GVJ.ASSET_KINDS.indexOf(l.kind) !== -1) ||
-          list.find((l) => GVJ.ASSET_KINDS.indexOf(l.kind) !== -1) ||
-          null;
-      }
-      if (target && autoSelect) {
-        C.selectedLayerId = target.id;
-        C.panelLayerId = '';
-      }
-      return target;
+      C.commit(
+        {
+          layers: {
+            texte: {
+              content: upper,
+              enabled: true,
+              savedTexts: list.slice(0, 50),
+            },
+          },
+        },
+        { snapshot: true },
+      );
     },
 
-    patchAssetTarget(patch, preferredKind) {
-      const target = C.targetAssetLayer(true, preferredKind);
-      if (!target) return null;
-      C.updateLayers((layers) => {
-        for (const item of layers) {
-          if (item.id === target.id) Object.assign(item, patch);
-        }
+    selectSavedText(text) {
+      const upper = (text || '').trim().toUpperCase();
+      if (!upper) return;
+      C.commit({
+        layers: {
+          texte: {
+            content: upper,
+            enabled: true,
+          },
+        },
       });
-      return target;
     },
 
-    layerLabel(layer) {
-      if (layer.kind === 'filtre') {
-        return layer.asset ? C.assets.name(layer.asset) : GVJ.FILTER_LABELS[layer.filter] || 'FILTRE';
-      }
-      if (layer.kind === 'texte') {
-        return layer.content || (layer.dj ? 'DJ (VIDE)' : 'VIDE');
-      }
-      return layer.asset ? C.assets.name(layer.asset) : 'VIDE';
-    },
-
-    firstAssetOf(kind) {
-      const list = C.assets.list(kind);
-      return list.length ? list[0].id : null;
-    },
-
-    selectScene(id, instant) {
-      if (C.state.scene.id === id) return;
-      C.commit({ scene: { id: id, prev: C.state.scene.id, instant: Boolean(instant) } }, { snapshot: true });
-      C.state.scene.instant = false;
-    },
-
-    selectGrungeColor(colorId) {
-      if (GVJ.GRUNGE_COLOR_IDS.indexOf(colorId) === -1) return;
-      const patch = { scene: { color: colorId } };
-      if (C.state.scene.id !== 'grunge') {
-        patch.scene.id = 'grunge';
-        patch.scene.prev = C.state.scene.id;
+    deleteSavedText(text) {
+      const upper = (text || '').trim().toUpperCase();
+      const list = C.state.layers.texte.savedTexts.filter((t) => t.toUpperCase() !== upper);
+      const patch = { layers: { texte: { savedTexts: list } } };
+      if (C.state.layers.texte.content.toUpperCase() === upper) {
+        patch.layers.texte.content = '';
+        patch.layers.texte.enabled = false;
       }
       C.commit(patch, { snapshot: true });
     },
 
-    addLayer(kind, overrides) {
-      if (C.state.layers.length >= GVJ.MAX_LAYERS) return null;
-      if (kind === 'filtre' && C.state.layers.filter((l) => l.kind === 'filtre').length >= GVJ.MAX_FILTERS) {
-        return null;
-      }
-      const layer = GVJ.makeLayer(kind, overrides || {});
-      if (GVJ.ASSET_KINDS.indexOf(kind) !== -1 && !layer.asset) {
-        layer.asset = C.firstAssetOf(kind);
-      }
-      C.updateLayers((layers) => {
-        layers.push(layer);
-      });
-      C.selectedLayerId = layer.id;
-      C.panelLayerId = '';
-      C.render(true);
-      return layer;
-    },
+    // --- Hold & Auto-FX (9 FX Pads) ----------------------------------------
 
-    removeLayer(id) {
-      C.updateLayers((layers) => {
-        const index = layers.findIndex((layer) => layer.id === id);
-        if (index >= 0) layers.splice(index, 1);
-      });
-      layerAssetHistory.delete(id);
-      if (C.selectedLayerId === id) {
-        C.selectedLayerId = initialSelectedId(C.state.layers);
-        C.panelLayerId = '';
-      }
-      C.render(true);
-    },
-
-    moveLayer(id, dir) {
-      C.updateLayers((layers) => {
-        const index = layers.findIndex((layer) => layer.id === id);
-        const next = index + dir;
-        if (index < 0 || next < 0 || next >= layers.length) return;
-        const moved = layers.splice(index, 1)[0];
-        layers.splice(next, 0, moved);
-      });
-    },
-
-    toggleVisible(id) {
-      C.updateLayers((layers) => {
-        for (const layer of layers) {
-          if (layer.id === id) layer.visible = !layer.visible;
-        }
-      });
-    },
-
-    selectLayer(id) {
-      C.selectedLayerId = id;
-      C.panelLayerId = '';
-      C.render(true);
-    },
-
-    patchSelected(patch) {
-      const layer = C.selectedLayer();
-      if (!layer) return;
-      C.updateLayers((layers) => {
-        for (const item of layers) {
-          if (item.id === layer.id) Object.assign(item, patch);
-        }
-      });
-    },
-
-    /** Mise à jour atomique d'un calque texte (évite tout double commit si calque DJ). */
-    updateSelectedTextContent(value) {
-      const layer = C.selectedLayer();
-      if (!layer) return;
-      const extra = layer.dj ? { dj: { name: String(value || '').slice(0, 80) } } : null;
-      C.updateLayers((layers) => {
-        for (const item of layers) {
-          if (item.id === layer.id) item.content = value;
-        }
-      }, extra);
-    },
-
-    // --- FX Pads : Hold manuel & Auto-FX burst -----------------------------
-
-    setHold(key, active) {
-      const current = Boolean(C.state.master.hold && C.state.master.hold[key]);
-      if (current === active) return;
+    setHold(key, down) {
+      if (GVJ.FX_PAD_IDS.indexOf(key) === -1) return;
+      const next = Boolean(down);
+      if (C.state.hold[key] === next) return;
       const holdPatch = {};
-      holdPatch[key] = active;
-      C.commit({ master: { hold: holdPatch } });
+      holdPatch[key] = next;
+      C.commit({ hold: holdPatch });
     },
 
     releaseAllHolds() {
-      const hold = C.state.master.hold || {};
-      let any = false;
-      for (const id of GVJ.FX_PAD_IDS) {
-        if (hold[id]) {
-          any = true;
-          break;
-        }
-      }
-      if (any) C.commit({ master: { hold: GVJ.emptyHold() } });
+      const any = GVJ.FX_PAD_IDS.some((k) => C.state.hold[k]);
+      if (any) C.commit({ hold: GVJ.emptyHold() });
     },
 
-    /** Déclenche un court burst FX avec seq horodaté (robuste après F5). */
-    triggerAutoFx(fxKey, durationMs) {
-      const pad = GVJ.FX_PADS.find((p) => p.id === fxKey);
+    triggerAutoFx(key, durationMs) {
+      const pad = GVJ.FX_PADS.find((p) => p.id === key);
       if (!pad) return;
-      const ms = Math.max(80, Math.min(1200, Math.round(durationMs || pad.burstMs || 240)));
+      const dur = typeof durationMs === 'number' && durationMs > 0 ? durationMs : pad.burstMs;
       const nowSeq = Date.now();
-      const seq = nowSeq <= lastAutoSeq ? lastAutoSeq + 1 : nowSeq;
+      const seq = nowSeq > lastAutoSeq ? nowSeq : lastAutoSeq + 1;
       lastAutoSeq = seq;
       if (autoFxTimer) window.clearTimeout(autoFxTimer);
-      C.commit({ master: { autoFx: { key: fxKey, seq: seq, durationMs: ms } } });
+      C.commit({ autoFx: { key: key, seq: seq, durationMs: dur } });
       autoFxTimer = window.setTimeout(() => {
-        if (C.state.master.autoFx && C.state.master.autoFx.seq === seq) {
-          C.commit({ master: { autoFx: { key: null, seq: seq, durationMs: 0 } } });
+        autoFxTimer = 0;
+        if (C.state.autoFx && C.state.autoFx.seq === seq) {
+          C.commit({ autoFx: { key: null, seq: seq, durationMs: 0 } });
         }
-      }, ms);
+      }, dur + 30);
     },
 
-    // --- DJ EN COURS (protégé de l'Autopilot, style PLEIN étiré 1.8) -------
+    // --- Presets complets d'Autopilotage -----------------------------------
 
-    findDjLayer() {
-      return C.state.layers.find((layer) => layer.dj) || null;
-    },
-
-    setDjName(name, showNow) {
-      const clean = String(name || '').slice(0, 80);
-      const existing = C.findDjLayer();
-      const shouldShow = typeof showNow === 'boolean' ? showNow : C.state.dj.visible;
-
+    savePreset(rawName) {
+      const name = (rawName || '').trim().toUpperCase().slice(0, 40) || 'PRESET ' + (GVJ.loadPresets().length + 1);
+      const presets = GVJ.loadPresets();
+      const snap = GVJ.cloneForPreset(C.state);
+      snap.activePreset = name;
+      const existing = presets.find((p) => p.name.toUpperCase() === name);
       if (existing) {
-        C.updateLayers(
-          (layers) => {
-            for (const layer of layers) {
-              if (layer.id === existing.id) {
-                layer.content = clean;
-                layer.style = 'plein';
-                if (typeof showNow === 'boolean') layer.visible = showNow;
-              }
-            }
-          },
-          { dj: { name: clean, visible: shouldShow } },
-        );
-        return;
+        existing.state = snap;
+      } else {
+        presets.push({ id: 'preset-' + Date.now().toString(36), name: name, state: snap });
       }
-
-      if (shouldShow && clean) {
-        C.updateLayers(
-          (layers) => {
-            const emptyText = layers.find((l) => l.kind === 'texte' && !l.content);
-            if (emptyText) {
-              emptyText.dj = true;
-              emptyText.content = clean;
-              emptyText.visible = true;
-              emptyText.style = 'plein';
-              emptyText.pos = 'center';
-            } else if (layers.length < GVJ.MAX_LAYERS) {
-              layers.push(
-                GVJ.makeLayer('texte', {
-                  dj: true,
-                  content: clean,
-                  visible: true,
-                  style: 'plein',
-                  pos: 'center',
-                  scale: 0.95,
-                }),
-              );
-            }
-          },
-          { dj: { name: clean, visible: true } },
-        );
-        return;
-      }
-
-      C.commit({ dj: { name: clean, visible: shouldShow } });
+      GVJ.savePresets(presets);
+      C.commit({ activePreset: name });
     },
 
-    toggleDjVisible(inputName) {
-      const name = typeof inputName === 'string' ? inputName.trim() : (C.state.dj.name || '').trim();
-      const nextVisible = !C.state.dj.visible;
-      if (nextVisible && !name) return;
-      C.setDjName(name, nextVisible);
-    },
-
-    // --- Filtres & Overlays Grunge -----------------------------------------
-
-    activeOverlayLayer() {
-      return (
-        C.state.layers.find((layer) => layer.kind === 'filtre' && (layer.filter === 'overlay-tex' || (layer.asset && layer.asset.indexOf('ov-') === 0))) ||
-        null
-      );
-    },
-
-    toggleOverlayTexture(assetId) {
-      const existing = C.activeOverlayLayer();
-      if (existing) {
-        if (existing.asset === assetId) {
-          C.removeLayer(existing.id);
-          return;
-        }
-        C.updateLayers((layers) => {
-          for (const layer of layers) {
-            if (layer.id === existing.id) {
-              layer.filter = 'overlay-tex';
-              layer.asset = assetId;
-              layer.visible = true;
-            }
-          }
-        });
-        C.selectedLayerId = existing.id;
-        C.panelLayerId = '';
-        C.render(true);
-        return;
-      }
-      const filters = C.state.layers.filter((layer) => layer.kind === 'filtre');
-      if (filters.length >= GVJ.MAX_FILTERS) C.removeLayer(filters[0].id);
-      C.addLayer('filtre', {
-        filter: 'overlay-tex',
-        asset: assetId,
-        opacity: 0.2,
-        blend: 'screen',
-        anim: 'beat-flip',
-        beat: 'none',
-      });
-    },
-
-    setOverlayAnim(anim) {
-      const existing = C.activeOverlayLayer();
-      if (!existing) return;
-      C.updateLayers((layers) => {
-        for (const layer of layers) {
-          if (layer.id === existing.id) layer.anim = anim;
-        }
-      });
-    },
-
-    toggleFilter(filterId) {
-      if (filterId === 'overlay-tex') {
-        const list = C.assets.list('overlay');
-        if (list.length) C.toggleOverlayTexture(list[0].id);
-        return;
-      }
-      const existing = C.state.layers.find((layer) => layer.kind === 'filtre' && layer.filter === filterId);
-      if (existing) {
-        C.removeLayer(existing.id);
-        return;
-      }
-      const filters = C.state.layers.filter((layer) => layer.kind === 'filtre');
-      if (filters.length >= GVJ.MAX_FILTERS) C.removeLayer(filters[0].id);
-      const isTint = filterId.indexOf('teinte') === 0;
-      C.addLayer('filtre', {
-        filter: filterId,
-        asset: null,
-        blend: filterId === 'teinte-noir' ? 'multiply' : isTint ? 'overlay' : 'source-over',
-        opacity: isTint ? 0.5 : 0.55,
-      });
-    },
-
-    applyFilterPreset(preset) {
-      const same = C.state.layers.find(
-        (layer) => layer.kind === 'filtre' && layer.filter === preset.filter && layer.asset === preset.asset,
-      );
-      if (same) {
-        C.removeLayer(same.id);
-        return;
-      }
-      const filters = C.state.layers.filter((layer) => layer.kind === 'filtre');
-      if (filters.length >= GVJ.MAX_FILTERS) {
-        const oldest = filters[0];
-        C.updateLayers((layers) => {
-          for (const layer of layers) {
-            if (layer.id === oldest.id) {
-              layer.asset = preset.asset;
-              layer.filter = preset.filter;
-              layer.blend = preset.blend;
-              layer.opacity = preset.opacity;
-              layer.beat = preset.beat;
-              layer.visible = true;
-            }
-          }
-        });
-        C.selectedLayerId = oldest.id;
-        C.panelLayerId = '';
-        C.render(true);
-        return;
-      }
-      C.addLayer('filtre', {
-        asset: preset.asset,
-        filter: preset.filter,
-        blend: preset.blend,
-        opacity: preset.opacity,
-        beat: preset.beat,
-      });
-    },
-
-    // --- Sets --------------------------------------------------------------
-
-    ensureDemoSets() {
-      const existing = GVJ.loadSets();
-      if (existing.length) return;
-
-      const mk = (colorId, layers, presetKey, autoOn) => {
-        const base = GVJ.defaultState();
-        base.scene.id = 'grunge';
-        base.scene.color = colorId;
-        base.layers = layers.map((layer) => GVJ.makeLayer(layer.kind, layer));
-        Object.assign(base.master.autopilot, GVJ.AUTOPILOT_PRESETS[presetKey] || GVJ.AUTOPILOT_PRESETS.club);
-        base.master.autopilot.preset = presetKey;
-        base.master.autopilot.on = autoOn;
-        return GVJ.sanitize(base);
-      };
-
-      const sets = [
-        {
-          name: 'WARM UP',
-          at: Date.now(),
-          state: mk(
-            'noir',
-            [
-              { kind: 'cyber-graff', asset: 'cyber-01', plane: 'back', scale: 1.45, opacity: 0.55, blend: 'overlay', anim: 'derive' },
-              { kind: 'symbole', asset: 'sym-no-text', pos: 'center', scale: 0.45, opacity: 0.95, anim: 'pulse' },
-            ],
-            'calme',
-            true,
-          ),
-        },
-        {
-          name: 'DJ SET',
-          at: Date.now(),
-          state: mk(
-            'rose',
-            [
-              { kind: 'cyber-graff', asset: 'graff-01', plane: 'back', scale: 1.5, opacity: 0.75, blend: 'overlay', anim: 'zoom' },
-              { kind: 'symbole', asset: 'sym-09', layout: 'coins', scale: 0.42, opacity: 0.95, anim: 'pulse', color: 'white' },
-              { kind: 'filtre', filter: 'scanlines', blend: 'multiply', opacity: 0.2 },
-            ],
-            'club',
-            true,
-          ),
-        },
-        {
-          name: 'PEAK TIME',
-          at: Date.now(),
-          state: mk(
-            'rouge',
-            [
-              { kind: 'cyber-graff', asset: 'cyber-04', plane: 'front', scale: 1.55, opacity: 0.85, blend: 'difference', anim: 'glitch' },
-              { kind: 'symbole', asset: 'sym-soundsystem', layout: 'neuf', scale: 0.44, opacity: 1, anim: 'defile', color: 'pink' },
-              { kind: 'filtre', filter: 'vhs', blend: 'source-over', opacity: 0.45, beat: 'glitch' },
-            ],
-            'energie',
-            true,
-          ),
-        },
-      ];
-      GVJ.saveSets(sets);
-    },
-
-    saveSet() {
-      const input = $('set-name');
-      const name =
-        ((input && input.value) || '').trim().toUpperCase() ||
-        'SET ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-      const sets = GVJ.loadSets();
-      const snapshot = GVJ.sanitize(JSON.parse(JSON.stringify(C.state)));
-      snapshot.set = name;
-      const existing = sets.findIndex((set) => set.name.toLowerCase() === name.toLowerCase());
-      const entry = { name: name, at: Date.now(), state: snapshot };
-      if (existing >= 0) sets[existing] = entry;
-      else sets.push(entry);
-      GVJ.saveSets(sets);
-      if (input) input.value = '';
-      C.commit({ set: name }, { snapshot: true });
-      C.refreshSets();
-    },
-
-    loadSet(index) {
-      const sets = GVJ.loadSets();
-      const set = sets[index];
-      if (!set) return;
-      const next = GVJ.sanitize(JSON.parse(JSON.stringify(set.state)));
+    loadPreset(presetId) {
+      const presets = GVJ.loadPresets();
+      const found = presets.find((p) => p.id === presetId);
+      if (!found) return;
+      const next = GVJ.sanitize(JSON.parse(JSON.stringify(found.state)));
       next.v = C.state.v + 1;
-      next.set = set.name;
-      if (C.state.dj && C.state.dj.name && !next.dj.name) {
-        next.dj = Object.assign({}, C.state.dj);
-      }
+      next.activePreset = found.name;
+      // Préserver la source audio et les périphériques actifs
+      next.audio = Object.assign({}, C.state.audio);
+      next.layers.fond.camera = Object.assign({}, C.state.layers.fond.camera);
       C.state = next;
       GVJ.saveState(C.state);
+      C.resetCounters();
       C.sendSnapshot();
-      C.selectedLayerId = initialSelectedId(C.state.layers);
-      C.panelLayerId = '';
       C.render(true);
-      C.updateStatus();
     },
 
-    deleteSet(index) {
-      const next = GVJ.loadSets();
-      next.splice(index, 1);
-      GVJ.saveSets(next);
-      C.refreshSets();
+    updatePreset(presetId) {
+      const presets = GVJ.loadPresets();
+      const found = presets.find((p) => p.id === presetId);
+      if (!found) return;
+      const snap = GVJ.cloneForPreset(C.state);
+      snap.activePreset = found.name;
+      found.state = snap;
+      GVJ.savePresets(presets);
+      C.commit({ activePreset: found.name });
     },
 
-    exportSet() {
-      const box = $('set-io');
-      if (box) box.value = JSON.stringify(GVJ.sanitize(JSON.parse(JSON.stringify(C.state))), null, 1);
+    deletePreset(presetId) {
+      const presets = GVJ.loadPresets().filter((p) => p.id !== presetId);
+      GVJ.savePresets(presets);
+      C.render(true);
     },
 
-    importSet() {
-      const box = $('set-io');
-      const text = box && box.value;
-      if (!text) return;
-      try {
-        const parsed = JSON.parse(text);
-        const next = GVJ.sanitize(parsed);
-        next.v = C.state.v + 1;
-        C.state = next;
-        GVJ.saveState(C.state);
-        C.sendSnapshot();
-        C.selectedLayerId = initialSelectedId(C.state.layers);
-        C.panelLayerId = '';
-        C.render(true);
-      } catch (error) {
-        box.value = 'JSON INVALIDE : ' + error.message;
-      }
+    // --- Moteur 100 % AUTOPILOT V2.0 ---------------------------------------
+
+    resetCounters() {
+      fondBeats = 0;
+      symBeats = 0;
+      cyberBeats = 0;
+      texBeats = 0;
+      txtBeats = 0;
+      filtresBeats = 0;
+      fxBeats = 0;
     },
 
-    // --- Moteur AUTOPILOT v0.6.0 -------------------------------------------
+    energyBeatMult: energyBeatMult,
+    effectiveBeats: effectiveBeats,
 
-    applyAutopilotPreset(presetKey) {
-      const p = GVJ.AUTOPILOT_PRESETS[presetKey];
-      if (!p) return;
-      C.resetAutopilotCounters();
-      C.commit({
-        master: {
-          autopilot: Object.assign({ preset: presetKey }, p),
-        },
-      });
-    },
+    _stepFond(forceSwitchFromVideo) {
+      const f = C.state.layers.fond;
+      const allowed = GVJ.FOND_IDS.filter((id) => Boolean(f.pool[id]));
+      if (!allowed.length) return;
+      const others = allowed.filter((id) => id !== f.active);
 
-    resetAutopilotCounters() {
-      fondsBeatCount = 0;
-      symBeatCount = 0;
-      animBeatCount = 0;
-      cgBeatCount = 0;
-      overlayBeatCount = 0;
-      filtresBeatCount = 0;
-      fxBeatCount = 0;
-      chillBeatParity = false;
-    },
-
-    /** Progression 0..1 parmi TOUS les piliers actifs (jamais bloqué à 0). */
-    autopilotProgress() {
-      const ap = C.state.master.autopilot;
-      if (!ap || !ap.on) return 0;
-      let maxRatio = 0;
-      if (ap.fonds) maxRatio = Math.max(maxRatio, fondsBeatCount / Math.max(1, ap.fondsEveryBeats || 16));
-      if (ap.symboles) maxRatio = Math.max(maxRatio, symBeatCount / Math.max(1, ap.symbolesEveryBeats || 8));
-      if (ap.animAuto) maxRatio = Math.max(maxRatio, animBeatCount / Math.max(1, ap.animEveryBeats || 8));
-      if (ap.cyberGraff) maxRatio = Math.max(maxRatio, cgBeatCount / Math.max(1, ap.cyberGraffEveryBeats || 16));
-      if (ap.overlays) maxRatio = Math.max(maxRatio, overlayBeatCount / Math.max(1, ap.overlaysEveryBeats || 8));
-      if (ap.filtres) maxRatio = Math.max(maxRatio, filtresBeatCount / Math.max(1, ap.filtresEveryBeats || 16));
-      if (ap.fx) maxRatio = Math.max(maxRatio, fxBeatCount / Math.max(1, ap.fxEveryBeats || 8));
-      return Math.min(1, maxRatio);
-    },
-
-    _pickNextGrungeColor() {
-      const pool = (C.state.master.autopilot && C.state.master.autopilot.colorPool) || {};
-      const allowed = GVJ.GRUNGE_COLOR_IDS.filter((id) => Boolean(pool[id]));
-      const candidates = allowed.filter((id) => id !== C.state.scene.color);
-      const list = candidates.length ? candidates : allowed;
-      if (!list.length) return C.state.scene.color;
-      return list[Math.floor(Math.random() * list.length)];
-    },
-
-    _pickNextAsset(layer, kindPool) {
-      const pool = C.assets
-        .list(kindPool)
-        .filter((e) => C.assets.image(e.id) || C.assets.hasMask(e.id))
-        .map((e) => e.id);
-      if (!pool.length) return null;
-      if (pool.length === 1) return pool[0];
-      const history = layerAssetHistory.get(layer.id) || [];
-      const blocked = new Set(history);
-      if (layer.asset) blocked.add(layer.asset);
-      let candidates = pool.filter((id) => !blocked.has(id));
-      if (!candidates.length) candidates = pool.filter((id) => id !== layer.asset);
-      if (!candidates.length) candidates = pool;
-      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-      const nextHist = history.slice(-1);
-      if (layer.asset) nextHist.push(layer.asset);
-      layerAssetHistory.set(layer.id, nextHist.slice(-2));
-      return chosen;
-    },
-
-    _stepFonds(instantCut) {
-      const ap = C.state.master.autopilot;
-      if (ap.includeCamera && Math.random() < 0.25) {
-        const nextScene = C.state.scene.id === 'camera' ? 'grunge' : 'camera';
-        C.selectScene(nextScene, Boolean(instantCut));
-        return;
-      }
-      const nextColor = C._pickNextGrungeColor();
-      C.commit(
-        { scene: { id: 'grunge', prev: C.state.scene.id, color: nextColor, instant: Boolean(instantCut) } },
-        { snapshot: true },
-      );
-      C.state.scene.instant = false;
-    },
-
-    _effectiveVibe(isAudioActive) {
-      const ap = C.state.master.autopilot;
-      if (!ap || !ap.adaptVibe || !isAudioActive) return 'groove';
-      return C.currentVibe || 'groove';
-    },
-
-    _stepSymboles(vibe) {
-      const ap = C.state.master.autopilot;
-      const targets = C.state.layers.filter((l) => l.visible && l.kind === 'symbole' && !l.dj);
-      if (!targets.length) return;
-      const ids = new Set(targets.map((l) => l.id));
-      const layoutPool =
-        vibe === 'chill' ? CALM_LAYOUTS : vibe === 'peak' ? KICK_LAYOUTS : GVJ.LAYOUTS;
-
-      C.updateLayers((layers) => {
-        for (const layer of layers) {
-          if (!ids.has(layer.id)) continue;
-          if (ap.symSwitch) {
-            const next = C._pickNextAsset(layer, 'symbole');
-            if (next) layer.asset = next;
-          }
-          if (ap.symVaryLayout) {
-            layer.layout = layoutPool[Math.floor(Math.random() * layoutPool.length)];
-          }
-          if (ap.symVaryColor) {
-            layer.color = SYM_AUTO_COLORS[Math.floor(Math.random() * SYM_AUTO_COLORS.length)];
-          }
+      if (others.length) {
+        // Si la vidéo vient de finir, la remettre à 0 pour sa prochaine apparition
+        if (forceSwitchFromVideo && f.active.indexOf('video:') === 0 && GVJ.VideoFond) {
+          GVJ.VideoFond.resetVideo(f.active);
         }
-      });
-    },
-
-    /**
-     * Changement d'animation par BLOCS DE BEATS (4 / 8 / 16 / 32 beats) :
-     * maintient UNE animation constante pendant tout le bloc, puis bascule sur une
-     * autre animation différente (filtrée selon CHILL vs KICKS).
-     */
-    _stepAnimations(vibe) {
-      const ap = C.state.master.autopilot;
-      const pool = vibe === 'chill' ? CALM_ANIMS : vibe === 'peak' ? KICK_ANIMS : GVJ.SYMBOLE_ANIMS;
-      const candidates = pool.filter((a) => a !== lastAutoAnim);
-      const list = candidates.length ? candidates : pool;
-      const chosen = list[Math.floor(Math.random() * list.length)];
-      lastAutoAnim = chosen;
-
-      const symTargets = C.state.layers.filter((l) => l.visible && l.kind === 'symbole' && !l.dj);
-      const txtTargets = ap.animText
-        ? C.state.layers.filter((l) => l.visible && l.kind === 'texte' && Boolean(l.content))
-        : [];
-      if (!symTargets.length && !txtTargets.length) return;
-
-      const symIds = new Set(symTargets.map((l) => l.id));
-      const txtIds = new Set(txtTargets.map((l) => l.id));
-
-      C.updateLayers((layers) => {
-        for (const layer of layers) {
-          if (symIds.has(layer.id)) {
-            layer.anim = chosen;
-            if (vibe === 'chill' && (layer.layout === 'six' || layer.layout === 'huit' || layer.layout === 'neuf')) {
-              layer.layout = CALM_LAYOUTS[Math.floor(Math.random() * CALM_LAYOUTS.length)];
-            }
-          } else if (txtIds.has(layer.id)) {
-            // Jamais toucher content ni dj : uniquement l'animation du bloc
-            layer.anim = chosen;
-          }
-        }
-      });
-    },
-
-    _stepOverlays() {
-      const pool = C.assets.list('overlay').map((e) => e.id);
-      if (!pool.length) return;
-      const candidates = pool.filter((id) => id !== lastAutoOverlayId);
-      const list = candidates.length ? candidates : pool;
-      const chosen = list[Math.floor(Math.random() * list.length)];
-      lastAutoOverlayId = chosen;
-
-      const existing = C.activeOverlayLayer();
-      if (existing) {
-        C.updateLayers((layers) => {
-          for (const layer of layers) {
-            if (layer.id === existing.id) {
-              layer.filter = 'overlay-tex';
-              layer.asset = chosen;
-              layer.visible = true;
-            }
-          }
-        });
-        return;
-      }
-
-      if (C.state.layers.length < GVJ.MAX_LAYERS) {
-        C.addLayer('filtre', {
-          filter: 'overlay-tex',
-          asset: chosen,
-          opacity: 0.2,
-          blend: 'screen',
-          anim: 'beat-flip',
-        });
+        const chosen = others[Math.floor(Math.random() * others.length)];
+        C.commit({ layers: { fond: { active: chosen } } }, { snapshot: true });
+      } else if (forceSwitchFromVideo && f.active.indexOf('video:') === 0) {
+        // Vidéo seule cochée : redémarrer proprement à 0 au prochain beat
+        if (GVJ.VideoFond) GVJ.VideoFond.resetVideo(f.active);
+        C.commit(
+          { layers: { fond: { videoResetSeq: (f.videoResetSeq || 0) + 1 } } },
+          { snapshot: true },
+        );
       }
     },
 
-    _stepCyberGraff(vibe) {
-      const ap = C.state.master.autopilot;
-      const targets = C.state.layers.filter((l) => l.visible && l.kind === 'cyber-graff' && !l.dj);
-      if (!targets.length) return;
-      const ids = new Set(targets.map((l) => l.id));
-      const anims = vibe === 'chill' ? ['derive', 'zoom'] : ['derive', 'zoom', 'pulse', 'glitch', 'tourne'];
-      C.updateLayers((layers) => {
-        for (const layer of layers) {
-          if (!ids.has(layer.id)) continue;
-          if (ap.cgSwitch) {
-            const next = C._pickNextAsset(layer, 'cyber-graff');
-            if (next) layer.asset = next;
+    _stepSymboles() {
+      const s = C.state.layers.symboles;
+      if (!s.enabled) return;
+      const e = C.state.energy;
+      const patch = {};
+
+      if (s.auto.switchAsset) {
+        const pool = C.checkedAssets('symboles', 'symbole');
+        if (pool.length) {
+          const blocked = new Set(symHistory);
+          if (s.asset) blocked.add(s.asset);
+          let cands = pool.filter((id) => !blocked.has(id));
+          if (!cands.length) cands = pool.filter((id) => id !== s.asset);
+          if (!cands.length) cands = pool;
+          const chosen = cands[Math.floor(Math.random() * cands.length)];
+          if (s.asset) {
+            symHistory.push(s.asset);
+            while (symHistory.length > 2) symHistory.shift();
           }
-          if (ap.cgFlipPlane) {
-            layer.plane = vibe === 'chill' ? 'back' : Math.random() < 0.35 ? 'front' : 'back';
-          }
-          if (ap.cgVaryBlend) {
-            layer.blend = CG_AUTO_BLENDS[Math.floor(Math.random() * CG_AUTO_BLENDS.length)];
-          }
-          if (ap.cgContinuousDrift) {
-            layer.anim = anims[Math.floor(Math.random() * anims.length)];
-          }
+          patch.asset = chosen;
         }
-      });
+      }
+
+      if (s.auto.varyLayout) {
+        const layPool = e < 30 ? CALM_LAYOUTS : GVJ.LAYOUTS;
+        patch.layout = pickDifferent(layPool, s.layout);
+      } else if (e < 20 && (s.layout === 'six' || s.layout === 'neuf')) {
+        patch.layout = 'un';
+      }
+
+      if (s.auto.varyAnim) {
+        const animPool = e < 30 ? CALM_SYM_ANIMS : e >= 70 ? ENERGETIC_SYM_ANIMS : GVJ.SYMBOLE_ANIMS;
+        const chosen = pickDifferent(animPool, lastSymAnim || s.anim);
+        lastSymAnim = chosen;
+        patch.anim = chosen;
+      }
+
+      if (s.auto.varyColor) {
+        patch.color = pickDifferent(GVJ.COLORS, s.color);
+      }
+
+      if (Object.keys(patch).length) {
+        C.commit({ layers: { symboles: patch } });
+      }
+    },
+
+    _stepCyber() {
+      const cy = C.state.layers.cyber;
+      if (!cy.enabled) return;
+      const e = C.state.energy;
+      const patch = {};
+
+      if (cy.auto.switchAsset) {
+        const pool = C.checkedAssets('cyber', 'cyber-graff');
+        if (pool.length) {
+          const blocked = new Set(cyberHistory);
+          if (cy.asset) blocked.add(cy.asset);
+          let cands = pool.filter((id) => !blocked.has(id));
+          if (!cands.length) cands = pool.filter((id) => id !== cy.asset);
+          if (!cands.length) cands = pool;
+          const chosen = cands[Math.floor(Math.random() * cands.length)];
+          if (cy.asset) {
+            cyberHistory.push(cy.asset);
+            while (cyberHistory.length > 2) cyberHistory.shift();
+          }
+          patch.asset = chosen;
+        }
+      }
+
+      if (cy.auto.varyAnim) {
+        const animPool = e < 30 ? CALM_CYBER_ANIMS : e >= 70 ? ENERGETIC_CYBER_ANIMS : GVJ.CYBER_ANIMS;
+        const chosen = pickDifferent(animPool, lastCyberAnim || cy.anim);
+        lastCyberAnim = chosen;
+        patch.anim = chosen;
+      }
+
+      if (cy.auto.varyColor) {
+        patch.color = pickDifferent(GVJ.COLORS, cy.color);
+      }
+
+      if (cy.auto.varyBlend) {
+        const blendIds = GVJ.CYBER_BLENDS.map((b) => b.id);
+        patch.blend = pickDifferent(blendIds, cy.blend);
+      }
+
+      if (Object.keys(patch).length) {
+        C.commit({ layers: { cyber: patch } });
+      }
+    },
+
+    _stepTextures() {
+      const tx = C.state.layers.textures;
+      if (!tx.enabled) return;
+      const e = C.state.energy;
+      const patch = {};
+
+      if (tx.auto.on) {
+        const pool = C.checkedAssets('textures', 'overlay');
+        if (pool.length) {
+          const chosen = pickDifferent(pool, lastTexId || tx.asset);
+          lastTexId = chosen;
+          patch.asset = chosen;
+        }
+      }
+
+      if (tx.auto.varyAnim) {
+        const animPool = e < 30 ? CALM_TEX_ANIMS : e >= 70 ? ENERGETIC_TEX_ANIMS : GVJ.TEXTURE_ANIMS;
+        const chosen = pickDifferent(animPool, lastTexAnim || tx.anim);
+        lastTexAnim = chosen;
+        patch.anim = chosen;
+      }
+
+      if (Object.keys(patch).length) {
+        C.commit({ layers: { textures: patch } });
+      }
+    },
+
+    _stepTexte() {
+      const t = C.state.layers.texte;
+      if (!t.enabled || !t.content) return;
+      const e = C.state.energy;
+      const patch = {};
+
+      if (t.auto.varyLayout) {
+        const layPool = e < 30 ? CALM_LAYOUTS : GVJ.LAYOUTS;
+        patch.layout = pickDifferent(layPool, t.layout);
+      }
+      if (t.auto.varyAnim) {
+        const animPool = e < 30 ? CALM_TEXT_ANIMS : e >= 70 ? ENERGETIC_TEXT_ANIMS : GVJ.TEXT_ANIMS;
+        const chosen = pickDifferent(animPool, lastTxtAnim || t.anim);
+        lastTxtAnim = chosen;
+        patch.anim = chosen;
+      }
+      if (t.auto.varyColor) {
+        patch.color = pickDifferent(GVJ.COLORS, t.color);
+      }
+
+      if (Object.keys(patch).length) {
+        C.commit({ layers: { texte: patch } });
+      }
     },
 
     _stepFiltres() {
-      const ap = C.state.master.autopilot;
-      let idx = Math.floor(Math.random() * AUTO_FILTER_COMBOS.length);
-      if (idx === lastComboIdx) idx = (idx + 1) % AUTO_FILTER_COMBOS.length;
-      lastComboIdx = idx;
-      const combo = AUTO_FILTER_COMBOS[idx];
-      const maxAllowed = ap.filtresMax === 2 ? 2 : 1;
-
-      C.updateLayers((layers) => {
-        // Préserver les couches overlay grunge (`overlay-tex`) lors de la rotation des filtres code
-        const kept = layers.filter(
-          (layer) => layer.kind !== 'filtre' || layer.filter === 'overlay-tex' || (layer.asset && layer.asset.indexOf('ov-') === 0),
-        );
-        const room = Math.max(0, GVJ.MAX_LAYERS - kept.length);
-        const count = Math.min(room, Math.min(maxAllowed, combo.length));
-        for (let i = 0; i < count; i += 1) {
-          const spec = combo[i];
-          kept.push(
-            GVJ.makeLayer('filtre', {
-              filter: spec.filter,
-              asset: null,
-              blend: spec.blend || 'source-over',
-              opacity: spec.opacity || 0.45,
-              visible: true,
-            }),
-          );
-        }
-        layers.length = 0;
-        for (const l of kept) layers.push(l);
-      });
+      const fl = C.state.layers.filtres;
+      if (!fl.enabled || !fl.auto.on) return;
+      const checked = GVJ.FILTER_IDS.filter((id) => Boolean(fl.pool[id]));
+      if (!checked.length) {
+        if (fl.active !== null) C.commit({ layers: { filtres: { active: null } } });
+        return;
+      }
+      // 20 % de chance de relâcher sans filtre si énergie < 65 % pour laisser respirer
+      if (C.state.energy < 65 && fl.active && Math.random() < 0.2) {
+        C.commit({ layers: { filtres: { active: null } } });
+        return;
+      }
+      const chosen = pickDifferent(checked, lastFilterId || fl.active);
+      lastFilterId = chosen;
+      C.commit({ layers: { filtres: { active: chosen } } });
     },
 
-    _pickAutoFx(preferImpact, vibe) {
-      const pool = (C.state.master.autopilot && C.state.master.autopilot.fxPool) || {};
+    _pickAutoFx(preferImpact) {
+      const fx = C.state.layers.filtres.fx;
+      const e = C.state.energy;
       const impactList = ['zoomSlam', 'invert', 'glitchCut', 'flash', 'flashWhite'];
-      let allowed = GVJ.FX_PAD_IDS.filter((id) => Boolean(pool[id]));
-      if (vibe === 'chill') {
-        // En passage CHILL, mettre en pause les FX Pads agressifs
+      let allowed = GVJ.FX_PAD_IDS.filter((id) => Boolean(fx.pool[id]));
+      if (e < 30) {
         allowed = allowed.filter((id) => AGGRESSIVE_FX.indexOf(id) === -1);
       }
       if (preferImpact) {
@@ -871,87 +580,102 @@
         if (impacts.length) allowed = impacts;
       }
       if (!allowed.length) return null;
-      let idx = Math.floor(Math.random() * allowed.length);
-      if (allowed.length > 1 && idx === lastFxIdx) idx = (idx + 1) % allowed.length;
-      lastFxIdx = idx;
-      return allowed[idx];
+      const chosen = pickDifferent(allowed, lastFxId);
+      lastFxId = chosen;
+      return chosen;
     },
 
-    /** Force un cycle de variation immédiat (bouton SKIP MAINTENANT). */
+    /** Force un cycle global immédiat sur tous les calques actifs. */
     skipNow() {
-      const ap = C.state.master.autopilot;
-      C.resetAutopilotCounters();
-      if (ap.fonds) C._stepFonds(true);
-      if (ap.symboles) C._stepSymboles('groove');
-      if (ap.animAuto) C._stepAnimations('groove');
-      if (ap.cyberGraff) C._stepCyberGraff('groove');
-      if (ap.overlays) C._stepOverlays();
-      if (ap.filtres) C._stepFiltres();
-      if (ap.fx) {
-        const fxKey = C._pickAutoFx(true, 'groove');
+      C.resetCounters();
+      C._stepFond(false);
+      C._stepSymboles();
+      C._stepCyber();
+      C._stepTextures();
+      C._stepTexte();
+      C._stepFiltres();
+      if (C.state.layers.filtres.enabled && C.state.layers.filtres.fx.on) {
+        const fxKey = C._pickAutoFx(true);
         if (fxKey) C.triggerAutoFx(fxKey);
       }
     },
 
-    tickAutopilot(frame, isAudioActive) {
-      // Mettre à jour l'indicateur CHILL / GROOVE / KICKS même si Autopilot est OFF
-      if (frame && isAudioActive && typeof frame.drumScore === 'number') {
+    /**
+     * Boucle 100 % AUTOPILOT V2.0 :
+     *  - `hasRealAudio` distingue un vrai signal audio d'un Tap Tempo manuel sans son
+     *    (évite qu'un Tap Tempo silencieux force AUTO ÉNERGIE vers CHILL).
+     */
+    tickAutopilot(frame, hasRealAudio, hasBeatClock) {
+      const now = (frame && frame.t) || performance.now();
+
+      if (frame && hasRealAudio && typeof frame.drumScore === 'number') {
         C.currentDrumScore = frame.drumScore;
         C.currentVibe = frame.vibe || 'groove';
-      } else {
+
+        // AUTO ÉNERGIE : fait glisser le slider d'énergie en continu selon drumScore
+        if (C.state.autoEnergy) {
+          let targetEnergy;
+          if (frame.drumScore < 0.3) {
+            targetEnergy = 10 + (frame.drumScore / 0.3) * 15; // 10..25 %
+          } else if (frame.drumScore < 0.68) {
+            targetEnergy = 40 + ((frame.drumScore - 0.3) / 0.38) * 25; // 40..65 %
+          } else {
+            targetEnergy = 80 + ((frame.drumScore - 0.68) / 0.32) * 20; // 80..100 %
+          }
+          const nextEnergy = Math.round(C.state.energy + (targetEnergy - C.state.energy) * 0.14);
+          if (nextEnergy !== C.state.energy && now - lastAutoEnergyCommitMs >= 220) {
+            lastAutoEnergyCommitMs = now;
+            C.commit({ energy: Math.max(0, Math.min(100, nextEnergy)) }, { silent: false });
+          }
+        }
+      } else if (!hasRealAudio) {
         C.currentDrumScore = 0;
         C.currentVibe = 'chill';
       }
 
-      const ap = C.state.master.autopilot;
-      if (!ap || !ap.on) {
-        C.resetAutopilotCounters();
-        return;
-      }
-
-      const now = (frame && frame.t) || performance.now();
       const bpm = (frame && frame.bpm) || (C.state.audio && C.state.audio.manualBpm) || 125;
       const beatMs = 60000 / Math.max(60, Math.min(200, bpm));
-      const vibe = C._effectiveVibe(isAudioActive);
 
-      // Seuil de drop calibré par `ap.dropSens` (0..100)
-      const sens = (typeof ap.dropSens === 'number' ? ap.dropSens : 65) / 100;
+      // Détection de drops (uniquement sur vrai signal audio + énergie >= 30 %)
+      const sens = (C.state.general.dropSens || 65) / 100;
       const energyThresh = 2.05 - sens * 0.6;
       const bassThresh = 0.85 - sens * 0.25;
       const isStrongDrop =
         Boolean(frame) &&
-        isAudioActive &&
+        hasRealAudio &&
         sens > 0.05 &&
-        vibe !== 'chill' &&
+        C.state.energy >= 30 &&
         typeof frame.energy === 'number' &&
         frame.energy >= energyThresh &&
         (frame.bass || 0) >= bassThresh;
 
-      if (ap.fonds && ap.dropColorCut && isStrongDrop && now - lastDropColorMs >= 3800) {
-        lastDropColorMs = now;
-        fondsBeatCount = 0;
-        C._stepFonds(true);
+      if (C.state.layers.fond.auto.cutOnDrop && isStrongDrop && now - lastDropFondMs >= 3800) {
+        lastDropFondMs = now;
+        fondBeats = 0;
+        C._stepFond(false);
       }
 
+      const fxCfg = C.state.layers.filtres.fx;
       if (
-        ap.fx &&
-        (ap.fxMode === 'drops' || ap.fxMode === 'hybride') &&
+        C.state.layers.filtres.enabled &&
+        fxCfg.on &&
+        (fxCfg.mode === 'drops' || fxCfg.mode === 'hybride') &&
         isStrongDrop &&
         now - lastDropFxMs >= 2200
       ) {
-        const fxKey = C._pickAutoFx(true, vibe);
+        const fxKey = C._pickAutoFx(true);
         if (fxKey) {
           lastDropFxMs = now;
-          fxBeatCount = 0;
+          fxBeats = 0;
           const pad = GVJ.FX_PADS.find((p) => p.id === fxKey);
           const dur = pad && pad.strobeSafe ? pad.burstMs : Math.min(380, Math.max(180, Math.round(beatMs * 0.5)));
           C.triggerAutoFx(fxKey, dur);
         }
       }
 
-      // Source de beat : audio / PLL, ou horloge autonome interne si silence + silentClock actif
-      let isBeat = Boolean(frame && (frame.beat || frame.clockBeat));
-      if (!isBeat && !isAudioActive && ap.silentClock) {
+      // Source de beat : audio / Tap PLL, ou horloge autonome si silence
+      let isBeat = Boolean(frame && hasBeatClock && (frame.beat || frame.clockBeat));
+      if (!isBeat && !hasBeatClock && C.state.general.silentClock) {
         if (now - lastSilentBeatMs >= beatMs) {
           lastSilentBeatMs = now;
           isBeat = true;
@@ -964,75 +688,82 @@
       if (now - lastAutoBeatMs < 180) return;
       lastAutoBeatMs = now;
 
-      // En passage CHILL (adaptation active), ralentir la cadence de changement ×2
-      if (vibe === 'chill') {
-        chillBeatParity = !chillBeatParity;
-        if (chillBeatParity) return;
-      }
-
-      // Pilier 1 : FOND & PALETTE COULEURS
-      if (ap.fonds) {
-        fondsBeatCount += 1;
-        if (fondsBeatCount >= (ap.fondsEveryBeats || 16)) {
-          fondsBeatCount = 0;
-          C._stepFonds(false);
+      // PRIORITÉ 1 : fin de vidéo -> switch immédiat au tout prochain beat !
+      if (pendingVideoSwitch) {
+        pendingVideoSwitch = false;
+        fondBeats = 0;
+        C._stepFond(true);
+      } else {
+        fondBeats += 1;
+        if (fondBeats >= effectiveBeats(C.state.layers.fond.auto.everyBeats)) {
+          fondBeats = 0;
+          C._stepFond(false);
         }
       }
 
-      // Pilier 2a : SYMBOLES (switch visuel / grilles / couleurs)
-      if (ap.symboles) {
-        symBeatCount += 1;
-        if (symBeatCount >= (ap.symbolesEveryBeats || 8)) {
-          symBeatCount = 0;
-          C._stepSymboles(vibe);
+      // SYMBOLES (par blocs de beats modulés par Énergie)
+      if (C.state.layers.symboles.enabled) {
+        symBeats += 1;
+        if (symBeats >= effectiveBeats(C.state.layers.symboles.auto.everyBeats)) {
+          symBeats = 0;
+          C._stepSymboles();
         }
       }
 
-      // Pilier 2b : PRESETS D'ANIMATION PAR BLOCS DE BEATS (4 / 8 / 16 / 32 beats)
-      if (ap.animAuto) {
-        animBeatCount += 1;
-        if (animBeatCount >= (ap.animEveryBeats || 8)) {
-          animBeatCount = 0;
-          C._stepAnimations(vibe);
+      // CYBER
+      if (C.state.layers.cyber.enabled) {
+        cyberBeats += 1;
+        if (cyberBeats >= effectiveBeats(C.state.layers.cyber.auto.everyBeats)) {
+          cyberBeats = 0;
+          C._stepCyber();
         }
       }
 
-      // Pilier 3 : CYBER & GRAFF
-      if (ap.cyberGraff) {
-        cgBeatCount += 1;
-        if (cgBeatCount >= (ap.cyberGraffEveryBeats || 16)) {
-          cgBeatCount = 0;
-          C._stepCyberGraff(vibe);
+      // TEXTURES
+      if (C.state.layers.textures.enabled && (C.state.layers.textures.auto.on || C.state.layers.textures.auto.varyAnim)) {
+        texBeats += 1;
+        if (texBeats >= effectiveBeats(C.state.layers.textures.auto.everyBeats)) {
+          texBeats = 0;
+          C._stepTextures();
         }
       }
 
-      // Pilier 4a : OVERLAYS GRUNGE (assets/overlay/)
-      if (ap.overlays) {
-        overlayBeatCount += 1;
-        if (overlayBeatCount >= (ap.overlaysEveryBeats || 8)) {
-          overlayBeatCount = 0;
-          C._stepOverlays();
+      // TEXTE
+      const txtAuto = C.state.layers.texte.auto;
+      if (
+        C.state.layers.texte.enabled &&
+        C.state.layers.texte.content &&
+        (txtAuto.varyLayout || txtAuto.varyAnim || txtAuto.varyColor)
+      ) {
+        txtBeats += 1;
+        if (txtBeats >= effectiveBeats(txtAuto.everyBeats)) {
+          txtBeats = 0;
+          C._stepTexte();
         }
       }
 
-      // Pilier 4b : FILTRES CODE
-      if (ap.filtres) {
-        filtresBeatCount += 1;
-        if (filtresBeatCount >= (ap.filtresEveryBeats || 16)) {
-          filtresBeatCount = 0;
+      // FILTRES
+      if (C.state.layers.filtres.enabled && C.state.layers.filtres.auto.on) {
+        filtresBeats += 1;
+        if (filtresBeats >= effectiveBeats(C.state.layers.filtres.auto.everyBeats)) {
+          filtresBeats = 0;
           C._stepFiltres();
         }
       }
 
-      // Pilier 4c : RACK FX (en pause si CHILL)
-      if (ap.fx && vibe !== 'chill' && (ap.fxMode === 'beats' || ap.fxMode === 'hybride')) {
-        fxBeatCount += 1;
-        if (fxBeatCount >= (ap.fxEveryBeats || 8)) {
-          fxBeatCount = 0;
-          const density = (ap.fxDensity || 75) / 100;
-          const boost = vibe === 'peak' ? 1.2 : 1.0;
+      // RACK FX (en veille si énergie < 30 % et tous les pads autorisés sont agressifs)
+      if (
+        C.state.layers.filtres.enabled &&
+        fxCfg.on &&
+        (fxCfg.mode === 'beats' || fxCfg.mode === 'hybride')
+      ) {
+        fxBeats += 1;
+        if (fxBeats >= effectiveBeats(fxCfg.everyBeats)) {
+          fxBeats = 0;
+          const density = (fxCfg.density || 75) / 100;
+          const boost = C.state.energy >= 75 ? 1.2 : C.state.energy < 30 ? 0.45 : 1.0;
           if (Math.random() <= Math.min(1, density * boost)) {
-            const fxKey = C._pickAutoFx(vibe === 'peak', vibe);
+            const fxKey = C._pickAutoFx(C.state.energy >= 75);
             if (fxKey) {
               const pad = GVJ.FX_PADS.find((p) => p.id === fxKey);
               const dur = pad && pad.strobeSafe ? pad.burstMs : Math.min(380, Math.max(180, Math.round(beatMs * 0.5)));
@@ -1041,6 +772,10 @@
           }
         }
       }
+    },
+
+    markVideoEndedForTest() {
+      pendingVideoSwitch = true;
     },
   };
 

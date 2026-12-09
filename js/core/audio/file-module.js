@@ -8,8 +8,8 @@
 (function (GVJ) {
   'use strict';
 
-  const FFT_SIZE = 2048;
-  const SMOOTHING = 0.74;
+  const FFT_SIZE = 1024;
+  const SMOOTHING = 0.68;
   const MIN_DB = -90;
   const MAX_DB = -10;
 
@@ -36,6 +36,7 @@
       this.objectUrl = '';
       this.freqData = null;
       this.timeData = null;
+      this.floatTimeData = null;
       this.levels = { bass: 0, mid: 0, high: 0, level: 0, energy: 1 };
       this.smoothBass = new GVJ.Audio.Smoother(35, 280);
       this.smoothMid = new GVJ.Audio.Smoother(35, 280);
@@ -82,6 +83,7 @@
 
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
       this.timeData = new Uint8Array(this.analyser.fftSize);
+      this.floatTimeData = new Float32Array(this.analyser.fftSize);
 
       this.audio = document.createElement('audio');
       this.audio.loop = true;
@@ -175,7 +177,7 @@
         return frame;
       }
 
-      GVJ.Audio.read(this.analyser, this.freqData, this.timeData, this.levels);
+      GVJ.Audio.read(this.analyser, this.freqData, this.timeData, this.levels, this.floatTimeData);
       this.agc.process(this.levels, dt, this.agcEnabled);
 
       frame.bass = this.smoothBass.push(this.levels.bass, dt);
