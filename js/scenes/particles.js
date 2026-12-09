@@ -50,7 +50,7 @@
 
       init(ctx, canvas, assets, quality) {
         count = COUNTS[Math.min(quality, COUNTS.length - 1)];
-        skull = assets ? assets.image('logo-no-text') : null;
+        skull = assets ? (assets.image('sym-no-text') || assets.image('logo-no-text')) : null;
         const scale = GVJ.dpr || 1;
         width = Math.max(1, Math.round(canvas.width / scale));
         height = Math.max(1, Math.round(canvas.height / scale));

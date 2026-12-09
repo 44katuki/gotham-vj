@@ -63,12 +63,12 @@
       const ctx = canvas.getContext('2d');
       const scene = GVJ.Scenes.create(id, ctx, canvas, C.assets, 2);
       scene.resize(canvas.width, canvas.height);
-      const logos = C.assets.list('logo');
+      const syms = C.assets.list('symbole');
       const thumbState =
         id === 'ascii'
           ? Object.assign({}, C.state, {
               asciiSize: 'gros',
-              layers: [GVJ.makeLayer('logo', { asset: logos.length ? logos[0].id : 'logo-no-text', scale: 0.8 })],
+              layers: [GVJ.makeLayer('symbole', { asset: C.assets.hasMask('sym-no-text') ? 'sym-no-text' : (syms.length ? syms[0].id : 'sym-no-text'), scale: 0.8 })],
             })
           : C.state;
       scene.update(0.016, null, thumbState, 1.2);
@@ -217,10 +217,13 @@
       }
       const caption = document.createElement('span');
       caption.className = 'chip-label';
+      const baseName = entry.name.replace(/\.(png|jpg|jpeg|webp|otf)$/i, '').replace(/^GTHM_/, '').replace(/_/g, ' ');
       caption.textContent =
-        entry.type === 'symbole'
-          ? entry.id.replace('sym-', '')
-          : entry.name.replace(/\.(png|jpg|jpeg|webp|otf)$/i, '').replace(/^GTHM_/, '').replace(/_/g, ' ');
+        entry.type === 'symbole' && /^\d+$/.test(baseName)
+          ? baseName.padStart(2, '0')
+          : entry.type === 'graff' && /^\d+$/.test(baseName)
+            ? baseName.padStart(2, '0')
+            : baseName;
       chip.appendChild(caption);
       chip.addEventListener('click', () => assignAsset(kind, entry.id));
       container.appendChild(chip);
@@ -228,7 +231,6 @@
   }
 
   function buildAllAssetGrids() {
-    buildAssetGrid('logo', $('logo-grid'), 'logo');
     buildAssetGrid('symbole', $('symbol-grid'), 'symbole');
     buildAssetGrid('cyber', $('cyber-grid'), 'cyber');
     buildAssetGrid('graff', $('graff-grid'), 'graff');
@@ -236,7 +238,6 @@
 
   function refreshChips() {
     const byKind = {
-      logo: 'logo-grid',
       symbole: 'symbol-grid',
       cyber: 'cyber-grid',
       graff: 'graff-grid',

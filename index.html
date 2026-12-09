@@ -6,121 +6,365 @@
 <title>GOTHAM VJ</title>
 <style>
   :root {
-    --pink: #FF1AAC;
-    --black: #141414;
+    --bg: #141414;
     --panel: #1B1B1B;
-    --control: #242424;
+    --ctrl: #242424;
+    --hover: #2F2F2F;
     --line: #2E2E2E;
     --text: #FFFFFF;
     --muted: #9A9A9A;
+    --pink: #FF1AAC;
+    --red: #D92626;
   }
   * { box-sizing: border-box; border-radius: 0; }
   html, body { height: 100%; }
   body {
     margin: 0;
-    background: var(--black);
+    background: var(--bg);
     color: var(--text);
     font-family: "Gotham", "Helvetica Neue", Arial, sans-serif;
-    letter-spacing: 0.06em;
+    font-size: 12px;
+    letter-spacing: 0.04em;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Barre haute identique au contrôleur */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    flex: 0 0 auto;
+  }
+  .mark {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    color: var(--text);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .mark span { color: var(--pink); }
+  .pill {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    background: var(--ctrl);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .pill.accent {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+    font-weight: 800;
+  }
+  .hdr-right {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  /* Zone centrale structurée en panneaux plats */
+  main {
+    flex: 1 1 auto;
+    display: flex;
     align-items: center;
     justify-content: center;
-    gap: 32px;
-    padding: 40px 24px;
+    padding: 20px;
+    overflow-y: auto;
+    min-height: 0;
   }
-  h1 {
-    margin: 0;
-    font-size: clamp(36px, 7vw, 76px);
-    letter-spacing: 0.28em;
-    font-weight: 800;
-    color: var(--text);
-    text-align: center;
-  }
-  h1 span { color: var(--pink); }
-  .sub {
-    margin: -20px 0 0;
-    font-size: 11px;
-    letter-spacing: 0.36em;
-    color: var(--muted);
-    text-transform: uppercase;
-    text-align: center;
-  }
-  .actions {
+  .shell {
+    width: 100%;
+    max-width: 920px;
     display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    justify-content: center;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 14px;
+  }
+  .panel.hero {
+    border-top: 2px solid var(--pink);
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .panel-head h1, .panel-head h2 {
+    margin: 0;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--pink);
+  }
+  .panel-head span {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  /* Cartes de lancement (identiques aux cartes & boutons du contrôleur) */
+  .launch-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
   }
   button {
     font: inherit;
-    font-size: clamp(14px, 1.5vw, 18px);
-    font-weight: 700;
-    letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--text);
-    background: var(--panel);
-    border: 1px solid var(--pink);
+    background: var(--ctrl);
+    border: 1px solid var(--line);
     border-radius: 0;
-    padding: 28px 42px;
-    min-width: 280px;
     cursor: pointer;
-    transition: background 0.1s, color 0.1s;
+    user-select: none;
   }
   button:hover, button:focus-visible {
-    background: var(--pink);
-    color: var(--black);
+    background: var(--hover);
     outline: none;
   }
-  button small {
-    display: block;
-    margin-top: 8px;
+
+  .launch-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 18px 16px;
+    text-align: left;
+    background: var(--bg);
+    border: 1px solid var(--pink);
+  }
+  .launch-card:hover, .launch-card:focus-visible {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+  .launch-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .launch-tag {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--pink);
+  }
+  .launch-card:hover .launch-tag, .launch-card:focus-visible .launch-tag {
+    color: var(--bg);
+  }
+  .keycap {
+    display: inline-block;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--bg);
+    background: var(--pink);
+    border: 1px solid var(--pink);
+    padding: 2px 6px;
+    min-width: 22px;
+    text-align: center;
+  }
+  .launch-card:hover .keycap, .launch-card:focus-visible .keycap {
+    background: var(--bg);
+    border-color: var(--bg);
+    color: var(--pink);
+  }
+  .launch-title {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+  }
+  .launch-desc {
     font-size: 10px;
     font-weight: 500;
-    letter-spacing: 0.2em;
+    letter-spacing: 0.06em;
+    text-transform: none;
     color: var(--muted);
+    line-height: 1.45;
   }
-  button:hover small, button:focus-visible small {
-    color: var(--black);
+  .launch-card:hover .launch-desc, .launch-card:focus-visible .launch-desc {
+    color: var(--bg);
   }
-  ol {
-    margin: 0;
-    padding: 16px 20px 16px 36px;
-    max-width: 640px;
-    background: var(--panel);
+
+  .launch-both {
+    width: 100%;
+    padding: 11px 14px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    background: var(--ctrl);
     border: 1px solid var(--line);
-    color: var(--muted);
-    font-size: 12px;
-    line-height: 1.9;
-    letter-spacing: 0.02em;
+    color: var(--text);
   }
-  ol b { color: var(--text); font-weight: 700; }
-  .note {
+  .launch-both:hover, .launch-both:focus-visible {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+
+  /* 2 panneaux bas : Mise en place + Raccourcis */
+  .info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .steps {
     margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
     font-size: 11px;
     color: var(--muted);
-    letter-spacing: 0.08em;
+    line-height: 1.45;
+  }
+  .steps li b { color: var(--text); font-weight: 700; }
+  .step-num {
+    font-size: 9px;
+    font-weight: 800;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    color: var(--pink);
+    padding: 2px 6px;
+    flex: 0 0 auto;
+  }
+
+  .keys-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 5px 10px;
+    align-items: center;
+    padding: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .k-badge {
+    font-size: 9px;
+    font-weight: 800;
+    color: var(--text);
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    padding: 2px 6px;
     text-align: center;
+    white-space: nowrap;
+  }
+  .k-badge.pink {
+    color: var(--pink);
+    border-color: var(--pink);
+  }
+
+  @media (max-width: 760px) {
+    .launch-grid, .info-grid { grid-template-columns: 1fr; }
+    .hdr-right { display: none; }
   }
 </style>
 </head>
 <body>
-  <h1>GOTHAM <span>VJ</span></h1>
-  <p class="sub">v0.5.0 · Autopilote · 100 % local · hors-ligne</p>
-
-  <div class="actions">
-    <button type="button" id="open-controller">Ouvrir le contrôleur<small>pilotage · fenêtre 1</small></button>
-    <button type="button" id="open-live">Ouvrir la sortie live<small>plein écran · fenêtre 2</small></button>
+<header>
+  <div class="mark">GOTHAM <span>VJ</span></div>
+  <span class="pill accent">V0.5.0</span>
+  <div class="hdr-right">
+    <span class="pill">100 % LOCAL</span>
+    <span class="pill">HORS-LIGNE</span>
+    <span class="pill">AZERTY + NUMPAD</span>
   </div>
+</header>
 
-  <ol>
-    <li>Cliquer <b>Ouvrir le contrôleur</b>, puis <b>Ouvrir la sortie live</b>.</li>
-    <li>Déplacer la fenêtre live sur l'écran 2 : <b>Windows + Maj + flèche droite</b>.</li>
-    <li>Passer la live en plein écran : <b>F11</b>.</li>
-    <li>Choisir <b>FICHIER</b> ou <b>MICRO</b> dans le contrôleur, puis activer <b>AUTOPILOTE</b>.</li>
-  </ol>
+<main>
+  <div class="shell">
+    <section class="panel hero">
+      <div class="panel-head">
+        <h1>Portail de lancement</h1>
+        <span>Double écran · Autopilote-First</span>
+      </div>
 
-  <p class="note" id="note">Raccourcis : C ouvre le contrôleur · L ouvre la live.</p>
+      <div class="launch-grid">
+        <button type="button" id="open-controller" class="launch-card">
+          <span class="launch-top">
+            <span class="launch-tag">FENÊTRE 1 · PILOTAGE</span>
+            <span class="keycap">C</span>
+          </span>
+          <span class="launch-title">Ouvrir le contrôleur</span>
+          <span class="launch-desc">Fonds, Symboles, Cyber, Graff, Autopilote 4 piliers, Rack 9 FX Pads, Audio Fichier/Micro &amp; BPM.</span>
+        </button>
+
+        <button type="button" id="open-live" class="launch-card">
+          <span class="launch-top">
+            <span class="launch-tag">FENÊTRE 2 · PROJECTION</span>
+            <span class="keycap">L</span>
+          </span>
+          <span class="launch-title">Ouvrir la sortie live</span>
+          <span class="launch-desc">Plein écran 60 FPS sur le projecteur ou l'écran 2. Synchronisation instantanée + Wake Lock.</span>
+        </button>
+      </div>
+
+      <button type="button" id="open-both" class="launch-both">Ouvrir contrôleur + live ensemble</button>
+    </section>
+
+    <div class="info-grid">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Mise en place rapide</h2>
+          <span>4 étapes</span>
+        </div>
+        <ol class="steps">
+          <li><span class="step-num">01</span><span>Ouvrir le <b>contrôleur</b> puis la <b>sortie live</b>.</span></li>
+          <li><span class="step-num">02</span><span>Déplacer la live sur l'écran 2 : <b>Windows + Maj + →</b>.</span></li>
+          <li><span class="step-num">03</span><span>Passer la live en plein écran : <b>F11</b>.</span></li>
+          <li><span class="step-num">04</span><span>Choisir <b>FICHIER</b> ou <b>MICRO</b>, puis activer <b>AUTOPILOTE [Num0]</b>.</span></li>
+        </ol>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Raccourcis essentiels</h2>
+          <span>AZERTY + Numpad</span>
+        </div>
+        <div class="keys-grid">
+          <span class="k-badge pink">C / L</span><span>Ouvrir le contrôleur / la sortie live</span>
+          <span class="k-badge">&amp; é " ' ( -</span><span>Changer parmi les 6 fonds (1–6)</span>
+          <span class="k-badge">A Z E R T Y</span><span>Afficher / masquer les 6 calques</span>
+          <span class="k-badge pink">NUM 1–9</span><span>9 FX Pads en direct (maintenir)</span>
+          <span class="k-badge pink">NUM 0</span><span>Autopilote ON / OFF</span>
+          <span class="k-badge">M · B · F · X</span><span>Tap BPM · Blackout · Freeze · Bypass FX</span>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
 
 <script>
   (function () {
@@ -133,6 +377,10 @@
     }
     document.getElementById('open-controller').addEventListener('click', openController);
     document.getElementById('open-live').addEventListener('click', openLive);
+    document.getElementById('open-both').addEventListener('click', function () {
+      openController();
+      openLive();
+    });
     document.addEventListener('keydown', function (event) {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       var key = event.key.toLowerCase();

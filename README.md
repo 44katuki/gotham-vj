@@ -23,10 +23,9 @@ Logiciel de VJ **Autopilote-First** pour les soirées GOTHAM : visuels 2D géné
 ## 2. Récupérer et indexer les assets (`CYBER`, `GRAFF`, `SYMBOLES` PNG transparents)
 
 1. Déposer vos fichiers PNG dans :
-   - `assets/logos/`
-   - `assets/symboles/NOIR/` *(prioritaire pour les nouveaux symboles PNG transparents)* ou `assets/symboles/`
-   - `assets/cyber/` *(14 PNG `CYBER_1`..`CYBER_12`, `CYBER_1_ROSE`, `CYBER_2_ROSE`)*
-   - `assets/graff/` *(`MERCH.png`, `PLAYSTRIES.png`, `STRASS DIAMOLLY.png`, etc.)*
+   - `assets/symboles/` *(symboles et logos GOTHAM fusionnés)*
+   - `assets/cyber/` *(visuels CYBER)*
+   - `assets/graff/` *(visuels GRAFF)*
    - `assets/textures/` et `assets/polices/`
 2. Dans `tools/`, **clic droit sur `fetch-assets.ps1` → « Exécuter avec PowerShell »**.
 3. Dans le contrôleur (onglet **ASSETS**), cliquer **Recharger les assets**.
@@ -45,7 +44,7 @@ Interface 100 % aplats francs (zéro glow, zéro dégradé, zéro `border-radius
 - **Colonne gauche en 2 panneaux indépendants** :
   - **Haut (onglets fixes + contenu scrollable)** : `FONDS` · `ASSETS` · `TEXTE` · `FILTRES` · `SETS`. Changer d'onglet ou scroller ne déplace jamais les calques.
   - **Bas (CALQUES permanent)** : pile de 6 calques de haut en bas (`A Z E R T Y`) à gauche + inspecteur détaillé à droite, chacun avec son propre scroll.
-- **Onglet ASSETS** : Logos, Symboles, Cyber, Graff + indicateur **`Cible : ...`** + boutons directs **Couleur** (`Auto / Rose / Blanc / Noir`), **Disposition** (`Un / Quatre / Six / Huit / Neuf`), **Animation** (`Fixe / Pulse / Flash / Dérive / Glitch / Défilé / Rotation`) + Auto-switch d'assets.
+- **Onglet ASSETS** : Symboles (incluant les logos), Cyber, Graff + indicateur **`Cible : ...`** + boutons directs **Couleur** (`Auto / Rose / Blanc / Noir`), **Disposition** (`Un / Quatre / Six / Huit / Neuf`), **Animation** (`Fixe / Pulse / Flash / Dérive / Glitch / Défilé / Rotation`) + Auto-switch d'assets.
 - **Onglet TEXTE & Inspecteur Texte** : 4 presets (`GOTHAM`, `GOTHAM SOUND SYSTEM`, `FREE`, `RESIDENCY`), 4 styles (`Plein`, `Contour`, `Inversé`, `Mixte`) et slider **`ÉTIREMENT VERTICAL`** (`0.50` → `3.00`, défaut `1.15` + bouton reset `1.15`).
 - **Colonne droite** :
   1. **Mini-aperçu live fidèle** (dispositions, animations, couleurs, `scaleY`, bandeau DJ et 9 FX Pads en temps réel + bouton `APERÇU ON / OFF` persisté).

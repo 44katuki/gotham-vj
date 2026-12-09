@@ -94,11 +94,10 @@
     { ms: 600, label: 'Doux (600 ms)' },
   ];
 
-  /** Types de calques v0.5.0 (Titres PNG supprimés de l'UI ; migrés en lecture). */
-  const KINDS = ['logo', 'symbole', 'cyber', 'graff', 'texte', 'filtre'];
-  const ASSET_KINDS = ['logo', 'symbole', 'cyber', 'graff'];
+  /** Types de calques (Logos et Symboles fusionnés en `symbole`, sans Titres PNG). */
+  const KINDS = ['symbole', 'cyber', 'graff', 'texte', 'filtre'];
+  const ASSET_KINDS = ['symbole', 'cyber', 'graff'];
   const KIND_LABELS = {
-    logo: 'Logo',
     symbole: 'Symbole',
     cyber: 'Cyber',
     graff: 'Graff',
@@ -189,7 +188,7 @@
   const ASSET_POOLS = ['same', 'mixed'];
   const ASSET_POOL_LABELS = {
     same: 'Même catégorie',
-    mixed: 'Pool mixte (Logos + Symboles + Cyber + Graff)',
+    mixed: 'Pool mixte (Symboles + Cyber + Graff)',
   };
 
   /** 3 profils de tempérament autopilote en 1 clic. */
@@ -224,16 +223,14 @@
   };
 
   const DEFAULT_SCALE = {
-    logo: 0.45,
-    symbole: 0.34,
+    symbole: 0.45,
     cyber: 0.44,
     graff: 0.48,
     texte: 1,
     filtre: 1,
   };
   const DEFAULT_POS = {
-    logo: 'center',
-    symbole: 'br',
+    symbole: 'center',
     cyber: 'center',
     graff: 'center',
     texte: 'bottom',
@@ -299,8 +296,8 @@
       scene: { id: 'particles', prev: null, transitionMs: 250, instant: false },
       asciiSize: 'moyen',
       layers: [
-        makeLayer('logo', { asset: 'logo-no-text', pos: 'center', scale: 0.45, opacity: 1 }),
-        makeLayer('symbole', { asset: null, pos: 'br', scale: 0.34, opacity: 0.9 }),
+        makeLayer('symbole', { asset: 'sym-no-text', pos: 'center', scale: 0.45, opacity: 1 }),
+        makeLayer('cyber', { asset: null, pos: 'center', scale: 0.44, opacity: 0.9 }),
         makeLayer('texte', { pos: 'bottom', scale: 1, scaleY: 1.15, opacity: 1 }),
       ],
       dj: { name: '', visible: false },
@@ -381,21 +378,29 @@
     return typeof value === 'string' && value !== '' ? value : null;
   }
 
+  /** Migre un ancien ID d'asset `logo-*` vers son équivalent fusionné `sym-*`. */
+  function migrateAssetId(id) {
+    if (!id) return null;
+    if (id.indexOf('logo-') === 0) return 'sym-' + id.slice(5);
+    return id;
+  }
+
   /**
    * Contraint une couche lue dans les rails du schéma v5.
-   * Migre silencieusement toute ancienne couche `titre` en `texte`.
+   * Migre silencieusement toute ancienne couche `logo` → `symbole` et `titre` → `texte`.
    * @param {*} raw
    * @param {number} index
    */
   function sanitizeLayer(raw, index) {
-    if (!isPlainObject(raw)) return makeLayer('logo', { id: 'l' + index });
+    if (!isPlainObject(raw)) return makeLayer('symbole', { id: 'l' + index });
     let kind = raw.kind;
     const wasTitre = kind === 'titre';
     if (wasTitre) kind = 'texte';
-    if (KINDS.indexOf(kind) === -1) kind = 'logo';
+    if (kind === 'logo') kind = 'symbole';
+    if (KINDS.indexOf(kind) === -1) kind = 'symbole';
 
     const layer = makeLayer(kind, { id: typeof raw.id === 'string' && raw.id ? raw.id : 'l' + index });
-    layer.asset = wasTitre ? null : textOrNull(raw.asset);
+    layer.asset = wasTitre ? null : migrateAssetId(textOrNull(raw.asset));
     layer.visible = raw.visible !== false;
     layer.pos = POSITIONS.indexOf(raw.pos) === -1 ? (raw.pos === 'bottom' ? 'bottom' : DEFAULT_POS[kind]) : raw.pos;
     layer.posX = numberOr(raw.posX, 0, -100, 100);
@@ -429,8 +434,8 @@
     const text = isPlainObject(raw.text) ? raw.text : {};
 
     layers.push(
-      makeLayer('logo', {
-        asset: textOrNull(logo.asset),
+      makeLayer('symbole', {
+        asset: migrateAssetId(textOrNull(logo.asset)),
         pos: POSITIONS.indexOf(logo.pos) === -1 ? 'center' : logo.pos,
         scale: numberOr(logo.scale, 0.45, 0.02, 1.5),
         opacity: numberOr(logo.opacity, 1, 0, 1),

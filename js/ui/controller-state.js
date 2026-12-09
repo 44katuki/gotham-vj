@@ -155,7 +155,7 @@
     },
 
     firstAssetOf(kind) {
-      const map = { logo: 'logo', symbole: 'symbole', cyber: 'cyber', graff: 'graff' };
+      const map = { symbole: 'symbole', cyber: 'cyber', graff: 'graff' };
       const type = map[kind];
       if (!type) return null;
       const list = C.assets.list(type);
@@ -431,7 +431,7 @@
           state: mk(
             'particles',
             [
-              { kind: 'logo', asset: 'logo-no-text', pos: 'center', scale: 0.42, opacity: 0.95, anim: 'pulse', autoSwitch: true, autoBeats: 16 },
+              { kind: 'symbole', asset: 'sym-no-text', pos: 'center', scale: 0.42, opacity: 0.95, anim: 'pulse', autoSwitch: true, autoBeats: 16 },
               { kind: 'symbole', asset: 'sym-04', pos: 'br', scale: 0.28, opacity: 0.85, autoSwitch: true, autoBeats: 8 },
               { kind: 'texte', content: 'GOTHAM', pos: 'bottom', style: 'plein', scale: 1, scaleY: 1.15 },
             ],
@@ -444,8 +444,8 @@
           state: mk(
             'grunge',
             [
-              { kind: 'logo', asset: 'logo-no-text', pos: 'center', scale: 0.44, opacity: 0.95, anim: 'pulse', autoSwitch: true, autoBeats: 8, autoPool: 'mixed', autoVary: true },
-              { kind: 'symbole', asset: 'sym-09', layout: 'coins', scale: 0.34, opacity: 0.85, anim: 'derive', autoSwitch: true, autoBeats: 4 },
+              { kind: 'symbole', asset: 'sym-no-text', pos: 'center', scale: 0.44, opacity: 0.95, anim: 'pulse', autoSwitch: true, autoBeats: 8, autoPool: 'mixed', autoVary: true },
+              { kind: 'cyber', asset: 'cyber-01', layout: 'coins', scale: 0.34, opacity: 0.85, anim: 'derive', autoSwitch: true, autoBeats: 4 },
               { kind: 'filtre', asset: 'tex-1', blend: 'soft-light', opacity: 0.28, beat: 'pulse' },
             ],
             { reactivity: 80, punch: true, autopilot: true, autoAssets: true, autoFx: true },
@@ -457,7 +457,7 @@
           state: mk(
             'grunge',
             [
-              { kind: 'logo', asset: 'logo-soundsystem', pos: 'center', scale: 0.55, opacity: 1, anim: 'glitch', autoSwitch: true, autoBeats: 16 },
+              { kind: 'symbole', asset: 'sym-soundsystem', pos: 'center', scale: 0.55, opacity: 1, anim: 'glitch', autoSwitch: true, autoBeats: 16 },
               { kind: 'filtre', filter: 'vhs', blend: 'source-over', opacity: 0.45, beat: 'glitch' },
               { kind: 'filtre', filter: 'scanlines', blend: 'multiply', opacity: 0.16 },
             ],

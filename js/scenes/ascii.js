@@ -335,13 +335,13 @@
         }
 
         // Masque : utilise hasMask + mask mis en cache (zéro atob à 60 Hz).
-        const logoLayer = layers.find(
-          (layer) => layer.visible && (layer.kind === 'logo' || layer.kind === 'cyber' || layer.kind === 'graff') && layer.asset,
+        const assetLayer = layers.find(
+          (layer) => layer.visible && (layer.kind === 'symbole' || layer.kind === 'cyber' || layer.kind === 'graff') && layer.asset,
         );
         const target =
-          logoLayer && assetsRef && assetsRef.hasMask(logoLayer.asset)
-            ? logoLayer.asset
-            : 'logo-no-text';
+          assetLayer && assetsRef && assetsRef.hasMask(assetLayer.asset)
+            ? assetLayer.asset
+            : 'sym-no-text';
         if (target !== maskAsset) {
           const next = assetsRef ? assetsRef.mask(target) : null;
           if (next) {
@@ -351,9 +351,9 @@
           }
         }
         if (!mask) {
-          mask = assetsRef && assetsRef.mask('logo-no-text');
+          mask = assetsRef && (assetsRef.mask('sym-no-text') || assetsRef.mask('sym-01'));
           if (!mask) mask = fallbackMask();
-          maskAsset = 'logo-no-text';
+          maskAsset = 'sym-no-text';
           bufferDirty = true;
         }
       },
