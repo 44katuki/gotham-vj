@@ -1527,6 +1527,12 @@
   assets.read();
   ensureDemoSets();
   buildScenes();
+  // Un état enregistré peut désigner un fond supprimé (skyline, strobe) :
+  // on retombe sur le premier du registre plutôt que sur une carte vide.
+  (function fixUnknownFond() {
+    const ids = GVJ.Scenes.ids();
+    if (ids.length && ids.indexOf(state.scene.id) === -1) state.scene.id = ids[0];
+  })();
   buildFilterPresets();
   buildLayoutRows();
   buildFilterGrid();
