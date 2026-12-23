@@ -54,6 +54,9 @@
   };
 
   function hexToRgb(hex) {
+    if (typeof hex === 'string' && /^#[0-9A-F]{6}$/i.test(hex)) {
+      return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+    }
     if (hex === GVJ.PALETTE.pink) return [255, 26, 172];
     if (hex === GVJ.PALETTE.black) return [20, 20, 20];
     return [255, 255, 255];
@@ -64,6 +67,7 @@
     if (choice === 'white') return GVJ.PALETTE.white;
     if (choice === 'pink') return GVJ.PALETTE.pink;
     if (choice === 'black') return GVJ.PALETTE.black;
+    if (typeof choice === 'string' && /^#[0-9A-F]{6}$/i.test(choice)) return choice.toUpperCase();
     if (!info.alpha) return GVJ.PALETTE.pink;
     if (info.dark) return GVJ.PALETTE.white;
     return null;
@@ -73,6 +77,7 @@
     const choice = colorChoice || 'auto';
     if (choice === 'pink') return GVJ.PALETTE.pink;
     if (choice === 'black') return GVJ.PALETTE.black;
+    if (typeof choice === 'string' && /^#[0-9A-F]{6}$/i.test(choice)) return choice.toUpperCase();
     return GVJ.PALETTE.white;
   }
 
@@ -83,29 +88,32 @@
     const textureCache = new Map();
     const tempGeom = { x: 0, y: 0, w: 0, h: 0 };
 
+    const BLOOM_PAD = 18;
     const fx = {
       canvas: null,
       ctx: null,
-      tint: null,
-      tintCtx: null,
+      bloom: null,
+      bloomCtx: null,
       blur: null,
       blurCtx: null,
       mosaic: null,
       mosaicCtx: null,
+      layerBuf: null,
+      layerCtx: null,
       scanlines: null,
-      vhsLines: null,
       noise: null,
       noisePattern: null,
       vlines: null,
     };
 
     let lastAutoBeatMs = -1e9;
+    let lastBeatReactionMs = -1e9;
+    let lastKickReactionMs = -1e9;
     let lastAutoFxSeq = 0;
     let autoFxKey = null;
     let autoFxUntil = 0;
     let strobeAlternate = false;
     let zoomSlamVal = 0;
-    let zoomSlamDir = 1;
 
     function clearCaches() {
       tintCache.clear();
@@ -121,17 +129,25 @@
       fx.canvas.width = w;
       fx.canvas.height = h;
       fx.ctx = fx.canvas.getContext('2d');
-      fx.tint = document.createElement('canvas');
-      fx.tint.width = w;
-      fx.tint.height = h;
-      fx.tintCtx = fx.tint.getContext('2d');
+      const bw = Math.max(1, Math.round(w / 4));
+      const bh = Math.max(1, Math.round(h / 4));
+      fx.bloom = document.createElement('canvas');
+      fx.bloom.width = bw + BLOOM_PAD * 2;
+      fx.bloom.height = bh + BLOOM_PAD * 2;
+      fx.bloomCtx = fx.bloom.getContext('2d');
       fx.blur = document.createElement('canvas');
-      fx.blur.width = Math.max(1, Math.round(w / 4));
-      fx.blur.height = Math.max(1, Math.round(h / 4));
+      fx.blur.width = bw + BLOOM_PAD * 2;
+      fx.blur.height = bh + BLOOM_PAD * 2;
       fx.blurCtx = fx.blur.getContext('2d');
       if (!fx.mosaic) {
         fx.mosaic = document.createElement('canvas');
         fx.mosaicCtx = fx.mosaic.getContext('2d');
+      }
+      if (!fx.layerBuf || fx.layerBuf.width !== w || fx.layerBuf.height !== h) {
+        fx.layerBuf = document.createElement('canvas');
+        fx.layerBuf.width = w;
+        fx.layerBuf.height = h;
+        fx.layerCtx = fx.layerBuf.getContext('2d');
       }
       fx.scanlines = null;
     }
@@ -140,23 +156,6 @@
       fx.ctx.setTransform(1, 0, 0, 1, 0, 0);
       fx.ctx.clearRect(0, 0, fx.canvas.width, fx.canvas.height);
       fx.ctx.drawImage(sourceCanvas, 0, 0, fx.canvas.width, fx.canvas.height);
-    }
-
-    function drawTintedCopy(ctx, color, offset, alpha, width, height) {
-      const c = fx.tintCtx;
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.globalCompositeOperation = 'source-over';
-      c.clearRect(0, 0, fx.tint.width, fx.tint.height);
-      c.drawImage(fx.canvas, 0, 0, fx.tint.width, fx.tint.height);
-      c.globalCompositeOperation = 'multiply';
-      c.fillStyle = color;
-      c.fillRect(0, 0, fx.tint.width, fx.tint.height);
-      c.globalCompositeOperation = 'source-over';
-      ctx.save();
-      ctx.globalAlpha = ctx.globalAlpha * alpha;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.drawImage(fx.tint, offset, 0, width, height);
-      ctx.restore();
     }
 
     function beatStateOf(key) {
@@ -168,8 +167,6 @@
           strobeUntil: 0,
           flashUntil: 0,
           flashSlot: 0,
-          defileStep: 0,
-          defileAt: 0,
           flipStep: 0,
           spinAngle: 0,
           phase: Math.random() * Math.PI * 2,
@@ -280,23 +277,48 @@
 
       const bpm = (audioFrame && audioFrame.bpm) || (state.audio && state.audio.manualBpm) || 125;
       const autoPeriodMs = 60000 / Math.max(60, Math.min(200, bpm));
-      let hasBeat = Boolean(audioFrame && (audioFrame.beat || audioFrame.clockBeat));
+      let rawBeat = Boolean(
+        audioFrame && (typeof audioFrame.clockBeat === 'boolean' ? audioFrame.clockBeat : audioFrame.beat),
+      );
       if (!audioFrame && state.general && state.general.silentClock !== false) {
         if (now - lastAutoBeatMs >= autoPeriodMs) {
           lastAutoBeatMs = now;
-          hasBeat = true;
+          rawBeat = true;
         }
-      } else if (hasBeat) {
+      } else if (rawBeat) {
         lastAutoBeatMs = now;
       }
+      // Strict 170 ms debounce on beat reactions (prevents burst animations on 120/144 Hz or noisy audio)
+      let hasBeat = false;
+      if (rawBeat && now - lastBeatReactionMs >= 170) {
+        lastBeatReactionMs = now;
+        hasBeat = true;
+      }
+
+      // PULSE CORRECTION: trigger PULSE directly on every detected real kick (150 ms anti-bounce)
+      const pulseCorrection = !(state.general && state.general.pulseCorrection === false);
+      const hasRealAudio = Boolean(
+        audioFrame &&
+          !audioFrame.synthetic &&
+          (audioFrame.kick || audioFrame.level > 0.002 || audioFrame.bass > 0.002),
+      );
+      let kickHit = false;
+      if (hasRealAudio && audioFrame.kick && now - lastKickReactionMs >= 150) {
+        lastKickReactionMs = now;
+        kickHit = true;
+      }
+      const recentKick = Boolean(
+        hasRealAudio &&
+          (kickHit || (typeof audioFrame.lastKickAt === 'number' && now - audioFrame.lastKickAt <= 140)),
+      );
+      const pulseTrigger = pulseCorrection ? kickHit : hasBeat;
 
       const bass = audioFrame ? audioFrame.bass || 0 : 0.25;
       const hold = state.hold || {};
       const zoomActive = Boolean(hold.zoomSlam || autoFxKey === 'zoomSlam');
       if (zoomActive) {
         if (zoomSlamVal < 0.08 || hasBeat) {
-          zoomSlamVal = 0.18;
-          zoomSlamDir = -zoomSlamDir;
+          zoomSlamVal = 0.2;
         } else {
           zoomSlamVal += (0.14 - zoomSlamVal) * Math.min(1, dt * 10);
         }
@@ -321,19 +343,17 @@
         if (L.symboles.anim === 'tourne') {
           b.spinAngle = (b.spinAngle + dt * (42 + bass * 40)) % 360;
         }
-        if (L.symboles.anim === 'defile' && (hasBeat || now - b.defileAt >= 220)) {
-          b.defileStep += 1;
-          b.defileAt = now;
-        }
-        if (L.symboles.anim === 'flash' && (hasBeat || now >= b.flashUntil + 135)) {
-          if (budget.allow(now)) {
-            b.flashUntil = now + GVJ.Scenes.FLASH_MS;
+        if (L.symboles.anim === 'flash' && hasBeat) {
+          if (budget.allow(now, 90)) {
+            b.flashUntil = now + 90;
             b.flashSlot += 1;
-            b.pulseAt = now;
+            if (!pulseCorrection || recentKick) b.pulseAt = now;
           }
         }
+        if (pulseTrigger && (L.symboles.beat === 'pulse' || L.symboles.anim === 'pulse')) {
+          b.pulseAt = now;
+        }
         if (hasBeat) {
-          if (L.symboles.beat === 'pulse' || L.symboles.anim === 'pulse') b.pulseAt = now;
           if (L.symboles.beat === 'glitch' || L.symboles.anim === 'glitch') b.glitchAt = now;
           if (L.symboles.beat === 'strobe' && budget.allow(now)) b.strobeUntil = now + GVJ.Scenes.FLASH_MS;
         }
@@ -343,16 +363,19 @@
       if (L.cyber && L.cyber.enabled) {
         const b = beatStateOf('cyber');
         if (L.cyber.anim === 'tourne') {
-          b.spinAngle = (b.spinAngle + dt * (12 + bass * 14)) % 360;
+          const cyberMotion = Math.min(1.25, Math.max(0.35, 0.55 + motionScaleOf(state) * 0.45));
+          b.spinAngle = (b.spinAngle + dt * (6.5 + bass * 3.5) * cyberMotion) % 360;
         }
-        if (L.cyber.anim === 'flash' && (hasBeat || now >= b.flashUntil + 135)) {
-          if (budget.allow(now)) {
-            b.flashUntil = now + GVJ.Scenes.FLASH_MS;
-            b.pulseAt = now;
+        if (L.cyber.anim === 'flash' && hasBeat) {
+          if (budget.allow(now, 90)) {
+            b.flashUntil = now + 90;
+            if (!pulseCorrection || recentKick) b.pulseAt = now;
           }
         }
+        if (pulseTrigger && (L.cyber.beat === 'pulse' || L.cyber.anim === 'pulse')) {
+          b.pulseAt = now;
+        }
         if (hasBeat) {
-          if (L.cyber.beat === 'pulse' || L.cyber.anim === 'pulse') b.pulseAt = now;
           if (L.cyber.beat === 'glitch' || L.cyber.anim === 'glitch') b.glitchAt = now;
           if (L.cyber.beat === 'strobe' && budget.allow(now)) b.strobeUntil = now + GVJ.Scenes.FLASH_MS;
         }
@@ -361,15 +384,17 @@
       // TEXTE (jamais de rotation ni dérive)
       if (L.texte && L.texte.enabled) {
         const b = beatStateOf('texte');
-        if (L.texte.anim === 'flash' && (hasBeat || now >= b.flashUntil + 135)) {
-          if (budget.allow(now)) {
-            b.flashUntil = now + GVJ.Scenes.FLASH_MS;
+        if (L.texte.anim === 'flash' && hasBeat) {
+          if (budget.allow(now, 90)) {
+            b.flashUntil = now + 90;
             b.flashSlot += 1;
-            b.pulseAt = now;
+            if (!pulseCorrection || recentKick) b.pulseAt = now;
           }
         }
+        if (pulseTrigger && (L.texte.beat === 'pulse' || L.texte.anim === 'pulse')) {
+          b.pulseAt = now;
+        }
         if (hasBeat) {
-          if (L.texte.beat === 'pulse' || L.texte.anim === 'pulse') b.pulseAt = now;
           if (L.texte.beat === 'glitch' || L.texte.anim === 'glitch') b.glitchAt = now;
           if (L.texte.beat === 'strobe' && budget.allow(now)) b.strobeUntil = now + GVJ.Scenes.FLASH_MS;
         }
@@ -378,26 +403,32 @@
       // TEXTURES
       if (L.textures && L.textures.enabled) {
         const b = beatStateOf('textures');
+        if (pulseTrigger && L.textures.anim === 'pulse') {
+          b.pulseAt = now;
+        }
         if (hasBeat) {
           if (L.textures.anim === 'beat-flip') b.flipStep = (b.flipStep + 1) % 4;
-          if (L.textures.anim === 'pulse') b.pulseAt = now;
           if (L.textures.anim === 'glitch') b.glitchAt = now;
         }
       }
 
       // FILTRES
-      if (L.filtres && L.filtres.enabled && hasBeat) {
+      if (L.filtres && L.filtres.enabled) {
         const b = beatStateOf('filtres');
-        if (L.filtres.beat === 'pulse') b.pulseAt = now;
-        if (L.filtres.beat === 'glitch') b.glitchAt = now;
-        if (L.filtres.beat === 'strobe' && budget.allow(now)) b.strobeUntil = now + GVJ.Scenes.FLASH_MS;
+        if (pulseTrigger && L.filtres.beat === 'pulse') {
+          b.pulseAt = now;
+        }
+        if (hasBeat) {
+          if (L.filtres.beat === 'glitch') b.glitchAt = now;
+          if (L.filtres.beat === 'strobe' && budget.allow(now)) b.strobeUntil = now + GVJ.Scenes.FLASH_MS;
+        }
       }
     }
 
     function getZoomSlamTransform() {
       return {
         zoom: zoomSlamVal,
-        angleDeg: zoomSlamVal > 0.005 ? zoomSlamDir * 2.5 * (zoomSlamVal / 0.18) : 0,
+        angleDeg: 0,
       };
     }
 
@@ -405,7 +436,7 @@
      * Enveloppe de transformation partagée pour SYMBOLES, CYBER et TEXTE.
      * GLITCH strictement bref : actif UNIQUEMENT pendant `GLITCH_MS = 95 ms` après un beat.
      */
-    function paintTransformed(ctx, key, cfg, state, geom, width, height, now, energyFactor, paint, index, total) {
+    function paintTransformed(ctx, key, cfg, state, geom, width, height, now, energyFactor, paint, index, total, overrideBlend) {
       const b = beatStateOf(key);
       const i = index || 0;
       const n = total || 1;
@@ -437,26 +468,11 @@
         } else {
           alpha *= activeFlash ? 1 : 0.14;
         }
-      } else if (cfg.anim === 'derive' && !isTexte) {
+      } else if (cfg.anim === 'derive' && isCyber) {
         const phase = b.phase + (i / Math.max(1, n)) * Math.PI * 2;
-        if (isCyber) {
-          dx += Math.sin(now * 0.00038 + phase) * width * 0.065 * Math.min(1.2, mScale);
-          dy += Math.cos(now * 0.00031 + phase) * height * 0.052 * Math.min(1.2, mScale);
-          spin += Math.sin(now * 0.00024 + phase) * 4.5 * mScale;
-        } else {
-          dx += Math.sin(now * 0.00085 + phase) * width * 0.04 * mScale;
-          dy += Math.cos(now * 0.00068 + phase) * height * 0.03 * mScale;
-          spin += Math.sin(now * 0.0005 + phase) * 10 * mScale;
-        }
-      } else if (cfg.anim === 'defile' && key === 'symboles') {
-        if (n > 1) {
-          const active = b.defileStep % n;
-          const isOn = active === i;
-          alpha *= isOn ? 1 : 0.12;
-          if (isOn) scale *= 1.07;
-        } else {
-          dx += Math.sin(now * 0.0032) * width * 0.12 * mScale;
-        }
+        dx += Math.sin(now * 0.00038 + phase) * width * 0.065 * Math.min(1.2, mScale);
+        dy += Math.cos(now * 0.00031 + phase) * height * 0.052 * Math.min(1.2, mScale);
+        spin += Math.sin(now * 0.00024 + phase) * 4.5 * mScale;
       } else if (cfg.anim === 'tourne' && !isTexte) {
         spin += b.spinAngle + (i / Math.max(1, n)) * 30;
       }
@@ -486,7 +502,7 @@
 
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      ctx.globalCompositeOperation = cfg.blend || 'source-over';
+      ctx.globalCompositeOperation = overrideBlend || cfg.blend || 'source-over';
       ctx.translate(cx + dx, cy + dy);
       if (!isTexte && (baseRot !== 0 || spin !== 0)) {
         ctx.rotate(((baseRot + spin) * Math.PI) / 180);
@@ -514,7 +530,7 @@
     }
 
     /** Calque CYBER (Cyber + Graff réunis, toujours seul & débordant `cover * scale`). */
-    function drawCyber(ctx, state, width, height, now, energyFactor) {
+    function drawCyber(ctx, state, width, height, now, energyFactor, overrideBlend) {
       const cfg = state.layers.cyber;
       if (!cfg || !cfg.enabled || !cfg.asset) return;
       const img = assets.image(cfg.asset);
@@ -528,21 +544,35 @@
       tempGeom.x = (width - tempGeom.w) / 2;
       tempGeom.y = (height - tempGeom.h) / 2;
 
-      paintTransformed(ctx, 'cyber', cfg, state, tempGeom, width, height, now, energyFactor, (c, g) => {
-        if (!info.alpha) {
-          const sprite = maskSprite(cfg.asset, targetColor || GVJ.PALETTE.pink);
-          if (sprite) {
-            c.drawImage(sprite, g.x, g.y, g.w, g.h);
-            return;
+      paintTransformed(
+        ctx,
+        'cyber',
+        cfg,
+        state,
+        tempGeom,
+        width,
+        height,
+        now,
+        energyFactor,
+        (c, g) => {
+          if (!info.alpha) {
+            const sprite = maskSprite(cfg.asset, targetColor || GVJ.PALETTE.pink);
+            if (sprite) {
+              c.drawImage(sprite, g.x, g.y, g.w, g.h);
+              return;
+            }
           }
-        }
-        const source = targetColor ? tintedSprite(img, cfg.asset, targetColor) : img;
-        c.drawImage(source, g.x, g.y, g.w, g.h);
-      });
+          const source = targetColor ? tintedSprite(img, cfg.asset, targetColor) : img;
+          c.drawImage(source, g.x, g.y, g.w, g.h);
+        },
+        0,
+        1,
+        overrideBlend,
+      );
     }
 
     /** Calque SYMBOLES (grilles 1/4/6/9, centré en vue 1, échelle 0.70–1.30 où 1.0 = height * 0.45). */
-    function drawSymboles(ctx, state, width, height, now, energyFactor) {
+    function drawSymboles(ctx, state, width, height, now, energyFactor, overrideBlend) {
       const cfg = state.layers.symboles;
       if (!cfg || !cfg.enabled || !cfg.asset) return;
       const img = assets.image(cfg.asset);
@@ -586,12 +616,13 @@
           },
           i,
           cells.length,
+          overrideBlend,
         );
       }
     }
 
-    /** Calque TEXTE (PLEIN, 1.8× fixe, centré en vue 1, grilles 1/4/6/9, zéro rotation). */
-    function drawTexte(ctx, state, width, height, now, energyFactor) {
+    /** TEXT layer: real glyph-box centering (actualBoundingBox), edge-to-edge LARGE, 4 Gotham weights & X/Y RATIO. */
+    function drawTexte(ctx, state, width, height, now, energyFactor, overrideBlend) {
       const cfg = state.layers.texte;
       if (!cfg || !cfg.enabled || !cfg.content) return;
       const content = cfg.content.toUpperCase();
@@ -603,29 +634,69 @@
 
       const cells = LAYOUT_CELLS[cfg.layout] || LAYOUT_CELLS.un;
       const single = cells.length === 1;
-      const baseSize = height * 0.085 * (cfg.scale || 1);
+      const stepIdx = typeof cfg.scaleStep === 'number' ? Math.max(0, Math.min(2, Math.round(cfg.scaleStep))) : 0;
+      const ratioXY = typeof cfg.ratioXY === 'number' && isFinite(cfg.ratioXY) ? Math.max(0.4, Math.min(2.2, cfg.ratioXY)) : 1.0;
+      const weightDef = (GVJ.TEXT_WEIGHTS || []).find((w) => w.id === cfg.weight) || { css: 700 };
+      const fontWeight = weightDef.css;
+
       const reveal = Math.min(1, (now - b.revealAt) / 300);
       const eased = reveal * reveal * (3 - 2 * reveal);
       const fill = resolveTextColor(cfg.color);
 
+      // Measure real inked glyph bounding box at a 100px reference size (eliminates descender dead space)
+      const REF_SIZE = 100;
+      const letterGapFactor = single ? (stepIdx === 2 ? 0.03 : 0.06) : 0.09;
+      ctx.save();
+      ctx.font = fontWeight + ' ' + REF_SIZE + 'px ' + GVJ.FONT_STACK;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = REF_SIZE * letterGapFactor + 'px';
+      const refM = ctx.measureText(content);
+      ctx.restore();
+
+      const refAsc =
+        typeof refM.actualBoundingBoxAscent === 'number' && refM.actualBoundingBoxAscent > 0
+          ? refM.actualBoundingBoxAscent
+          : 72;
+      const refDesc =
+        typeof refM.actualBoundingBoxDescent === 'number' && refM.actualBoundingBoxDescent >= 0
+          ? refM.actualBoundingBoxDescent
+          : 0;
+      const refGlyphH = Math.max(1, refAsc + refDesc);
+      const hasHorizBox =
+        typeof refM.actualBoundingBoxLeft === 'number' &&
+        typeof refM.actualBoundingBoxRight === 'number' &&
+        refM.actualBoundingBoxLeft + refM.actualBoundingBoxRight > 0;
+      const refGlyphW = hasHorizBox
+        ? refM.actualBoundingBoxLeft + refM.actualBoundingBoxRight
+        : Math.max(1, refM.width);
+      const refCenterShiftX = hasHorizBox ? (refM.actualBoundingBoxLeft - refM.actualBoundingBoxRight) / 2 : 0;
+
+      // Target visual glyph height at ratioXY = 1.0: SMALL (~38%), MEDIUM (~68%), LARGE (102% edge-to-edge)
+      const singleHeightFrac = stepIdx === 2 ? 1.02 : stepIdx === 1 ? 0.68 : 0.38;
+      const gridStepFrac = stepIdx === 2 ? 1.02 : stepIdx === 1 ? 0.72 : 0.45;
+
       for (let i = 0; i < cells.length; i += 1) {
         const cell = cells[i];
-        let size = baseSize * cell[2];
-        ctx.save();
-        ctx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
-        if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.14 + 'px';
-        const measured = ctx.measureText(content).width;
-        const maxWidth = single ? width * 0.9 : width * Math.min(0.46, cell[2] * 0.72);
-        if (measured > maxWidth && measured > 0) {
-          size *= maxWidth / measured;
-          ctx.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
-          if ('letterSpacing' in ctx) ctx.letterSpacing = size * 0.14 + 'px';
-        }
-        const textWidth = ctx.measureText(content).width;
-        ctx.restore();
+        const targetH = single ? height * singleHeightFrac : height * cell[2] * 0.68 * gridStepFrac;
+        const size = (targetH / (TEXT_SCALE_Y * (refGlyphH / REF_SIZE)));
+        const scaleUnit = size / REF_SIZE;
 
-        tempGeom.w = Math.max(1, textWidth);
-        tempGeom.h = Math.max(1, size * TEXT_SCALE_Y * 1.1);
+        const asc = refAsc * scaleUnit;
+        const desc = refDesc * scaleUnit;
+        const glyphH = refGlyphH * scaleUnit;
+        const glyphW = refGlyphW * scaleUnit;
+        const drawX = refCenterShiftX * scaleUnit;
+        const drawY = (asc - desc) / 2;
+
+        // Edge-to-edge width fit on LARGE (100% canvas width, no safety padding); X/Y RATIO applied freely after
+        const maxW = single ? (stepIdx === 2 ? width * 1.0 : width * 0.95) : width * Math.min(0.48, cell[2] * 0.8);
+        const baseFitX = glyphW > maxW && glyphW > 0 ? maxW / glyphW : 1;
+        const finalScaleX = baseFitX / Math.sqrt(ratioXY);
+        const finalScaleY = TEXT_SCALE_Y * ratioXY;
+
+        tempGeom.w = Math.max(1, glyphW * finalScaleX);
+        tempGeom.h = Math.max(1, glyphH * finalScaleY);
         tempGeom.x = cell[0] * width - tempGeom.w / 2;
         tempGeom.y = cell[1] * height - tempGeom.h / 2;
 
@@ -642,30 +713,32 @@
           (c, g) => {
             c.save();
             c.translate(g.x + g.w / 2, g.y + g.h / 2);
-            c.scale(1, TEXT_SCALE_Y);
-            c.font = '700 ' + size + 'px ' + GVJ.FONT_STACK;
-            if ('letterSpacing' in c) c.letterSpacing = size * 0.14 + 'px';
+            c.scale(finalScaleX, finalScaleY);
+            c.font = fontWeight + ' ' + size + 'px ' + GVJ.FONT_STACK;
+            if ('letterSpacing' in c) c.letterSpacing = size * letterGapFactor + 'px';
             c.textAlign = 'center';
-            c.textBaseline = 'middle';
+            c.textBaseline = 'alphabetic';
 
-            const boxH = size * 1.25;
             if (reveal < 1) {
+              const clipW = glyphW * 1.1;
+              const clipH = glyphH * 1.2;
               c.beginPath();
-              c.rect(-textWidth, -boxH, textWidth * 2 * eased, boxH * 2);
+              c.rect(-clipW / 2, -clipH / 2, clipW * eased, clipH);
               c.clip();
             }
             c.fillStyle = fill;
-            c.fillText(content, 0, 0);
+            c.fillText(content, drawX, drawY);
             c.restore();
           },
           i,
           cells.length,
+          overrideBlend,
         );
       }
     }
 
     /** Calque TEXTURES (`assets/overlay/`, toujours `cover * 1.18`, défaut 20 % `screen`). */
-    function drawTextures(ctx, state, width, height, now, energyFactor) {
+    function drawTextures(ctx, state, width, height, now, energyFactor, overrideBlend) {
       const cfg = state.layers.textures;
       if (!cfg || !cfg.enabled || !cfg.asset) return;
       const img = assets.image(cfg.asset);
@@ -701,11 +774,49 @@
 
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, typeof cfg.opacity === 'number' ? cfg.opacity : 0.2));
-      ctx.globalCompositeOperation = cfg.blend || 'screen';
+      ctx.globalCompositeOperation = overrideBlend || cfg.blend || 'screen';
       ctx.translate(width / 2 + dx, height / 2 + dy);
       ctx.scale(scale * flipX, scale * flipY);
       ctx.drawImage(texture, -width / 2, -height / 2, width, height);
       ctx.restore();
+    }
+
+    /** Returns true when FILTERS -> MOSAIC is targeting this specific layer. */
+    function isMosaicTarget(state, layerId) {
+      const fl = state && state.layers ? state.layers.filtres : null;
+      if (!fl || !fl.enabled) return false;
+      if (fl.active !== 'mosaic' && fl.active !== 'mosaic1') return false;
+      const target = fl.mosaicTarget || 'fond';
+      return target === layerId;
+    }
+
+    /** Renders a single isolated layer through an offscreen pixelation buffer (no other layer affected). */
+    function drawLayerWithMosaic(ctx, width, height, blend, drawLayerFn) {
+      ensureFx(width, height);
+      const lc = fx.layerCtx;
+      lc.setTransform(1, 0, 0, 1, 0, 0);
+      lc.globalAlpha = 1;
+      lc.globalCompositeOperation = 'source-over';
+      lc.filter = 'none';
+      lc.clearRect(0, 0, fx.layerBuf.width, fx.layerBuf.height);
+
+      drawLayerFn(lc);
+
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = blend || 'source-over';
+      drawMosaic(ctx, fx.layerBuf, 1, width, height);
+      ctx.restore();
+    }
+
+    /** Draws the BG layer, pixelating ONLY BG if FILTERS -> MOSAIC targets 'fond'. */
+    function drawBackground(ctx, state, width, height, drawBgFn) {
+      if (typeof drawBgFn !== 'function') return;
+      if (isMosaicTarget(state, 'fond')) {
+        drawLayerWithMosaic(ctx, width, height, 'source-over', drawBgFn);
+      } else {
+        drawBgFn(ctx);
+      }
     }
 
     /** Pixelisation nette sans anticrénelage : MOSAÏQUE 1 (~10px), 2 (~22px), 3 (~44px sur 1080p). */
@@ -747,18 +858,12 @@
         alpha *= Math.min(1, 0.72 + 0.28 * env * energyFactor);
       }
 
-      // 1. MOSAÏQUE 1 / 2 / 3 (pixelisation carrée 100 % brute, zéro anticrénelage)
-      if (filterId === 'mosaic1' || filterId === 'mosaic2' || filterId === 'mosaic3') {
-        const lvl = filterId === 'mosaic3' ? 3 : filterId === 'mosaic2' ? 2 : 1;
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.globalCompositeOperation = cfg.blend || 'source-over';
-        drawMosaic(ctx, sourceCanvas, lvl, width, height);
-        ctx.restore();
+      // 1. MOSAIC is now applied strictly per-layer on `filtres.mosaicTarget` (never full-screen post-process)
+      if (filterId === 'mosaic' || filterId === 'mosaic1') {
         return;
       }
 
-      // 2. Textures filtres (`tex-1`, `tex-2`)
+      // 2. Texture filters (`tex-1`, `tex-2`)
       if (filterId === 'tex-1' || filterId === 'tex-2') {
         const img = assets.image(filterId);
         if (!img) return;
@@ -787,48 +892,34 @@
         ctx.globalAlpha = 0.35 * alpha;
         ctx.fillStyle = fx.scanlines;
         ctx.fillRect(0, 0, width, height);
-      } else if (filterId === 'halation' || filterId === 'bloom') {
+      } else if (filterId === 'bloom') {
+        // Pure neutral white highlights bloom (zero pink tint, zero edge bleed, 100% file:// safe)
         grabFrame(sourceCanvas);
+        const bw = fx.bloom.width - BLOOM_PAD * 2;
+        const bh = fx.bloom.height - BLOOM_PAD * 2;
+        const lc = fx.bloomCtx;
+        lc.setTransform(1, 0, 0, 1, 0, 0);
+        lc.globalCompositeOperation = 'source-over';
+        lc.filter = 'none';
+        lc.fillStyle = '#000000';
+        lc.fillRect(0, 0, fx.bloom.width, fx.bloom.height);
+        lc.filter = 'grayscale(1) brightness(140%) contrast(380%)';
+        lc.drawImage(fx.canvas, BLOOM_PAD, BLOOM_PAD, bw, bh);
+        lc.filter = 'none';
+
         const bc = fx.blurCtx;
         bc.setTransform(1, 0, 0, 1, 0, 0);
         bc.globalCompositeOperation = 'source-over';
-        bc.clearRect(0, 0, fx.blur.width, fx.blur.height);
-        bc.filter = 'blur(' + (filterId === 'bloom' ? 6 : 3) + 'px)';
-        bc.drawImage(fx.canvas, 0, 0, fx.blur.width, fx.blur.height);
         bc.filter = 'none';
-        bc.globalCompositeOperation = 'multiply';
-        bc.fillStyle = GVJ.PALETTE.pink;
+        bc.fillStyle = '#000000';
         bc.fillRect(0, 0, fx.blur.width, fx.blur.height);
-        bc.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = 0.32 * alpha;
+        bc.filter = 'blur(8px)';
+        bc.drawImage(fx.bloom, 0, 0);
+        bc.filter = 'none';
+
+        ctx.globalAlpha = 0.55 * alpha;
         ctx.globalCompositeOperation = 'lighter';
-        ctx.drawImage(fx.blur, 0, 0, width, height);
-      } else if (filterId === 'vhs') {
-        grabFrame(sourceCanvas);
-        ctx.globalAlpha = 0.65 * alpha;
-        drawTintedCopy(ctx, GVJ.PALETTE.pink, -4, 0.5, width, height);
-        drawTintedCopy(ctx, '#FF7AD9', 4, 0.35, width, height);
-        if (!fx.vhsLines) {
-          const tile = document.createElement('canvas');
-          tile.width = 1;
-          tile.height = 4;
-          tile.getContext('2d').fillStyle = 'rgba(0,0,0,0.22)';
-          tile.getContext('2d').fillRect(0, 0, 1, 1);
-          fx.vhsLines = ctx.createPattern(tile, 'repeat');
-        }
-        ctx.fillStyle = fx.vhsLines;
-        ctx.fillRect(0, 0, width, height);
-      } else if (filterId === 'encloue') {
-        grabFrame(sourceCanvas);
-        fx.blurCtx.clearRect(0, 0, fx.blur.width, fx.blur.height);
-        fx.blurCtx.filter = 'blur(8px)';
-        fx.blurCtx.drawImage(fx.canvas, 0, 0, fx.blur.width, fx.blur.height);
-        fx.blurCtx.filter = 'none';
-        ctx.globalAlpha = 0.65 * alpha;
-        ctx.drawImage(fx.blur, -6, 4, width, height);
-        ctx.globalCompositeOperation = 'multiply';
-        ctx.fillStyle = 'rgba(20,20,20,0.45)';
-        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(fx.blur, BLOOM_PAD, BLOOM_PAD, bw, bh, 0, 0, width, height);
       } else if (filterId === 'grain') {
         if (!fx.noise) {
           fx.noise = document.createElement('canvas');
@@ -871,11 +962,6 @@
         for (let y = -spacing; y < height + spacing; y += spacing) {
           ctx.fillRect(0, y + offset, width, spacing * 0.42);
         }
-      } else if (filterId === 'aberration') {
-        grabFrame(sourceCanvas);
-        ctx.globalAlpha = 0.65 * alpha;
-        drawTintedCopy(ctx, GVJ.PALETTE.pink, -7, 0.55, width, height);
-        drawTintedCopy(ctx, GVJ.PALETTE.white, 7, 0.3, width, height);
       } else if (filterId === 'noir') {
         ctx.globalCompositeOperation = 'saturation';
         ctx.globalAlpha = 0.9 * alpha;
@@ -892,11 +978,46 @@
       const order = state.layerOrder || GVJ.MOVABLE_LAYERS;
       for (let i = order.length - 1; i >= 0; i -= 1) {
         const id = order[i];
-        if (id === 'cyber') drawCyber(ctx, state, width, height, now, energyFactor);
-        else if (id === 'symboles') drawSymboles(ctx, state, width, height, now, energyFactor);
-        else if (id === 'texte') drawTexte(ctx, state, width, height, now, energyFactor);
-        else if (id === 'textures') drawTextures(ctx, state, width, height, now, energyFactor);
-        else if (id === 'filtres') drawFiltres(ctx, sourceCanvas, state, width, height, now, energyFactor);
+        if (id === 'cyber') {
+          if (isMosaicTarget(state, 'cyber')) {
+            const blend = (state.layers.cyber && state.layers.cyber.blend) || 'source-over';
+            drawLayerWithMosaic(ctx, width, height, blend, (lc) =>
+              drawCyber(lc, state, width, height, now, energyFactor, 'source-over'),
+            );
+          } else {
+            drawCyber(ctx, state, width, height, now, energyFactor);
+          }
+        } else if (id === 'symboles') {
+          if (isMosaicTarget(state, 'symboles')) {
+            const blend = (state.layers.symboles && state.layers.symboles.blend) || 'source-over';
+            drawLayerWithMosaic(ctx, width, height, blend, (lc) =>
+              drawSymboles(lc, state, width, height, now, energyFactor, 'source-over'),
+            );
+          } else {
+            drawSymboles(ctx, state, width, height, now, energyFactor);
+          }
+        } else if (id === 'texte') {
+          const textMosaic = Boolean(state.layers.texte && state.layers.texte.mosaic);
+          if (textMosaic || isMosaicTarget(state, 'texte')) {
+            const blend = (state.layers.texte && state.layers.texte.blend) || 'source-over';
+            drawLayerWithMosaic(ctx, width, height, blend, (lc) =>
+              drawTexte(lc, state, width, height, now, energyFactor, 'source-over'),
+            );
+          } else {
+            drawTexte(ctx, state, width, height, now, energyFactor);
+          }
+        } else if (id === 'textures') {
+          if (isMosaicTarget(state, 'textures')) {
+            const blend = (state.layers.textures && state.layers.textures.blend) || 'screen';
+            drawLayerWithMosaic(ctx, width, height, blend, (lc) =>
+              drawTextures(lc, state, width, height, now, energyFactor, 'source-over'),
+            );
+          } else {
+            drawTextures(ctx, state, width, height, now, energyFactor);
+          }
+        } else if (id === 'filtres') {
+          drawFiltres(ctx, sourceCanvas, state, width, height, now, energyFactor);
+        }
       }
     }
 
@@ -943,7 +1064,7 @@
         ctx.restore();
       }
 
-      // 5. GLITCH CUT
+      // 5. GLITCH CUT (clean 8-slice horizontal shear, zero chromatic aberration)
       if (isActive('glitchCut')) {
         ensureFx(width, height);
         grabFrame(sourceCanvas);
@@ -960,8 +1081,6 @@
           const shift = (frac - 0.5) * width * 0.14;
           ctx.drawImage(fx.canvas, 0, i * srcH, fx.canvas.width, srcH, shift, i * dstH, width, dstH + 1);
         }
-        drawTintedCopy(ctx, GVJ.PALETTE.pink, -9, 0.55, width, height);
-        drawTintedCopy(ctx, GVJ.PALETTE.white, 9, 0.35, width, height);
         ctx.restore();
       }
 
@@ -1039,9 +1158,12 @@
       clearCaches: clearCaches,
       updateReactions: updateReactions,
       getZoomSlamTransform: getZoomSlamTransform,
+      isMosaicTarget: isMosaicTarget,
+      drawBackground: drawBackground,
       drawOrderedLayers: drawOrderedLayers,
       drawFxPads: drawFxPads,
       getActiveAutoFx: () => autoFxKey,
+      getPulseAt: (key) => (beatMap.has(key) ? beatMap.get(key).pulseAt : -1e9),
     };
   }
 

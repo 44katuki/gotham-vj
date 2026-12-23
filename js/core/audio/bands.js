@@ -319,11 +319,227 @@
     return out;
   }
 
+  /**
+   * High-precision DSP Kick Detector (100% vanilla JS, calibrated for MP3 / PC Audio / Sound Card).
+   *
+   * - Perceptually shaped normalized amplitudes `(byte/255)^1.5` (works reliably from quiet PC Audio
+   *   at ~25% volume up to mastered club tracks, optionally aided by AGC gain).
+   * - Dual-timescale Half-Wave Rectified Spectral Flux on sub/punch (40–150 Hz, weight 0.72) +
+   *   low-mid attack (150–250 Hz, weight 0.28): combines instantaneous upward edge (`curr - prev`)
+   *   and short-term baseline onset (`curr - baseAmp`) so `smoothingTimeConstant = 0.68` never blurs
+   *   away real kicks, while sustained sub bass drones & pads settle to ~0 onset.
+   * - Low-band dominance against mid/high energy & mid/high transient flux rejects vocals, claps,
+   *   snares, and hi-hats while keeping dense club drops (kick + loud synths) reliably detected.
+   * - Sliding 1.0 s adaptive threshold (`mean + 1.25 * stdDev`) + noise floor + 160 ms refractory.
+   */
+  class KickDetector {
+    constructor() {
+      /** @type {Float32Array|null} */
+      this.prevAmp = null;
+      /** @type {Float32Array|null} */
+      this.baseAmp = null;
+      this.times = new Float64Array(96);
+      this.onsets = new Float32Array(96);
+      this.head = 0;
+      this.count = 0;
+      this.lastTickAt = 0;
+      this.lastKickAt = -1e9;
+      this.out = {
+        kick: false,
+        kickStrength: 0,
+        lastKickAt: -1e9,
+        subFlux: 0,
+        dominance: 0,
+      };
+    }
+
+    reset() {
+      if (this.prevAmp) this.prevAmp.fill(0);
+      if (this.baseAmp) this.baseAmp.fill(0);
+      this.head = 0;
+      this.count = 0;
+      this.lastTickAt = 0;
+      this.lastKickAt = -1e9;
+      this.out.kick = false;
+      this.out.kickStrength = 0;
+      this.out.lastKickAt = -1e9;
+      this.out.subFlux = 0;
+      this.out.dominance = 0;
+    }
+
+    /**
+     * @param {Uint8Array|null} freqData
+     * @param {number} sampleRate
+     * @param {number} fftSize
+     * @param {number} nowMs
+     * @param {boolean} hasSignal
+     * @param {number} [agcGain]
+     */
+    update(freqData, sampleRate, fftSize, nowMs, hasSignal, agcGain) {
+      this.out.kick = false;
+      this.out.kickStrength = 0;
+
+      const dt = this.lastTickAt > 0 ? Math.min(0.1, Math.max(0.005, (nowMs - this.lastTickAt) / 1000)) : 1 / 60;
+      this.lastTickAt = nowMs;
+
+      if (!hasSignal || !freqData || sampleRate <= 0 || fftSize <= 0) {
+        this.out.subFlux = 0;
+        this.out.dominance = 0;
+        this.out.lastKickAt = this.lastKickAt;
+        return this.out;
+      }
+
+      const len = freqData.length;
+      if (!this.prevAmp || this.prevAmp.length !== len) {
+        this.prevAmp = new Float32Array(len);
+        this.baseAmp = new Float32Array(len);
+      }
+
+      // Gentle AGC aid (clamped so silence/noise is never boosted into false positives)
+      const gScale =
+        typeof agcGain === 'number' && isFinite(agcGain)
+          ? Math.min(1.85, Math.max(0.75, Math.sqrt(agcGain)))
+          : 1.0;
+
+      const binHz = sampleRate / fftSize;
+      const subStart = Math.max(1, Math.floor(40 / binHz));
+      const subEnd = Math.min(len - 1, Math.max(subStart, Math.ceil(150 / binHz)));
+      const atkStart = Math.max(subEnd, Math.floor(150 / binHz));
+      const atkEnd = Math.min(len - 1, Math.max(atkStart, Math.ceil(250 / binHz)));
+      const midStart = Math.max(atkEnd + 1, Math.floor(400 / binHz));
+      const midEnd = Math.min(len - 1, Math.ceil(6000 / binHz));
+
+      const kBaseUp = 1 - Math.exp(-dt / 0.16);
+      const kBaseDown = 1 - Math.exp(-dt / 0.085);
+
+      let subInstSum = 0;
+      let subExcessSum = 0;
+      let subEnergySum = 0;
+      let subCount = 0;
+
+      let atkInstSum = 0;
+      let atkExcessSum = 0;
+      let atkEnergySum = 0;
+      let atkCount = 0;
+
+      let midEnergySum = 0;
+      let midFluxSum = 0;
+      let midCount = 0;
+
+      const prev = this.prevAmp;
+      const base = this.baseAmp;
+      const maxBin = Math.min(len - 1, Math.max(atkEnd, midEnd));
+
+      for (let i = 1; i <= maxBin; i += 1) {
+        const norm = freqData[i] / 255;
+        // Perceptually shaped 0..1 amplitude: linear enough for quiet PC Audio, punchy for kicks
+        const amp = Math.min(1.25, norm * Math.sqrt(norm) * gScale);
+        const diff = amp - prev[i];
+        const excess = amp > base[i] && amp >= prev[i] * 0.96 ? amp - base[i] : 0;
+
+        prev[i] = amp;
+        base[i] += (amp - base[i]) * (amp > base[i] ? kBaseUp : kBaseDown);
+
+        if (i >= subStart && i <= subEnd) {
+          if (diff > 0) subInstSum += diff;
+          subExcessSum += excess;
+          subEnergySum += amp;
+          subCount += 1;
+        }
+        if (i >= atkStart && i <= atkEnd) {
+          if (diff > 0) atkInstSum += diff;
+          atkExcessSum += excess;
+          atkEnergySum += amp;
+          atkCount += 1;
+        }
+        if (i >= midStart && i <= midEnd) {
+          if (diff > 0) midFluxSum += diff;
+          midEnergySum += amp;
+          midCount += 1;
+        }
+      }
+
+      const subInst = subCount ? subInstSum / subCount : 0;
+      const subExcess = subCount ? subExcessSum / subCount : 0;
+      const subEnergy = subCount ? subEnergySum / subCount : 0;
+
+      const atkInst = atkCount ? atkInstSum / atkCount : 0;
+      const atkExcess = atkCount ? atkExcessSum / atkCount : 0;
+      const atkEnergy = atkCount ? atkEnergySum / atkCount : 0;
+
+      const midHighEnergy = midCount ? midEnergySum / midCount : 0;
+      const midHighFlux = midCount ? midFluxSum / midCount : 0;
+
+      // Dual-timescale kick onset: crisp attack edge + resistance to smoothingTimeConstant=0.68
+      const subOnset = subInst * 0.55 + subExcess * 0.45;
+      const atkOnset = atkInst * 0.55 + atkExcess * 0.45;
+      const kickOnset = subOnset * 0.72 + atkOnset * 0.28;
+      const lowEnergy = subEnergy * 0.72 + atkEnergy * 0.28;
+
+      const energyDominance = lowEnergy / Math.max(1e-5, lowEnergy + midHighEnergy * 0.95);
+      const fluxDominance = subOnset / Math.max(1e-5, subOnset + midHighFlux * 0.9);
+
+      // Compute 1.0 s sliding statistics BEFORE pushing current frame
+      const WINDOW_MS = 1000;
+      let sum = 0;
+      let sumSq = 0;
+      let valid = 0;
+      for (let i = 0; i < this.count; i += 1) {
+        if (nowMs - this.times[i] <= WINDOW_MS) {
+          const v = this.onsets[i];
+          sum += v;
+          sumSq += v * v;
+          valid += 1;
+        }
+      }
+
+      const mean = valid > 0 ? sum / valid : 0;
+      const variance = valid > 0 ? Math.max(0, sumSq / valid - mean * mean) : 0;
+      const stdDev = Math.sqrt(variance);
+
+      const ABS_ONSET_FLOOR = 0.022;
+      const ABS_LOW_ENERGY_FLOOR = 0.14;
+      const REFRACTORY_MS = 160;
+
+      const threshold = Math.max(ABS_ONSET_FLOOR, mean + 1.25 * stdDev);
+      const isRising = subInst > 0.004 || atkInst > 0.005;
+      // Passes both pure kicks AND kicks inside dense synth/vocal drops, while rejecting snare/clap/vocal breaks
+      const isKickCharacter =
+        energyDominance >= 0.34 || (fluxDominance >= 0.52 && subEnergy >= 0.22);
+
+      if (
+        kickOnset > threshold &&
+        lowEnergy >= ABS_LOW_ENERGY_FLOOR &&
+        isRising &&
+        isKickCharacter &&
+        nowMs - this.lastKickAt >= REFRACTORY_MS
+      ) {
+        this.lastKickAt = nowMs;
+        this.out.kick = true;
+        this.out.kickStrength = Math.min(
+          1,
+          Math.max(0.3, (kickOnset - mean) / Math.max(0.05, stdDev * 2.4 + 0.06)),
+        );
+      }
+
+      this.times[this.head] = nowMs;
+      this.onsets[this.head] = kickOnset;
+      this.head = (this.head + 1) % this.onsets.length;
+      if (this.count < this.onsets.length) this.count += 1;
+
+      this.out.subFlux = subOnset;
+      this.out.dominance = energyDominance;
+      this.out.lastKickAt = this.lastKickAt;
+      return this.out;
+    }
+  }
+
   GVJ.Audio = GVJ.Audio || {};
   GVJ.Audio.BANDS = BANDS;
   GVJ.Audio.Smoother = Smoother;
   GVJ.Audio.DynamicAGC = DynamicAGC;
   GVJ.Audio.DrumDetector = DrumDetector;
+  GVJ.Audio.KickDetector = KickDetector;
   GVJ.Audio.averageBand = averageBand;
   GVJ.Audio.rms = rms;
   GVJ.Audio.read = read;

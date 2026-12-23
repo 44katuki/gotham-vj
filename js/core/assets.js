@@ -231,18 +231,13 @@
       });
     }
 
-    /** Phrase du bandeau du contrôleur. */
     missingLabel() {
       if (!this.hasManifest) {
-        return 'Manifeste absent — lancer tools/fetch-assets.ps1 (clic droit → Exécuter avec PowerShell)';
+        return 'MANIFEST MISSING — RUN TOOLS/FETCH-ASSETS.PS1';
       }
       if (!this.missing.length) return '';
       const count = this.missing.length;
-      return (
-        count +
-        (count > 1 ? ' assets manquants' : ' asset manquant') +
-        ' — lancer tools/fetch-assets.ps1'
-      );
+      return count + (count > 1 ? ' MISSING ASSETS' : ' MISSING ASSET');
     }
   }
 

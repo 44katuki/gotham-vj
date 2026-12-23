@@ -1,18 +1,16 @@
 /**
- * GOTHAM VJ — point d'entrée contrôleur V2.0 (100 % AUTOPILOT · 3 colonnes fixes).
+ * GOTHAM VJ — V2.0 controller entry point (4-column 100vh console).
  *
- * Colonne droite :
- *   1. Aperçu live 16:9 + icône pop-out fenêtre live [L]
- *   2. Slider maître Énergie (CALME 0 % ↔ ÉNERGIQUE 100 %) + AUTO ÉNERGIE + CHILL/GROOVE/KICKS
- *   3. Audio (CARTE SON / TABLE PCM 48 kHz FFT 1024 par défaut + FICHIER) & BPM
- *
- * Raccourcis clavier (AZERTY + Numpad) :
- *   L          : ouvrir / ramener la fenêtre live
- *   NUM 1–9    : 9 FX Pads (maintenir)
- *   A Z E R T  : ON / OFF des 5 calques mobiles (de haut en bas)
- *   ESPACE     : Play / Pause (mode fichier)
- *   M          : Tap Tempo
- *   ÉCHAP      : quitter un champ ou fermer l'onglet central (×)
+ * Keyboard shortcuts (ignored in INPUT / TEXTAREA / SELECT except Escape & Enter):
+ *   A / Z / E / R / T / Y : open FILTERS / TEXTURES / TEXT / SYMBOLS / CYBER / BG tab in Col 2
+ *   1 / 2 / 3 / 4 / 5     : toggle ON/OFF of FILTERS / TEXTURES / TEXT / SYMBOLS / CYBER (via Digit1..5)
+ *   6                     : instant BG cut (via Digit6)
+ *   Numpad1..Numpad9      : load presets 1..9 (1=CHILL, 2=MEDIUM, 3=NRV, 4..9=user presets)
+ *   Numpad0               : toggle AUTO PRESET (ON/OFF)
+ *   Enter                 : toggle master AUTOPILOT (ON/OFF)
+ *   Space                 : trigger SKIP NOW
+ *   ArrowLeft/Right/Up/Dn : strict HOLD manual LIVE FX (PINK FLASH / WHITE FLASH / GLITCH / INVERT)
+ *   Escape                : blur active input
  */
 (function (GVJ) {
   'use strict';
@@ -22,20 +20,27 @@
 
   const SNAPSHOT_MS = 1200;
   const METER_MS = 50;
-  const AZERTY_KEYS = ['a', 'z', 'e', 'r', 't'];
-  // 4 FX LIVE 100 % manuels mappés sur les 4 flèches directionnelles (plus de Numpad pour ces 4 effets)
-  const ARROW_TO_FX = {
-    ArrowUp: 'flash',
-    ArrowRight: 'flashWhite',
-    ArrowDown: 'glitchCut',
-    ArrowLeft: 'invert',
+
+  const TAB_KEY_TO_LAYER = {
+    a: 'filtres',
+    z: 'textures',
+    e: 'texte',
+    r: 'symboles',
+    t: 'cyber',
+    y: 'fond',
   };
-  const NUMPAD_TO_FX = {
-    Numpad3: 'strobe',
-    Numpad6: 'zoomSlam',
-    Numpad7: 'miroir',
-    Numpad8: 'duotone',
-    Numpad9: 'blackCut',
+  const DIGIT_CODE_TO_LAYER = {
+    Digit1: 'filtres',
+    Digit2: 'textures',
+    Digit3: 'texte',
+    Digit4: 'symboles',
+    Digit5: 'cyber',
+  };
+  const ARROW_TO_FX = {
+    ArrowLeft: 'flash',
+    ArrowRight: 'flashWhite',
+    ArrowUp: 'glitchCut',
+    ArrowDown: 'invert',
   };
 
   const bpmEngine = new GVJ.Audio.BpmEngine();
@@ -43,6 +48,7 @@
 
   const fileAudio = new GVJ.Audio.FileModule({ host: $('audio-host'), bpmEngine: bpmEngine });
   const micAudio = new GVJ.Audio.MicModule({ bpmEngine: bpmEngine });
+  const pcMicAudio = new GVJ.Audio.MicModule({ bpmEngine: bpmEngine, preferBuiltinMic: true });
   const systemAudio = new GVJ.Audio.SystemModule({
     bpmEngine: bpmEngine,
     onEnded: () => {
@@ -53,15 +59,24 @@
   let audioSyncLock = false;
   let lastMeter = 0;
   let beatLedUntil = 0;
+  let kickLedUntil = 0;
+  let pendingPreviewBeat = false;
+  let pendingPreviewKick = false;
+  let pendingPreviewKickStrength = 0;
+  let lastRealKickAt = -1e9;
+  const previewFrameBuf = {};
   let lastPumpAt = 0;
+  let lastTapMs = 0;
 
   function activeAudio() {
     if (C.state.audio.mode === 'file') return fileAudio;
     if (C.state.audio.mode === 'system') return systemAudio;
+    if (C.state.audio.mode === 'pcmic') return pcMicAudio;
     return micAudio;
   }
 
   function openLiveWindow() {
+    if (C.pausePreviewCameraForLive) C.pausePreviewCameraForLive(4500);
     const win = window.open('live.html', 'gotham-vj-live', 'popup=1,width=1280,height=720');
     if (win && typeof win.focus === 'function') {
       try {
@@ -70,71 +85,93 @@
     }
   }
 
-  // --- Audio (CARTE SON / TABLE par défaut + FICHIER) ----------------------
+  // --- Audio (MP3 / SOUND CARD / PC MIC / PC AUDIO) ------------------------
 
-  function refreshAudioInputs() {
-    const select = $('audio-device-select');
+  function populateAudioSelect(select, inputs, curId, curLabel, defaultLabel, preferFn) {
     if (!select) return;
-    const curId = C.state.audio.deviceId || '';
-    const curLabel = C.state.audio.deviceLabel || '';
     select.textContent = '';
 
     const defOpt = document.createElement('option');
     defOpt.value = '';
     defOpt.dataset.label = '';
-    defOpt.textContent = 'AUTO (USB / TABLE)';
+    defOpt.textContent = defaultLabel;
     select.appendChild(defOpt);
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    const sorted = inputs.slice().sort((a, b) => {
+      const ae = preferFn(a) ? 0 : 1;
+      const be = preferFn(b) ? 0 : 1;
+      return ae - be;
+    });
+    let idx = 0;
+    let preferred = null;
+    for (const d of sorted) {
+      idx += 1;
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.dataset.label = d.label || '';
+      opt.textContent = (d.label || 'INPUT ' + idx).toUpperCase();
+      select.appendChild(opt);
+      if (!preferred && preferFn(d)) preferred = opt;
+    }
+    if (curLabel) {
+      const match = Array.from(select.options).find((o) => o.dataset.label === curLabel);
+      if (match) {
+        select.value = match.value;
+        return;
+      }
+    }
+    if (curId) {
+      select.value = curId;
+    } else if (preferred) {
+      select.value = preferred.value;
+    }
+  }
+
+  function refreshAudioInputs() {
+    const micSel = $('audio-device-select');
+    const pcMicSel = $('pcmic-device-select');
+    const curId = C.state.audio.deviceId || '';
+    const curLabel = C.state.audio.deviceLabel || '';
+    const curPcId = C.state.audio.pcMicDeviceId || '';
+    const curPcLabel = C.state.audio.pcMicDeviceLabel || '';
+
+    const isUsb = (d) => GVJ.Audio.isExternalAudioLabel(d.label);
+    const isBuiltin = (d) =>
+      (typeof GVJ.Audio.isBuiltinMicLabel === 'function' && GVJ.Audio.isBuiltinMicLabel(d.label)) ||
+      (d.deviceId === 'default' && !GVJ.Audio.isExternalAudioLabel(d.label));
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      populateAudioSelect(micSel, [], curId, curLabel, 'AUTO (USB)', isUsb);
+      populateAudioSelect(pcMicSel, [], curPcId, curPcLabel, 'AUTO (PC MIC)', isBuiltin);
+      return;
+    }
     navigator.mediaDevices
       .enumerateDevices()
       .then((devices) => {
         const inputs = devices.filter((d) => d.kind === 'audioinput');
-        // Trier : interfaces USB / Line In en premier avant les micros intégrés
-        inputs.sort((a, b) => {
-          const ae = GVJ.Audio.isExternalAudioLabel(a.label) ? 0 : 1;
-          const be = GVJ.Audio.isExternalAudioLabel(b.label) ? 0 : 1;
-          return ae - be;
-        });
-        let idx = 0;
-        let preferredUsb = null;
-        for (const d of inputs) {
-          idx += 1;
-          const opt = document.createElement('option');
-          opt.value = d.deviceId;
-          opt.dataset.label = d.label || '';
-          opt.textContent = (d.label || 'ENTRÉE AUDIO ' + idx).toUpperCase();
-          select.appendChild(opt);
-          if (!preferredUsb && GVJ.Audio.isExternalAudioLabel(d.label)) {
-            preferredUsb = opt;
-          }
-        }
-        if (curLabel) {
-          const match = Array.from(select.options).find((o) => o.dataset.label === curLabel);
-          if (match) {
-            select.value = match.value;
-            return;
-          }
-        }
-        if (curId) {
-          select.value = curId;
-        } else if (preferredUsb) {
-          select.value = preferredUsb.value;
-        }
+        populateAudioSelect(micSel, inputs, curId, curLabel, 'AUTO (USB)', isUsb);
+        populateAudioSelect(pcMicSel, inputs, curPcId, curPcLabel, 'AUTO (PC MIC)', isBuiltin);
       })
-      .catch(() => {});
+      .catch(() => {
+        populateAudioSelect(micSel, [], curId, curLabel, 'AUTO (USB)', isUsb);
+        populateAudioSelect(pcMicSel, [], curPcId, curPcLabel, 'AUTO (PC MIC)', isBuiltin);
+      });
   }
 
   function switchAudioMode(mode) {
     if (mode === C.state.audio.mode) return;
-    // Couper systématiquement les autres sources audio avant de basculer
     if (mode !== 'file') fileAudio.pause();
     if (mode !== 'mic') micAudio.stop();
+    if (mode !== 'pcmic') pcMicAudio.stop();
     if (mode !== 'system') systemAudio.stop();
 
     if (mode === 'mic') {
       micAudio.setAgc(Boolean(C.state.audio.agc));
       C.commit({ audio: { mode: 'mic', playing: false } });
+      refreshAudioInputs();
+    } else if (mode === 'pcmic') {
+      pcMicAudio.setAgc(Boolean(C.state.audio.agc));
+      C.commit({ audio: { mode: 'pcmic', playing: false } });
       refreshAudioInputs();
     } else if (mode === 'system') {
       systemAudio.setAgc(Boolean(C.state.audio.agc));
@@ -152,6 +189,7 @@
       return;
     }
     fileAudio.pause();
+    pcMicAudio.stop();
     systemAudio.stop();
     micAudio.setAgc(Boolean(C.state.audio.agc));
     const sel = $('audio-device-select');
@@ -177,6 +215,39 @@
       });
   }
 
+  function togglePcMic() {
+    if (pcMicAudio.playing) {
+      pcMicAudio.stop();
+      C.commit({ audio: { mode: 'pcmic', playing: false } });
+      return;
+    }
+    fileAudio.pause();
+    micAudio.stop();
+    systemAudio.stop();
+    pcMicAudio.setAgc(Boolean(C.state.audio.agc));
+    const sel = $('pcmic-device-select');
+    const opt = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex] : null;
+    const devId = (sel && sel.value) || C.state.audio.pcMicDeviceId || null;
+    const devLabel = (opt && opt.dataset && opt.dataset.label) || C.state.audio.pcMicDeviceLabel || '';
+
+    pcMicAudio
+      .start(devId, devLabel)
+      .then(() => {
+        refreshAudioInputs();
+        C.commit({
+          audio: {
+            mode: 'pcmic',
+            playing: true,
+            pcMicDeviceId: devId,
+            pcMicDeviceLabel: pcMicAudio.deviceLabel || devLabel,
+          },
+        });
+      })
+      .catch(() => {
+        syncRightUI();
+      });
+  }
+
   function toggleSystemAudio() {
     if (systemAudio.playing) {
       systemAudio.stop();
@@ -185,6 +256,7 @@
     }
     fileAudio.pause();
     micAudio.stop();
+    pcMicAudio.stop();
     systemAudio.setAgc(Boolean(C.state.audio.agc));
     systemAudio
       .start()
@@ -204,8 +276,13 @@
   }
 
   function doTapTempo() {
-    const bpm = bpmEngine.tap(performance.now());
-    beatLedUntil = performance.now() + 120;
+    const now = performance.now();
+    if (now - lastTapMs > 2000) {
+      C.resetBeatCount();
+    }
+    lastTapMs = now;
+    const bpm = bpmEngine.tap(now);
+    beatLedUntil = now + 120;
     C.commit({ audio: { bpmMode: 'tap', manualBpm: bpm } });
   }
 
@@ -219,65 +296,80 @@
     C.commit({ audio: { bpmMode: bpmEngine.mode, manualBpm: bpm } });
   }
 
-  // --- Synchronisation UI colonne droite & statuts -------------------------
+  // --- Columns 3 & 4 UI sync -----------------------------------------------
 
   function updateStatus() {
-    const channel = C.bus.mode === 'channel';
     const peer = C.bus.hasPeer();
-
     const popBtn = $('open-live-btn');
     if (popBtn) {
       popBtn.classList.toggle('live-on', peer);
-      const lbl = popBtn.querySelector('.live-pop-label');
-      if (lbl) lbl.textContent = peer ? 'LIVE ON' : 'LIVE OFF';
-    }
-    const syncDot = $('sync-pill');
-    if (syncDot) {
-      syncDot.textContent = channel ? 'SYNC CANAL' : 'SYNC LOCAL';
-      syncDot.classList.toggle('ok', channel);
+      popBtn.title = peer ? 'LIVE CONNECTED' : 'OPEN LIVE';
     }
   }
 
+  function syncBeatCounterUI(now) {
+    const val = $('beat-counter-val');
+    const btn = $('beat-counter-btn');
+    if (val) val.textContent = String(C.beatCount || 1).padStart(2, '0');
+    if (btn) btn.classList.toggle('phrase-flash', now < (C.beatPhraseFlashUntil || 0));
+  }
+
   function syncRightUI() {
-    // 4 FX LIVE manuels (HOLD strict, jamais touchés par l'autopilote)
     for (const btn of document.querySelectorAll('#fx-live-grid [data-manual-fx]')) {
       const fxKey = btn.getAttribute('data-manual-fx');
       btn.classList.toggle('held', Boolean(C.state.hold && C.state.hold[fxKey]));
     }
 
-    // Slider maître Énergie + AUTO ÉNERGIE
-    const eVal = typeof C.state.energy === 'number' ? C.state.energy : 50;
+    const eVal = typeof C.state.energy === 'number' ? C.state.energy : 55;
     const eSlider = $('energy-slider');
     const eOut = $('energy-out');
     if (eSlider && document.activeElement !== eSlider) eSlider.value = String(eVal);
-    if (eOut) {
-      const tag = eVal < 30 ? 'CALME' : eVal >= 70 ? 'ÉNERGIQUE' : 'CROISIÈRE';
-      eOut.textContent = eVal + ' % · ' + tag;
-    }
+    if (eOut) eOut.textContent = eVal + '%';
+
     const autoBtn = $('auto-energy-btn');
     if (autoBtn) {
-      autoBtn.textContent = C.state.autoEnergy ? 'AUTO ÉNERGIE : ON' : 'AUTO ÉNERGIE : OFF';
+      autoBtn.textContent = C.state.autoEnergy ? 'AUTO' : 'MANUAL';
       autoBtn.classList.toggle('active', Boolean(C.state.autoEnergy));
     }
 
-    // Audio 3 sources : MP3 / CARTE SON / AUDIO PC
+    const mVal = typeof C.state.autoEnergyMult === 'number' ? C.state.autoEnergyMult : 1.0;
+    const mSlider = $('auto-mult-slider');
+    const mOut = $('auto-mult-out');
+    const mWrap = $('auto-mult-wrap');
+    if (mSlider && document.activeElement !== mSlider) mSlider.value = mVal.toFixed(2);
+    if (mOut) mOut.textContent = mVal.toFixed(2) + 'X';
+    if (mWrap) mWrap.classList.toggle('dimmed', !C.state.autoEnergy);
+
+    const pcBtn = $('pulse-correction-btn');
+    if (pcBtn) {
+      pcBtn.classList.toggle('active', !(C.state.general && C.state.general.pulseCorrection === false));
+    }
+
     const mode = C.state.audio.mode;
     $('audio-mode-file').classList.toggle('active', mode === 'file');
     $('audio-mode-mic').classList.toggle('active', mode === 'mic');
+    $('audio-mode-pcmic').classList.toggle('active', mode === 'pcmic');
     $('audio-mode-system').classList.toggle('active', mode === 'system');
     $('audio-file-controls').classList.toggle('hidden', mode !== 'file');
     $('audio-mic-controls').classList.toggle('hidden', mode !== 'mic');
+    $('audio-pcmic-controls').classList.toggle('hidden', mode !== 'pcmic');
     $('audio-system-controls').classList.toggle('hidden', mode !== 'system');
 
     const micBtn = $('mic-toggle');
     if (micBtn) {
-      micBtn.textContent = micAudio.playing ? 'COUPER' : 'ACTIVER';
+      micBtn.textContent = micAudio.playing ? 'STOP' : 'START';
       micBtn.classList.toggle('active', micAudio.playing);
+    }
+
+    const pcMicBtn = $('pcmic-toggle');
+    if (pcMicBtn) {
+      pcMicBtn.textContent = pcMicAudio.playing ? 'STOP' : 'START';
+      pcMicBtn.classList.toggle('active', pcMicAudio.playing);
     }
 
     const sysBtn = $('system-toggle');
     if (sysBtn) {
-      sysBtn.textContent = systemAudio.playing ? 'COUPER AUDIO PC' : 'ACTIVER AUDIO PC';
+      sysBtn.textContent = systemAudio.playing ? 'STOP' : 'START';
       sysBtn.classList.toggle('active', systemAudio.playing);
     }
 
@@ -293,16 +385,17 @@
     if (agcBtn) agcBtn.classList.toggle('active', Boolean(C.state.audio.agc));
 
     const nameEl = $('audio-name');
-    if (nameEl) nameEl.textContent = (activeAudio().sourceLabel || 'AUCUNE SOURCE').toUpperCase();
+    if (nameEl) nameEl.textContent = (activeAudio().sourceLabel || 'STOPPED').toUpperCase();
 
     syncBpmUI(Math.round(bpmEngine.bpm), bpmEngine.mode, bpmEngine.confidence);
+    syncBeatCounterUI(performance.now());
   }
 
   function syncBpmUI(bpm, mode, confidence) {
     const val = $('bpm-value');
     if (val) val.textContent = String(bpm || 125);
     const lbl = $('bpm-mode-label');
-    if (lbl) lbl.textContent = mode === 'tap' ? 'TAP' : 'AUTO';
+    if (lbl) lbl.textContent = mode === 'tap' ? 'TAP' : 'BPM';
     const tapBtn = $('bpm-tap');
     const autoBtn = $('bpm-auto');
     if (tapBtn) tapBtn.classList.toggle('active', mode === 'tap');
@@ -324,27 +417,21 @@
     $('gauge-high').style.transform = 'scaleY(' + Math.min(1, frame.high || 0).toFixed(3) + ')';
 
     syncBpmUI(frame.bpm, frame.bpmMode, frame.bpmConfidence);
+    syncBeatCounterUI(now);
     const led = $('bpm-led');
     if (led) led.classList.toggle('beat', now < beatLedUntil);
+    const kLed = $('kick-led');
+    if (kLed) kLed.classList.toggle('hit', now < kickLedUntil);
 
-    // Indicateur CHILL / GROOVE / KICKS + barre DRUMS
-    const vibe = C.currentVibe;
     const score = Math.max(0, Math.min(1, C.currentDrumScore || 0));
-    const vBadge = $('vibe-badge');
-    if (vBadge) {
-      vBadge.textContent = vibe === 'peak' ? 'KICKS' : vibe === 'groove' ? 'GROOVE' : 'CHILL';
-      vBadge.classList.toggle('peak', vibe === 'peak');
-      vBadge.classList.toggle('groove', vibe === 'groove');
-    }
     const dFill = $('drum-fill');
     if (dFill) dFill.style.transform = 'scaleX(' + score.toFixed(3) + ')';
-    const dPct = $('drum-pct');
-    if (dPct) dPct.textContent = 'DRUMS ' + Math.round(score * 100) + ' %';
   }
 
   function render(force) {
     C.renderLeftRail();
     C.renderCenter(Boolean(force));
+    C.renderAutopilot(Boolean(force));
     syncRightUI();
   }
 
@@ -355,13 +442,16 @@
     C.bus.send({ type: 'reload-assets' });
   };
 
-  // --- Câblage UI & Raccourcis AZERTY + Numpad -----------------------------
+  // --- Wiring & Complete Keyboard Shortcuts --------------------------------
 
   function wire() {
     $('open-live-btn').addEventListener('click', openLiveWindow);
-    $('preview-toggle').addEventListener('click', () => C.preview.toggle());
 
-    // 4 pads FX LIVE (MANUEL · HOLD strict)
+    const masterApBtn = $('autopilot-master-btn');
+    if (masterApBtn) {
+      masterApBtn.addEventListener('click', () => C.toggleAutopilot());
+    }
+
     for (const btn of document.querySelectorAll('#fx-live-grid [data-manual-fx]')) {
       const fxKey = btn.getAttribute('data-manual-fx');
       btn.addEventListener('pointerdown', (event) => {
@@ -379,21 +469,42 @@
       btn.addEventListener('lostpointercapture', release);
     }
 
-    // Slider maître Énergie + AUTO ÉNERGIE
     $('energy-slider').addEventListener('input', (event) => {
       const val = Number(event.target.value);
-      // Si l'opérateur bouge le slider à la main, désactive AUTO ÉNERGIE pour qu'il garde le contrôle
       C.commit({ energy: val, autoEnergy: false });
     });
     $('auto-energy-btn').addEventListener('click', () => {
       C.commit({ autoEnergy: !C.state.autoEnergy });
     });
+    const autoPresetBtn = $('auto-preset-btn');
+    if (autoPresetBtn) {
+      autoPresetBtn.addEventListener('click', () => {
+        C.commit({ autoPreset: !C.state.autoPreset });
+      });
+    }
 
-    // Audio 3 sources : MP3 / CARTE SON / AUDIO PC
+    const resetAutoMult = () => C.commit({ autoEnergyMult: 1.0 });
+    $('auto-mult-slider').addEventListener('input', (event) => {
+      const v = Math.round(Number(event.target.value) * 100) / 100;
+      C.commit({ autoEnergyMult: v });
+    });
+    $('auto-mult-slider').addEventListener('dblclick', resetAutoMult);
+    $('auto-mult-head').addEventListener('dblclick', resetAutoMult);
+
+    const pcBtn = $('pulse-correction-btn');
+    if (pcBtn) {
+      pcBtn.addEventListener('click', () => {
+        const cur = !(C.state.general && C.state.general.pulseCorrection === false);
+        C.commit({ general: { pulseCorrection: !cur } });
+      });
+    }
+
     $('audio-mode-file').addEventListener('click', () => switchAudioMode('file'));
     $('audio-mode-mic').addEventListener('click', () => switchAudioMode('mic'));
+    $('audio-mode-pcmic').addEventListener('click', () => switchAudioMode('pcmic'));
     $('audio-mode-system').addEventListener('click', () => switchAudioMode('system'));
     $('mic-toggle').addEventListener('click', toggleSoundcard);
+    $('pcmic-toggle').addEventListener('click', togglePcMic);
     $('system-toggle').addEventListener('click', toggleSystemAudio);
     $('audio-device-select').addEventListener('change', () => {
       const sel = $('audio-device-select');
@@ -403,11 +514,20 @@
       C.commit({ audio: { deviceId: devId, deviceLabel: devLabel } });
       if (micAudio.playing) micAudio.start(devId, devLabel).catch(() => syncRightUI());
     });
+    $('pcmic-device-select').addEventListener('change', () => {
+      const sel = $('pcmic-device-select');
+      const opt = sel.options[sel.selectedIndex];
+      const devId = sel.value || null;
+      const devLabel = (opt && opt.dataset && opt.dataset.label) || '';
+      C.commit({ audio: { pcMicDeviceId: devId, pcMicDeviceLabel: devLabel } });
+      if (pcMicAudio.playing) pcMicAudio.start(devId, devLabel).catch(() => syncRightUI());
+    });
 
     $('file-input').addEventListener('change', (event) => {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
       micAudio.stop();
+      pcMicAudio.stop();
       systemAudio.stop();
       fileAudio.setLoop(C.state.audio.loop);
       fileAudio.setAgc(Boolean(C.state.audio.agc));
@@ -428,6 +548,7 @@
       const next = !C.state.audio.agc;
       fileAudio.setAgc(next);
       micAudio.setAgc(next);
+      pcMicAudio.setAgc(next);
       systemAudio.setAgc(next);
       C.commit({ audio: { agc: next } });
     });
@@ -436,10 +557,13 @@
     $('bpm-double').addEventListener('click', () => scaleBpm(2));
     $('bpm-tap').addEventListener('click', doTapTempo);
     $('bpm-auto').addEventListener('click', setAutoBpm);
+    $('beat-counter-btn').addEventListener('click', () => {
+      C.resetBeatCount();
+      syncBeatCounterUI(performance.now());
+    });
 
     window.addEventListener('blur', C.releaseAllHolds);
 
-    // Raccourcis clavier (Flèches FX LIVE + AZERTY + Numpad)
     document.addEventListener('keydown', (event) => {
       const target = event.target;
       const typing =
@@ -454,54 +578,76 @@
       const key = (event.key || '').toLowerCase();
 
       if (event.key === 'Escape') {
-        C.closeLayerView();
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
         return;
       }
 
-      // 4 flèches directionnelles : FX LIVE (MANUEL · HOLD strict, empêche le scroll)
+      // 4 Directional Arrows (strict HOLD for LIVE FX)
       if (ARROW_TO_FX[code]) {
         event.preventDefault();
         if (!event.repeat) C.setHold(ARROW_TO_FX[code], true);
         return;
       }
 
-      // Numpad restants : FX Pads Hold (hors les 4 déplacés sur les flèches)
-      if (NUMPAD_TO_FX[code]) {
-        if (!event.repeat) C.setHold(NUMPAD_TO_FX[code], true);
+      // Enter -> Master AUTOPILOT ON/OFF
+      if (code === 'Enter') {
         event.preventDefault();
+        if (!event.repeat) C.toggleAutopilot();
+        return;
+      }
+
+      // Space -> SKIP NOW
+      if (code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat) C.skipNow();
+        return;
+      }
+
+      // Numpad 0 -> AUTO PRESET ON/OFF | Numpad 1..9 -> Load preset 1..9
+      if (code === 'Numpad0') {
+        event.preventDefault();
+        if (!event.repeat) C.commit({ autoPreset: !C.state.autoPreset });
+        return;
+      }
+      if (code.indexOf('Numpad') === 0 && code.length === 7) {
+        const num = Number(code.charAt(6));
+        if (num >= 1 && num <= 9) {
+          event.preventDefault();
+          if (!event.repeat) C.loadPresetByIndex(num - 1);
+          return;
+        }
+      }
+
+      // Top row Digit1..Digit6 (works on AZERTY with or without Shift!)
+      if (DIGIT_CODE_TO_LAYER[code]) {
+        event.preventDefault();
+        if (!event.repeat) C.toggleLayerEnabled(DIGIT_CODE_TO_LAYER[code]);
+        return;
+      }
+      if (code === 'Digit6') {
+        event.preventDefault();
+        if (!event.repeat) C.switchBgNow();
         return;
       }
 
       if (event.shiftKey) return;
 
-      // A Z E R T : activer / couper les 5 calques mobiles (du haut vers le bas)
-      const idx = AZERTY_KEYS.indexOf(key);
-      if (idx >= 0) {
-        C.toggleLayerByVisualIndex(idx);
+      // A Z E R T Y -> Open corresponding tab in Column 2
+      if (TAB_KEY_TO_LAYER[key]) {
         event.preventDefault();
-        return;
-      }
-
-      if (key === 'l') {
-        openLiveWindow();
-        event.preventDefault();
-      } else if (code === 'Space' || key === ' ') {
-        if (C.state.audio.mode === 'file') togglePlay();
-        event.preventDefault();
-      } else if (key === 'm') {
-        doTapTempo();
-        event.preventDefault();
+        if (!event.repeat) C.setOpenLayer(TAB_KEY_TO_LAYER[key]);
       }
     });
 
     document.addEventListener('keyup', (event) => {
       const code = event.code || '';
       if (ARROW_TO_FX[code]) C.setHold(ARROW_TO_FX[code], false);
-      if (NUMPAD_TO_FX[code]) C.setHold(NUMPAD_TO_FX[code], false);
     });
   }
 
-  // --- Boucle principale (avec maintien en arrière-plan) -------------------
+  // --- Main loop -----------------------------------------------------------
 
   function tickCore(now, fromRaf) {
     if (now - C.lastSnapshot > SNAPSHOT_MS) C.sendSnapshot();
@@ -515,12 +661,18 @@
       audioSyncLock = false;
     }
 
-    if (frame.beat || frame.clockBeat) {
+    if (frame.clockBeat) {
       beatLedUntil = now + 110;
+      pendingPreviewBeat = true;
+    }
+    if (frame.kick) {
+      kickLedUntil = now + 115;
+      pendingPreviewKick = true;
+      pendingPreviewKickStrength = typeof frame.kickStrength === 'number' ? frame.kickStrength : 0.7;
+      lastRealKickAt = now;
     }
 
-    // Distinction stricte entre signal audio réel et Tap Tempo silencieux
-    const hasRealAudio = Boolean(mod.playing || frame.level > 0.002 || frame.bass > 0.002);
+    const hasRealAudio = Boolean(mod.playing || frame.kick || frame.level > 0.002 || frame.bass > 0.002);
     const hasBeatClock = Boolean(hasRealAudio || frame.bpmMode === 'tap');
 
     if (hasBeatClock) {
@@ -534,7 +686,23 @@
         lastMeter = now;
         updateMeters(frame, now);
       }
-      C.preview.tick(now, hasBeatClock ? frame : null);
+      let pvFrame = null;
+      if (hasBeatClock) {
+        Object.assign(previewFrameBuf, frame);
+        previewFrameBuf.beat = Boolean(frame.clockBeat || pendingPreviewBeat);
+        previewFrameBuf.clockBeat = Boolean(frame.clockBeat || pendingPreviewBeat);
+        previewFrameBuf.kick = Boolean(frame.kick || pendingPreviewKick);
+        previewFrameBuf.kickStrength = previewFrameBuf.kick
+          ? Math.max(frame.kickStrength || 0, pendingPreviewKickStrength)
+          : 0;
+        previewFrameBuf.lastKickAt = lastRealKickAt;
+        pvFrame = previewFrameBuf;
+      }
+      if (C.preview.tick(now, pvFrame)) {
+        pendingPreviewBeat = false;
+        pendingPreviewKick = false;
+        pendingPreviewKickStrength = 0;
+      }
     }
   }
 
@@ -543,8 +711,6 @@
     lastPumpAt = performance.now();
     tickCore(now, true);
   }
-
-  // --- Démarrage -----------------------------------------------------------
 
   function loadAssets(reload) {
     const loader = reload ? C.assets.reload() : C.assets.load();
@@ -557,9 +723,9 @@
 
   C.assets.read();
   refreshAudioInputs();
-  C.preview.syncButton();
   fileAudio.setAgc(Boolean(C.state.audio.agc));
   micAudio.setAgc(Boolean(C.state.audio.agc));
+  pcMicAudio.setAgc(Boolean(C.state.audio.agc));
   systemAudio.setAgc(Boolean(C.state.audio.agc));
 
   wire();
@@ -579,7 +745,9 @@
   window.addEventListener('beforeunload', () => {
     C.releaseAllHolds();
     micAudio.stop();
+    pcMicAudio.stop();
     systemAudio.stop();
+    if (GVJ.CameraPool) GVJ.CameraPool.release('unload');
     GVJ.saveState(C.state);
   });
 
@@ -595,6 +763,7 @@
     bpmEngine: bpmEngine,
     fileAudio: fileAudio,
     micAudio: micAudio,
+    pcMicAudio: pcMicAudio,
     systemAudio: systemAudio,
   };
 })(window.GVJ = window.GVJ || {});

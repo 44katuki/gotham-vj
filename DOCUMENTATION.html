@@ -1,0 +1,1147 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GOTHAM VJ V3.0 — DOCUMENTATION</title>
+<style>
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Light.otf') format('opentype'); font-weight: 300; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Book.otf') format('opentype'); font-weight: 400; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Medium.otf') format('opentype'); font-weight: 500; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Bold.otf') format('opentype'); font-weight: 700; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Black.otf') format('opentype'); font-weight: 900; font-style: normal; font-display: swap; }
+
+  :root {
+    --bg: #141414;
+    --panel: #1B1B1B;
+    --panel2: #222222;
+    --ctrl: #242424;
+    --line: #2E2E2E;
+    --pink: #FF1AAC;
+    --white: #FFFFFF;
+    --muted: #B0B0B0;
+  }
+
+  * { box-sizing: border-box; border-radius: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--white);
+    font-family: "Gotham", "Helvetica Neue", Arial, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+
+  /* Language visibility */
+  body[data-lang="fr"] [data-i18n="en"] { display: none !important; }
+  body[data-lang="en"] [data-i18n="fr"] { display: none !important; }
+
+  /* Fixed left sidebar */
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 272px;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    z-index: 10;
+  }
+  .side-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+    background: var(--bg);
+    border-bottom: 2px solid var(--pink);
+  }
+  .side-brand img {
+    height: 30px;
+    width: auto;
+    filter: invert(1);
+    display: block;
+  }
+  .side-brand .title {
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    line-height: 1.1;
+  }
+  .side-brand .title span { color: var(--pink); }
+  .side-brand small {
+    display: block;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+
+  .toc {
+    padding: 12px 12px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .toc-group {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--pink);
+    margin: 10px 0 3px 8px;
+  }
+  .toc a {
+    display: block;
+    padding: 5px 8px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-left: 2px solid transparent;
+  }
+  .toc a.sub {
+    padding-left: 18px;
+    font-size: 10px;
+    color: #9A9A9A;
+  }
+  .toc a:hover {
+    background: var(--panel2);
+    color: var(--white);
+    border-left-color: var(--pink);
+  }
+
+  /* Main content */
+  .main {
+    margin-left: 272px;
+    min-height: 100vh;
+    padding: 0 42px 72px;
+    max-width: 1180px;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 0;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 24px;
+  }
+  .topbar-meta {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .lang-switch {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .lang-switch button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 7px 14px;
+    cursor: pointer;
+  }
+  .lang-switch button.active {
+    background: var(--pink);
+    color: var(--bg);
+  }
+
+  /* Hero */
+  .hero {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--pink);
+    padding: 22px 24px;
+    margin-bottom: 32px;
+  }
+  .hero h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .hero h1 span { color: var(--pink); }
+  .hero p { margin: 0; color: var(--muted); max-width: 820px; }
+
+  /* Sections */
+  section.doc-sec {
+    margin-bottom: 44px;
+    padding-top: 8px;
+  }
+  .sec-num {
+    display: inline-block;
+    padding: 3px 8px;
+    background: var(--pink);
+    color: var(--bg);
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  h2 {
+    margin: 0 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--line);
+    font-size: 19px;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  h3 {
+    margin: 26px 0 10px;
+    padding: 7px 10px;
+    background: var(--panel2);
+    border-left: 3px solid var(--pink);
+    font-size: 12.5px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--white);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  h4.sub-block {
+    margin: 16px 0 6px;
+    font-size: 10.5px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--pink);
+  }
+  p { margin: 0 0 11px; color: #D8D8D8; }
+  ul { margin: 0 0 14px; padding-left: 20px; color: #D8D8D8; }
+  li { margin-bottom: 5px; }
+
+  /* Callout */
+  .callout {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--pink);
+    padding: 13px 16px;
+    margin: 14px 0 18px;
+  }
+  .callout-title {
+    font-size: 10.5px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--pink);
+    margin-bottom: 5px;
+  }
+
+  /* Dual mode cards */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 14px 0 22px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 15px;
+  }
+  .card h4 {
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--white);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .card p, .card li { font-size: 12.5px; color: var(--muted); }
+
+  /* Badges & Keys */
+  .ui, .key {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .ui {
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    color: var(--white);
+  }
+  .ui.pink {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+  .key {
+    background: var(--bg);
+    border: 1px solid var(--pink);
+    color: var(--pink);
+  }
+  code {
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    padding: 1px 5px;
+    font-family: Consolas, monospace;
+    font-size: 11.5px;
+    color: var(--white);
+  }
+
+  /* Exhaustive button reference tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 18px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12.5px;
+    vertical-align: top;
+  }
+  th {
+    background: var(--bg);
+    font-size: 9.5px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--pink);
+  }
+  td:first-child {
+    width: 240px;
+    font-weight: 700;
+  }
+  td { color: #D8D8D8; }
+  tr:last-child td { border-bottom: 0; }
+  tr.group-row td {
+    background: var(--panel2);
+    color: var(--pink);
+    font-size: 9.5px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 6px 11px;
+  }
+
+  @media (max-width: 960px) {
+    .sidebar { position: static; width: 100%; border-right: 0; border-bottom: 1px solid var(--line); }
+    .main { margin-left: 0; padding: 0 18px 48px; }
+    .card-grid { grid-template-columns: 1fr; }
+    td:first-child { width: 160px; }
+  }
+</style>
+</head>
+<body data-lang="fr">
+
+<aside class="sidebar">
+  <div class="side-brand">
+    <img src="assets/symboles/GTHM_LOGO%20NO_TEXT.png" alt="GOTHAM">
+    <div>
+      <div class="title">GOTHAM <span>VJ</span></div>
+      <small>V3.0 · REFERENCE</small>
+    </div>
+  </div>
+  <nav class="toc">
+    <div class="toc-group" data-i18n="fr">SOMMAIRE</div>
+    <div class="toc-group" data-i18n="en">CONTENTS</div>
+    <a href="#sec-start"><span data-i18n="fr">1. DÉMARRAGE RAPIDE</span><span data-i18n="en">1. QUICK START</span></a>
+    <a href="#sec-col1"><span data-i18n="fr">2. COLONNE 1 · LAYERS</span><span data-i18n="en">2. COLUMN 1 · LAYERS</span></a>
+    <a href="#sec-col2"><span data-i18n="fr">3. COLONNE 2 · INSPECTOR</span><span data-i18n="en">3. COLUMN 2 · INSPECTOR</span></a>
+    <a class="sub" href="#tab-filters">· FILTERS (A / 1)</a>
+    <a class="sub" href="#tab-textures">· TEXTURES (Z / 2)</a>
+    <a class="sub" href="#tab-text">· TEXT (E / 3)</a>
+    <a class="sub" href="#tab-symbols">· SYMBOLS (R / 4)</a>
+    <a class="sub" href="#tab-cyber">· CYBER (T / 5)</a>
+    <a class="sub" href="#tab-bg">· BG (Y / 6)</a>
+    <a href="#sec-col3"><span data-i18n="fr">4. COLONNE 3 · AUTOPILOT</span><span data-i18n="en">4. COLUMN 3 · AUTOPILOT</span></a>
+    <a class="sub" href="#col3-presets">· PRESETS &amp; AUTO PRESET</a>
+    <a class="sub" href="#col3-master">· SKIP NOW / ENERGY</a>
+    <a class="sub" href="#col3-livefx">· LIVE FX (◀ ▶ ▲ ▼)</a>
+    <a href="#sec-col4"><span data-i18n="fr">5. COLONNE 4 · PREVIEW &amp; AUDIO</span><span data-i18n="en">5. COLUMN 4 · PREVIEW &amp; AUDIO</span></a>
+    <a class="sub" href="#col4-preview">· LIVE PREVIEW</a>
+    <a class="sub" href="#col4-audio">· AUDIO &amp; BPM</a>
+    <a href="#sec-keys"><span data-i18n="fr">6. RACCOURCIS CLAVIER</span><span data-i18n="en">6. KEYBOARD SHORTCUTS</span></a>
+  </nav>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="topbar-meta">
+      <span data-i18n="fr">MANUEL EXHAUSTIF BOUTON PAR BOUTON · 100 % HORS-LIGNE</span>
+      <span data-i18n="en">EXHAUSTIVE BUTTON-BY-BUTTON REFERENCE · 100% OFFLINE</span>
+    </div>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button type="button" id="btn-fr" class="active">FR</button>
+      <button type="button" id="btn-en">EN</button>
+    </div>
+  </div>
+
+  <div class="hero">
+    <h1>GOTHAM <span>VJ</span> V3.0</h1>
+    <p data-i18n="fr">Référence complète de chaque bouton, toggle, slider, champ et raccourci clavier de la console GOTHAM VJ V3.0, organisée exactement dans l'ordre des 4 colonnes fixes de l'interface (100 % locale, statique, hors-ligne, sortie 60 FPS dans <code>live.html</code>).</p>
+    <p data-i18n="en">Complete button-by-button reference for every toggle, slider, input, badge, and shortcut in GOTHAM VJ V3.0, organized in the exact order of the 4 fixed console columns (100% local, static, offline, 60 FPS output in <code>live.html</code>).</p>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 1. QUICK START                                                      -->
+  <!-- =================================================================== -->
+  <section class="doc-sec" id="sec-start">
+    <span class="sec-num">01</span>
+    <h2><span data-i18n="fr">DÉMARRAGE RAPIDE</span><span data-i18n="en">QUICK START</span></h2>
+
+    <div class="callout">
+      <div class="callout-title"><span data-i18n="fr">LANCEMENT RECOMMANDÉ · START-GOTHAM.BAT</span><span data-i18n="en">RECOMMENDED LAUNCH · START-GOTHAM.BAT</span></div>
+      <p data-i18n="fr">Double-cliquez sur <code>START-GOTHAM.bat</code> : un serveur HTTP local 100 % hors-ligne (<code>tools/local-server.ps1</code>) démarre sur <code>http://localhost:4444</code> (via PowerShell intégré à Windows, zéro installation, zéro droit admin) et ouvre automatiquement votre navigateur. Ce mode débloque la capture <span class="ui">PC AUDIO</span> ainsi que la mémorisation permanente des permissions micro/webcam.</p>
+      <p data-i18n="en">Double-click <code>START-GOTHAM.bat</code>: a 100% offline local HTTP server (<code>tools/local-server.ps1</code>) starts on <code>http://localhost:4444</code> (using Windows built-in PowerShell, zero install, no admin rights) and opens your browser automatically. This unlocks <span class="ui">PC AUDIO</span> loopback capture and persistent mic/webcam permissions.</p>
+    </div>
+
+    <ul data-i18n="fr">
+      <li><strong>Mode fichier direct :</strong> double-cliquer <code>index.html</code> fonctionne aussi 100 % hors-ligne (seul <span class="ui">PC AUDIO</span> requiert <code>START-GOTHAM.bat</code> sous Chromium).</li>
+      <li><strong>Sortie projecteur (Écran 2) :</strong> cliquez sur l'icône carrée pop-out dans <span class="ui">LIVE PREVIEW</span> pour ouvrir <code>live.html</code>, déplacez la fenêtre sur l'écran 2 (<span class="key">WIN + SHIFT + →</span>) et appuyez sur <span class="key">F11</span>.</li>
+      <li><strong>Nouveaux assets :</strong> déposez vos PNG/MP4 dans <code>assets/</code> puis clic droit sur <code>tools/fetch-assets.ps1</code> → <em>Exécuter avec PowerShell</em>.</li>
+    </ul>
+    <ul data-i18n="en">
+      <li><strong>Direct file mode:</strong> double-clicking <code>index.html</code> works 100% offline too (only <span class="ui">PC AUDIO</span> requires <code>START-GOTHAM.bat</code> in Chromium).</li>
+      <li><strong>Projector output (Display 2):</strong> click the square pop-out icon in <span class="ui">LIVE PREVIEW</span> to open <code>live.html</code>, move it to Display 2 (<span class="key">WIN + SHIFT + →</span>), and press <span class="key">F11</span>.</li>
+      <li><strong>Adding assets:</strong> drop PNG/MP4 files into <code>assets/</code> then right-click <code>tools/fetch-assets.ps1</code> → <em>Run with PowerShell</em>.</li>
+    </ul>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- 2. COLUMN 1 : LAYERS                                                -->
+  <!-- =================================================================== -->
+  <section class="doc-sec" id="sec-col1">
+    <span class="sec-num">02</span>
+    <h2><span data-i18n="fr">COLONNE 1 · LAYERS (EMPILAGE DES 6 CALQUES)</span><span data-i18n="en">COLUMN 1 · LAYERS (6-LAYER STACK)</span></h2>
+
+    <p data-i18n="fr">La Colonne 1 liste les 6 calques visuels dans leur <strong>ordre exact de rendu de haut en bas</strong> (les calques du haut recouvrent ceux du dessous).</p>
+    <p data-i18n="en">Column 1 lists all 6 visual layers in their <strong>exact top-to-bottom compositing order</strong> (upper layers render on top of lower ones).</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">CONTRÔLE</span><span data-i18n="en">CONTROL</span></th>
+          <th><span data-i18n="fr">FONCTION DÉTAILLÉE</span><span data-i18n="en">DETAILED FUNCTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui">LOGO + GOTHAM VJ</span> <span class="ui pink">V3.0</span></td>
+          <td><span data-i18n="fr">En-tête compact identifiant la console et sa version active.</span><span data-i18n="en">Compact brand header showing the Gotham skull logo and active console version.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">CARTE CALQUE</span> (clic)</td>
+          <td><span data-i18n="fr">Ouvre les réglages complets de ce calque dans la Colonne 2 (<span class="ui">INSPECTOR</span>). La carte sélectionnée est encadrée en <span class="ui pink">ROSE</span>.</span><span data-i18n="en">Opens that layer's full controls in Column 2 (<span class="ui">INSPECTOR</span>). The selected card displays a <span class="ui pink">PINK</span> border.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">DRAG &amp; DROP</span></td>
+          <td><span data-i18n="fr">Glissez-déposez n'importe lequel des 5 calques mobiles (<span class="ui">FILTERS</span>, <span class="ui">TEXTURES</span>, <span class="ui">TEXT</span>, <span class="ui">SYMBOLS</span>, <span class="ui">CYBER</span>) pour changer immédiatement l'ordre d'empilement sur le live. <span class="ui">BG</span> reste verrouillé tout en bas.</span><span data-i18n="en">Drag and drop any of the 5 movable layers (<span class="ui">FILTERS</span>, <span class="ui">TEXTURES</span>, <span class="ui">TEXT</span>, <span class="ui">SYMBOLS</span>, <span class="ui">CYBER</span>) to change live z-order instantly. <span class="ui">BG</span> stays locked at the bottom.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui pink">ON</span> / <span class="ui">OFF</span></td>
+          <td><span data-i18n="fr">Active ou masque instantanément le calque (présent sur les 5 calques mobiles ; <span class="ui">BG</span> reste toujours actif et n'a pas de bouton <span class="ui">ON/OFF</span>).</span><span data-i18n="en">Instantly enables or hides the layer (present on the 5 movable layers; <span class="ui">BG</span> is always visible and has no <span class="ui">ON/OFF</span> button).</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">A</span> <span class="key">Z</span> <span class="key">E</span> <span class="key">R</span> <span class="key">T</span> <span class="key">Y</span></td>
+          <td><span data-i18n="fr">Badges clavier d'ouverture directe de l'onglet en Colonne 2 (<span class="key">A</span>=FILTERS, <span class="key">Z</span>=TEXTURES, <span class="key">E</span>=TEXT, <span class="key">R</span>=SYMBOLS, <span class="key">T</span>=CYBER, <span class="key">Y</span>=BG). Restent liés au même calque même après drag &amp; drop.</span><span data-i18n="en">Keyboard badges that open the layer tab in Column 2 (<span class="key">A</span>=FILTERS, <span class="key">Z</span>=TEXTURES, <span class="key">E</span>=TEXT, <span class="key">R</span>=SYMBOLS, <span class="key">T</span>=CYBER, <span class="key">Y</span>=BG). Stay bound to their layer after drag &amp; drop.</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">1</span> <span class="key">2</span> <span class="key">3</span> <span class="key">4</span> <span class="key">5</span> <span class="key">6</span></td>
+          <td><span data-i18n="fr">Badges chiffres (rangée supérieure AZERTY, avec ou sans Shift) : <span class="key">1–5</span> basculent <span class="ui pink">ON</span>/<span class="ui">OFF</span> du calque correspondant ; <span class="key">6</span> déclenche un cut instantané vers un autre fond du pool <span class="ui">BG</span>.</span><span data-i18n="en">Top-row digit badges (works on AZERTY with or without Shift): <span class="key">1–5</span> toggle <span class="ui pink">ON</span>/<span class="ui">OFF</span> for that layer; <span class="key">6</span> triggers an instant cut to another checked <span class="ui">BG</span> background.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">MICRO-STATUT</span></td>
+          <td><span data-i18n="fr">Ligne discrète en bas de chaque carte affichant l'élément actuellement rendu à l'écran (filtre actif, asset, texte courant, fond actif).</span><span data-i18n="en">Subtle status line at the bottom of each card showing the currently rendered item (active filter, asset, text, or background).</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- 3. COLUMN 2 : INSPECTOR                                             -->
+  <!-- =================================================================== -->
+  <section class="doc-sec" id="sec-col2">
+    <span class="sec-num">03</span>
+    <h2><span data-i18n="fr">COLONNE 2 · INSPECTOR (TOUS LES BOUTONS DES 6 ONGLETS)</span><span data-i18n="en">COLUMN 2 · INSPECTOR (ALL CONTROLS ACROSS 6 TABS)</span></h2>
+
+    <div class="card-grid">
+      <div class="card">
+        <h4><span data-i18n="fr">RÈGLE AUTOPILOT ON (POOL)</span><span data-i18n="en">AUTOPILOT ON RULE (POOL)</span> <span class="ui pink">AUTO</span></h4>
+        <ul data-i18n="fr">
+          <li>Cliquer un élément ou attribut (<code>COLOR</code>, <code>BLEND</code>, <code>ANIM</code>, <code>GRID</code>, <code>BEAT</code>, <code>WEIGHT</code>) le <strong>coche / décoche</strong> dans son pool (bordure blanche = autorisé, <span class="ui pink">ROSE</span> = actif en ce moment).</li>
+          <li><strong>≥ 2 cochés :</strong> l'autopilote tire au sort uniquement parmi eux (pour les paramètres ayant un bouton dédié dans la barre <code>AUTO</code> — <code>COLOR</code>, <code>ANIM</code>, <code>GRID</code>, <code>BLEND</code>, <code>SCALE</code> — le tirage n'a lieu que si ce bouton <code>AUTO</code> est allumé).</li>
+          <li><strong>1 seul coché :</strong> appliqué immédiatement et verrouillé.</li>
+          <li><strong>0 coché :</strong> calque effacé (pools visuels) ou repli neutre (attributs).</li>
+          <li>Le petit bouton <span class="ui">▶</span> sur un asset/filtre/fond force son affichage immédiat.</li>
+        </ul>
+        <ul data-i18n="en">
+          <li>Clicking any item or attribute (<code>COLOR</code>, <code>BLEND</code>, <code>ANIM</code>, <code>GRID</code>, <code>BEAT</code>, <code>WEIGHT</code>) <strong>checks / unchecks</strong> it in its pool (white border = checked, <span class="ui pink">PINK</span> = currently active).</li>
+          <li><strong>≥ 2 checked:</strong> Autopilot rolls exclusively within checked items (for settings with a dedicated <code>AUTO</code> bar toggle — <code>COLOR</code>, <code>ANIM</code>, <code>GRID</code>, <code>BLEND</code>, <code>SCALE</code> — rolling only occurs while that <code>AUTO</code> toggle is ON).</li>
+          <li><strong>1 checked:</strong> applied immediately and pinned.</li>
+          <li><strong>0 checked:</strong> clears visual pools or falls back to a neutral attribute.</li>
+          <li>The small <span class="ui">▶</span> button on any asset/filter/BG triggers it immediately.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h4><span data-i18n="fr">RÈGLE AUTOPILOT OFF (LIVE MANUEL)</span><span data-i18n="en">AUTOPILOT OFF RULE (LIVE MANUAL)</span> <span class="ui">MANUAL</span></h4>
+        <ul data-i18n="fr">
+          <li>Le badge blanc <span class="ui">MANUAL</span> s'affiche dans l'en-tête de la Colonne 2.</li>
+          <li>Tous les changements automatiques sur les beats/drops sont <strong>gelés</strong>.</li>
+          <li>Les animations audio-réactives déjà sélectionnées restent vivantes.</li>
+          <li>Chaque clic <strong>applique directement en live</strong> sans modifier vos pools Autopilot sauvegardés.</li>
+        </ul>
+        <ul data-i18n="en">
+          <li>A white <span class="ui">MANUAL</span> badge appears in Column 2's header.</li>
+          <li>All automatic beat/drop switches are <strong>frozen</strong>.</li>
+          <li>Active audio-reactive animations keep reacting to audio.</li>
+          <li>Every click <strong>applies live immediately</strong> without altering your saved Autopilot pools.</li>
+        </ul>
+      </div>
+    </div>
+
+    <p data-i18n="fr"><strong>En-tête commun de Colonne 2 :</strong> titre du calque ouvert et badge <span class="ui">MANUAL</span> (visible lorsque l'Autopilot est <code>OFF</code>). L'activation <code>ON/OFF</code> des calques se pilote directement depuis la Colonne 1 ou les touches <span class="key">1–5</span>.</p>
+    <p data-i18n="en"><strong>Shared Column 2 Header:</strong> active layer title and <span class="ui">MANUAL</span> badge (visible when Autopilot is <code>OFF</code>). Layer <code>ON/OFF</code> toggles are controlled directly from Column 1 or digit keys <span class="key">1–5</span>.</p>
+
+    <!-- TAB 1: FILTERS -->
+    <h3 id="tab-filters"><span>1. FILTERS</span><span><span class="key">A</span> <span class="key">1</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="group-row"><td colspan="2"><span data-i18n="fr">BLOC AUTO (CADENCE FILTRES &amp; AUTO-FX)</span><span data-i18n="en">AUTO BOX (FILTER &amp; AUTO-FX TIMING)</span></td></tr>
+        <tr>
+          <td><span class="ui">FILTERS</span></td>
+          <td><span data-i18n="fr">Active ou désactive le tirage automatique des filtres du pool.</span><span data-i18n="en">Enables or disables automatic rolling of filters from the pool.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">4B</span> <span class="ui">8B</span> <span class="ui">16B</span> <span class="ui">32B</span> <span class="ui">64B</span></td>
+          <td><span data-i18n="fr">Cadence de base en nombre de beats avant de tirer un nouveau filtre (modulée par <span class="ui">MASTER ENERGY</span>). La cadence des bursts Auto-FX suit automatiquement <strong>cette cadence divisée par 2</strong>.</span><span data-i18n="en">Base beat interval between automatic filter changes (scaled by <span class="ui">MASTER ENERGY</span>). Auto-FX burst cadence automatically runs at <strong>half this filter interval (÷ 2)</strong>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">FX</span></td>
+          <td><span data-i18n="fr">Active ou désactive le déclenchement automatique des 9 <span class="ui">FX PADS</span> (parmi ceux dont le bouton <span class="ui">A</span> est allumé), cadencé automatiquement à <strong>cadence filtres ÷ 2</strong>.</span><span data-i18n="en">Enables or disables automatic triggering of the 9 <span class="ui">FX PADS</span> (among pads whose <span class="ui">A</span> flag is enabled), automatically paced at <strong>filter cadence ÷ 2</strong>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BEATS</span> / <span class="ui">DROPS</span> / <span class="ui">HYBRID</span></td>
+          <td><span data-i18n="fr">Mode de déclenchement Auto-FX : <span class="ui">BEATS</span> = sur cadence régulière (filtres ÷ 2), <span class="ui">DROPS</span> = uniquement sur les drops détectés, <span class="ui">HYBRID</span> = les deux.</span><span data-i18n="en">Auto-FX trigger mode: <span class="ui">BEATS</span> = periodic beat intervals (filters ÷ 2), <span class="ui">DROPS</span> = detected drops only, <span class="ui">HYBRID</span> = both.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">25%</span> <span class="ui">50%</span> <span class="ui">75%</span> <span class="ui">100%</span></td>
+          <td><span data-i18n="fr">Densité (probabilité qu'un Auto-FX se déclenche lorsque sa cadence arrive à échéance).</span><span data-i18n="en">Density (probability of firing an Auto-FX when its beat interval elapses).</span></td>
+        </tr>
+
+        <tr class="group-row"><td colspan="2"><span data-i18n="fr">BLOC FX PADS (9 PADS EN MAINTIEN + FLAG AUTO)</span><span data-i18n="en">FX PADS (9 HOLD PADS + PER-PAD AUTO FLAG)</span></td></tr>
+        <tr>
+          <td><span class="ui">PINK FLASH</span></td>
+          <td><span data-i18n="fr">Maintien : flash rose <code>#FF1AAC</code> plein cadre en fusion <code>overlay</code> (double passe).</span><span data-i18n="en">Hold: fullscreen pink <code>#FF1AAC</code> <code>overlay</code> flash (double pass).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">INVERT</span></td>
+          <td><span data-i18n="fr">Maintien : inversion négative instantanée plein cadre (fusion <code>difference</code> blanc).</span><span data-i18n="en">Hold: instant fullscreen negative inversion (white <code>difference</code> blend).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">STROBE</span></td>
+          <td><span data-i18n="fr">Maintien : stroboscope alternant rose et blanc en <code>overlay</code>, plafonné par le budget sécurité photosensibilité (4 flashs/s max).</span><span data-i18n="en">Hold: alternating pink/white <code>overlay</code> strobe protected by the photosensitivity budget (max 4 flashes/sec).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">WHITE FLASH</span></td>
+          <td><span data-i18n="fr">Maintien : flash blanc <code>#FFFFFF</code> plein cadre en fusion <code>overlay</code>.</span><span data-i18n="en">Hold: fullscreen white <code>#FFFFFF</code> <code>overlay</code> flash.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">GLITCH</span></td>
+          <td><span data-i18n="fr">Maintien : cisaillement horizontal net en 8 tranches (zéro aberration chromatique).</span><span data-i18n="en">Hold: crisp 8-slice horizontal shear glitch (zero chromatic aberration).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ZOOM SLAM</span></td>
+          <td><span data-i18n="fr">Maintien : impact zoom avant pur dans l'axe centré (+20 % sur les beats, zéro rotation).</span><span data-i18n="en">Hold: pure centered axial zoom punch (+20% on beats, zero rotation).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">MIRROR</span></td>
+          <td><span data-i18n="fr">Maintien : symétrie kaléidoscopique 4 quadrants (miroir horizontal + vertical).</span><span data-i18n="en">Hold: 4-quadrant mirror symmetry (horizontal + vertical flip).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">DUOTONE</span></td>
+          <td><span data-i18n="fr">Maintien : bichromie contrastée noir/rose GOTHAM en <code>color</code> + <code>contrast</code>.</span><span data-i18n="en">Hold: high-contrast black/pink GOTHAM duotone wash.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BLACK FLASH</span></td>
+          <td><span data-i18n="fr">Maintien : coupure / flash noir intense en <code>overlay</code> pour marquer un break ou un impact.</span><span data-i18n="en">Hold: heavy black <code>overlay</code> punch to accent a break or drop.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui pink">A</span> (coin supérieur droit)</td>
+          <td><span data-i18n="fr">Petit bouton sur chaque pad : en rose = ce pad est autorisé dans le tirage Auto-FX ; gris = manuel uniquement.</span><span data-i18n="en">Small corner button on each pad: pink = included in Auto-FX rolls; grey = manual hold only.</span></td>
+        </tr>
+
+        <tr class="group-row"><td colspan="2"><span data-i18n="fr">BLOC POOL DE FILTRES &amp; OPTIONS</span><span data-i18n="en">FILTER POOL &amp; OPTIONS</span></td></tr>
+        <tr>
+          <td><span class="ui">ALL</span> / <span class="ui">NONE</span> / <span class="ui">CLEAR</span></td>
+          <td><span data-i18n="fr"><span class="ui">ALL</span> coche tous les filtres ; <span class="ui">NONE</span> décoche tout et coupe le filtre ; <span class="ui">CLEAR</span> retire le filtre actif sans toucher aux cases cochées.</span><span data-i18n="en"><span class="ui">ALL</span> checks every filter; <span class="ui">NONE</span> unchecks all and clears output; <span class="ui">CLEAR</span> turns off the active filter without changing pool checks.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">MOSAIC</span></td>
+          <td><span data-i18n="fr">Pixelisation carrée nette (<code>imageSmoothingEnabled = false</code>) appliquée <strong>uniquement à 1 seul calque actif tiré au sort</strong> parmi <code>BG</code>, <code>TEXTURES</code>, <code>TEXT</code>, <code>SYMBOLS</code> et <code>CYBER</code> (jamais tout l'écran en même temps). La cible est retirée aléatoirement à chaque activation ou tirage Autopilot et synchronisée à l'identique sur <code>live.html</code>.</span><span data-i18n="en">Crisp square pixelation (<code>imageSmoothingEnabled = false</code>) applied to <strong>1 randomly chosen active layer only</strong> among <code>BG</code>, <code>TEXTURES</code>, <code>TEXT</code>, <code>SYMBOLS</code>, and <code>CYBER</code> (never the whole screen at once). Re-rolled on every activation or Autopilot roll and synced identically to <code>live.html</code>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">GRUNGE 1</span> / <span class="ui">GRANITE</span></td>
+          <td><span data-i18n="fr">Textures de matière plein cadre fusionnées par-dessus l'image (<code>TEXTURE_1.png</code> et <code>TEXTURE_2.png</code>).</span><span data-i18n="en">Full-bleed surface texture overlays blended across the frame (<code>TEXTURE_1.png</code> and <code>TEXTURE_2.png</code>).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BLOOM</span></td>
+          <td><span data-i18n="fr">Halo lumineux blanc pur sur les hautes lumières uniquement (zéro teinte rose, zéro débordement sur les bords).</span><span data-i18n="en">Pure neutral white glow on bright highlights only (zero pink tint, zero edge bleed).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SCANLINES</span> / <span class="ui">GRAIN</span> / <span class="ui">V-LINES</span> / <span class="ui">BANDS</span> / <span class="ui">B&amp;W</span></td>
+          <td><span data-i18n="fr"><span class="ui">SCANLINES</span> = lignes CRT horizontales ; <span class="ui">GRAIN</span> = grain pellicule animé ; <span class="ui">V-LINES</span> = fines rayures verticales ; <span class="ui">BANDS</span> = bandes horizontales défilantes ; <span class="ui">B&amp;W</span> = désaturation monochrome noir &amp; blanc.</span><span data-i18n="en"><span class="ui">SCANLINES</span> = horizontal CRT lines; <span class="ui">GRAIN</span> = animated film grain; <span class="ui">V-LINES</span> = fine vertical stripes; <span class="ui">BANDS</span> = scrolling horizontal bars; <span class="ui">B&amp;W</span> = monochrome black &amp; white desaturation.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">▶</span> (par filtre)</td>
+          <td><span data-i18n="fr">Active (ou désactive si déjà actif) immédiatement ce filtre en live et passe le calque <span class="ui">FILTERS</span> à <code>ON</code>.</span><span data-i18n="en">Immediately triggers (or toggles off) that filter live and turns the <span class="ui">FILTERS</span> layer <code>ON</code>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BLEND</span></td>
+          <td><span data-i18n="fr">Mode de fusion du filtre : <span class="ui">NORMAL</span>, <span class="ui">SCREEN</span>, <span class="ui">MULTIPLY</span>, <span class="ui">INVERT</span>, <span class="ui">LIGHTEN</span>, <span class="ui">SOFT</span>.</span><span data-i18n="en">Filter blend mode: <span class="ui">NORMAL</span>, <span class="ui">SCREEN</span>, <span class="ui">MULTIPLY</span>, <span class="ui">INVERT</span>, <span class="ui">LIGHTEN</span>, <span class="ui">SOFT</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BEAT</span></td>
+          <td><span data-i18n="fr">Réaction secondaire du filtre aux beats : <span class="ui">OFF</span>, <span class="ui">PULSE</span> (modulation opacité), <span class="ui">DRIFT</span>, <span class="ui">GLITCH</span>, <span class="ui">STROBE</span>.</span><span data-i18n="en">Secondary beat reaction for the filter: <span class="ui">OFF</span>, <span class="ui">PULSE</span> (opacity pulse), <span class="ui">DRIFT</span>, <span class="ui">GLITCH</span>, <span class="ui">STROBE</span>.</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- TAB 2: TEXTURES -->
+    <h3 id="tab-textures"><span>2. TEXTURES</span><span><span class="key">Z</span> <span class="key">2</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui">4B</span> <span class="ui">8B</span> <span class="ui">16B</span> <span class="ui">32B</span> <span class="ui">64B</span></td>
+          <td><span data-i18n="fr">Cadence de base en beats de l'Autopilot pour le calque <span class="ui">TEXTURES</span>.</span><span data-i18n="en">Base Autopilot beat interval for the <span class="ui">TEXTURES</span> layer.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SWITCH</span> / <span class="ui">ANIM</span> (Auto)</td>
+          <td><span data-i18n="fr"><span class="ui">SWITCH</span> autorise le changement automatique de texture ; <span class="ui">ANIM</span> autorise la variation automatique d'animation.</span><span data-i18n="en"><span class="ui">SWITCH</span> allows automatic texture switching; <span class="ui">ANIM</span> allows automatic animation changes.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ALL</span> / <span class="ui">NONE</span> / <span class="ui">RELOAD</span></td>
+          <td><span data-i18n="fr"><span class="ui">ALL</span> coche toutes les textures ; <span class="ui">NONE</span> décoche tout ; <span class="ui">RELOAD</span> recharge les images depuis le disque et rafraîchit aussi <code>live.html</code>.</span><span data-i18n="en"><span class="ui">ALL</span> checks all textures; <span class="ui">NONE</span> unchecks all; <span class="ui">RELOAD</span> reloads all assets from disk and refreshes <code>live.html</code> too.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">VIGNETTE</span> + <span class="ui">▶</span></td>
+          <td><span data-i18n="fr">Grille des textures de <code>assets/overlay/</code> (rendues en <code>cover × 1.18</code>). Clic = coche/décoche (Auto ON) ou applique (Auto OFF) ; <span class="ui">▶</span> = force l'affichage immédiat.</span><span data-i18n="en">Grid of textures from <code>assets/overlay/</code> (rendered <code>cover × 1.18</code>). Click = toggle pool (Auto ON) or apply (Auto OFF); <span class="ui">▶</span> = immediate trigger.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">OPACITY</span> (slider)</td>
+          <td><span data-i18n="fr">Opacité globale de la texture par paliers stricts de <strong>10 %</strong> (<code>0%</code>, <code>10%</code>, <code>20%</code>, …, <code>100%</code> ; défaut <code>20%</code>).</span><span data-i18n="en">Global texture opacity in crisp <strong>10% steps</strong> (<code>0%</code>, <code>10%</code>, <code>20%</code>, …, <code>100%</code>; default <code>20%</code>).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BLEND</span></td>
+          <td><span data-i18n="fr">Mode de fusion : <span class="ui">SCREEN</span> (défaut), <span class="ui">NORMAL</span>, <span class="ui">MULTIPLY</span>, <span class="ui">INVERT</span>.</span><span data-i18n="en">Blend mode: <span class="ui">SCREEN</span> (default), <span class="ui">NORMAL</span>, <span class="ui">MULTIPLY</span>, <span class="ui">INVERT</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ANIM</span></td>
+          <td><span data-i18n="fr">Animations : <span class="ui">STATIC</span> (fixe), <span class="ui">PULSE</span> (rebond kick), <span class="ui">FLIP</span> (miroir X/Y sur chaque beat), <span class="ui">DRIFT</span> (dérive lente), <span class="ui">GLITCH</span> (saut 95 ms sur le beat).</span><span data-i18n="en">Animations: <span class="ui">STATIC</span>, <span class="ui">PULSE</span> (kick bounce), <span class="ui">FLIP</span> (X/Y flip every beat), <span class="ui">DRIFT</span> (slow drift), <span class="ui">GLITCH</span> (crisp 95 ms beat glitch).</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- TAB 3: TEXT -->
+    <h3 id="tab-text"><span>3. TEXT</span><span><span class="key">E</span> <span class="key">3</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui">4B</span> <span class="ui">8B</span> <span class="ui">16B</span> <span class="ui">32B</span></td>
+          <td><span data-i18n="fr">Cadence de base en beats pour les variations automatiques du calque <span class="ui">TEXT</span>.</span><span data-i18n="en">Base beat interval for automatic <span class="ui">TEXT</span> layer variations.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SCALE</span> / <span class="ui">GRID</span> / <span class="ui">ANIM</span> / <span class="ui">COLOR</span> (Auto)</td>
+          <td><span data-i18n="fr">Autorise l'Autopilot à faire varier respectivement la taille (<span class="ui">SMALL</span>/<span class="ui">MEDIUM</span>/<span class="ui">LARGE</span> cochées), la grille, l'animation et la couleur du texte.</span><span data-i18n="en">Allows Autopilot to vary text scale (checked <span class="ui">SMALL</span>/<span class="ui">MEDIUM</span>/<span class="ui">LARGE</span>), grid layout, animation, and color respectively.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">TEXT…</span> + <span class="ui">+</span></td>
+          <td><span data-i18n="fr">Champ de saisie du texte live (toujours converti en MAJUSCULES, police Gotham officielle). Appuyez sur <span class="key">ENTER</span> ou cliquez sur <span class="ui">+</span> pour afficher immédiatement le texte et l'enregistrer dans <span class="ui">LIST</span> (uniquement le texte écrit, indépendamment des réglages visuels).</span><span data-i18n="en">Live text input (always UPPERCASE in official Gotham font). Press <span class="key">ENTER</span> or click <span class="ui">+</span> to display immediately and save into <span class="ui">LIST</span> (text string only, independent of visual styling).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">LIST</span> (entrées + poubelle)</td>
+          <td><span data-i18n="fr">Mémorise uniquement les textes écrits. Cliquer une entrée l'affiche en live et met à jour le champ texte sans jamais modifier la graisse, la taille, le ratio ni aucun réglage visuel. L'icône poubelle supprime l'entrée.</span><span data-i18n="en">Stores only the text strings. Clicking an entry displays it live and updates the text input without ever altering weight, scale, ratio, or any visual setting. The trash icon deletes the entry.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">WEIGHT</span></td>
+          <td><span data-i18n="fr">4 graisses Gotham officielles : <span class="ui">LIGHT</span> (300), <span class="ui">NORMAL</span> (400), <span class="ui">MEDIUM</span> (500), <span class="ui">BOLD</span> (700).</span><span data-i18n="en">4 official Gotham weights: <span class="ui">LIGHT</span> (300), <span class="ui">NORMAL</span> (400), <span class="ui">MEDIUM</span> (500), <span class="ui">BOLD</span> (700).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">GRID</span></td>
+          <td><span data-i18n="fr">Disposition à l'écran : <span class="ui">1</span> (centré plein écran), <span class="ui">4</span> (coins), <span class="ui">6</span> (2×3) ou <span class="ui">9</span> (3×3).</span><span data-i18n="en">Screen layout: <span class="ui">1</span> (centered fullscreen), <span class="ui">4</span> (corners), <span class="ui">6</span> (2×3), or <span class="ui">9</span> (3×3).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SCALE</span> (<span class="ui">SMALL</span> / <span class="ui">MEDIUM</span> / <span class="ui">LARGE</span>)</td>
+          <td><span data-i18n="fr">3 boutons plats suivant la logique Pool/Manuel : <span class="ui">SMALL</span>, <span class="ui">MEDIUM</span>, <span class="ui">LARGE</span> (plein cadre bord à bord haut/bas basé sur la vraie boîte des glyphes). En Autopilot ON, coche/décoche les tailles tirables quand <span class="ui">AUTO SCALE</span> est actif ; en Autopilot OFF, applique immédiatement en live.</span><span data-i18n="en">3 flat buttons following Pool/Manual logic: <span class="ui">SMALL</span>, <span class="ui">MEDIUM</span>, <span class="ui">LARGE</span> (edge-to-edge fullscreen height measured on actual glyph bounds). In Autopilot ON, checks/unchecks rollable sizes when <span class="ui">AUTO SCALE</span> is enabled; in Autopilot OFF, applies live immediately.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">X/Y RATIO</span> (slider)</td>
+          <td><span data-i18n="fr">Rapport d'étirement horizontal/vertical de <code>0.40X</code> (large) à <code>2.20X</code> (étiré vertical). Double-clic sur le slider = reset à <code>1.00X</code>.</span><span data-i18n="en">Horizontal/vertical stretch ratio from <code>0.40X</code> (wide) to <code>2.20X</code> (tall). Double-click resets to <code>1.00X</code>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">COLOR</span> + <span class="ui pink">+</span> / <span class="ui">×</span></td>
+          <td><span data-i18n="fr">Couleurs de base (<span class="ui">AUTO</span>, <span class="ui">PINK</span>, <span class="ui">WHITE</span>, <span class="ui">BLACK</span>) + bouton <span class="ui pink">+</span> ouvrant le sélecteur HSV minimaliste (carré Saturation/Luminosité + barre Teinte + champ <code>#HEX</code> + <span class="ui pink">ADD</span>). Chaque couleur custom ajoutée est partagée sur <code>TEXT</code>/<code>SYMBOLS</code>/<code>CYBER</code>, cochée par défaut pour l'Autopilot, et supprimable via son petit bouton <span class="ui">×</span>.</span><span data-i18n="en">Base colors (<span class="ui">AUTO</span>, <span class="ui">PINK</span>, <span class="ui">WHITE</span>, <span class="ui">BLACK</span>) + <span class="ui pink">+</span> button opening the minimalist HSV picker (2D Saturation/Value square + Hue bar + <code>#HEX</code> input + <span class="ui pink">ADD</span>). Added custom colors are shared across <code>TEXT</code>/<code>SYMBOLS</code>/<code>CYBER</code>, checked by default for Autopilot, and removable via their corner <span class="ui">×</span> button.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BLEND</span></td>
+          <td><span data-i18n="fr">Mode de fusion du texte : <span class="ui">NORMAL</span> ou <span class="ui">INVERT</span> (<code>difference</code>).</span><span data-i18n="en">Text blend mode: <span class="ui">NORMAL</span> or <span class="ui">INVERT</span> (<code>difference</code>).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">MOSAIC</span> + <span class="ui">AUTO</span></td>
+          <td><span data-i18n="fr"><span class="ui">MOSAIC</span> active/coupe une pixelisation carrée nette dédiée <strong>uniquement au calque TEXT</strong> (sans affecter les autres calques). <span class="ui">AUTO</span> juste à côté autorise l'Autopilot à activer/désactiver aléatoirement cet effet sur chaque tick du calque <span class="ui">TEXT</span>.</span><span data-i18n="en"><span class="ui">MOSAIC</span> toggles crisp square pixelation applied <strong>exclusively to the TEXT layer</strong> (leaving all other layers sharp). <span class="ui">AUTO</span> next to it lets Autopilot randomly toggle text mosaic on/off on each <span class="ui">TEXT</span> tick.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ANIM</span></td>
+          <td><span data-i18n="fr">Animations texte : <span class="ui">STATIC</span>, <span class="ui">PULSE</span>, <span class="ui">FLASH</span>, <span class="ui">GLITCH</span> (toujours sans rotation ni dérive).</span><span data-i18n="en">Text animations: <span class="ui">STATIC</span>, <span class="ui">PULSE</span>, <span class="ui">FLASH</span>, <span class="ui">GLITCH</span> (strictly no rotation or drift).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BEAT</span></td>
+          <td><span data-i18n="fr">Réaction beat secondaire : <span class="ui">OFF</span>, <span class="ui">PULSE</span>, <span class="ui">GLITCH</span>, <span class="ui">STROBE</span>.</span><span data-i18n="en">Secondary beat reaction: <span class="ui">OFF</span>, <span class="ui">PULSE</span>, <span class="ui">GLITCH</span>, <span class="ui">STROBE</span>.</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- TAB 4: SYMBOLS -->
+    <h3 id="tab-symbols"><span>4. SYMBOLS</span><span><span class="key">R</span> <span class="key">4</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui">2B</span> <span class="ui">4B</span> <span class="ui">8B</span> <span class="ui">16B</span> <span class="ui">32B</span></td>
+          <td><span data-i18n="fr">Cadence de base en beats avant tirage d'un nouveau symbole / variation.</span><span data-i18n="en">Base beat interval between symbol changes / variations.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SWITCH</span> / <span class="ui">GRID</span> / <span class="ui">COLOR</span> / <span class="ui">ANIM</span> / <span class="ui">SPIN</span></td>
+          <td><span data-i18n="fr">Autorisations Autopilot (dans l'ordre exact des sections du panneau) : <span class="ui">SWITCH</span> = changer de symbole, <span class="ui">GRID</span> = varier la grille, <span class="ui">COLOR</span> = varier la couleur, <span class="ui">ANIM</span> = varier l'animation, <span class="ui">SPIN</span> = oscillation angulaire douce continue.</span><span data-i18n="en">Autopilot toggles (matching panel section order): <span class="ui">SWITCH</span> = cycle symbol, <span class="ui">GRID</span> = vary grid, <span class="ui">COLOR</span> = vary color, <span class="ui">ANIM</span> = vary animation, <span class="ui">SPIN</span> = continuous gentle angular sway.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ALL</span> / <span class="ui">NONE</span> + VIGNETTES + <span class="ui">▶</span></td>
+          <td><span data-i18n="fr">Gestion du pool PNG (<code>assets/symboles/</code>). <span class="ui">ALL</span> coche tout, <span class="ui">NONE</span> décoche tout, clic vignette = coche/applique, <span class="ui">▶</span> = affichage instantané en live.</span><span data-i18n="en">PNG pool controls (<code>assets/symboles/</code>). <span class="ui">ALL</span> checks all, <span class="ui">NONE</span> clears all, thumbnail click = check/apply, <span class="ui">▶</span> = instant live trigger.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">GRID</span></td>
+          <td><span data-i18n="fr">Disposition : <span class="ui">1</span> (centré), <span class="ui">4</span> (coins), <span class="ui">6</span> (2×3) ou <span class="ui">9</span> (3×3).</span><span data-i18n="en">Layout: <span class="ui">1</span> (centered), <span class="ui">4</span> (corners), <span class="ui">6</span> (2×3), or <span class="ui">9</span> (3×3).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SCALE</span> / <span class="ui">ROTATION</span> (sliders)</td>
+          <td><span data-i18n="fr"><span class="ui">SCALE</span> ajuste l'échelle de <code>0.70</code> à <code>1.30</code> (<code>1.00</code> = 45 % de la hauteur écran) ; <span class="ui">ROTATION</span> incline le symbole de <code>-45°</code> à <code>+45°</code>.</span><span data-i18n="en"><span class="ui">SCALE</span> adjusts size from <code>0.70</code> to <code>1.30</code> (<code>1.00</code> = 45% of screen height); <span class="ui">ROTATION</span> tilts from <code>-45°</code> to <code>+45°</code>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">COLOR</span> + <span class="ui pink">+</span> / <span class="ui">×</span></td>
+          <td><span data-i18n="fr">Pool de teinte (<span class="ui">AUTO</span>, <span class="ui">PINK</span>, <span class="ui">WHITE</span>, <span class="ui">BLACK</span> + vos couleurs custom via le sélecteur HSV <span class="ui pink">+</span>, supprimables via <span class="ui">×</span>).</span><span data-i18n="en">Tint color pool (<span class="ui">AUTO</span>, <span class="ui">PINK</span>, <span class="ui">WHITE</span>, <span class="ui">BLACK</span> + custom colors via <span class="ui pink">+</span> HSV picker, removable via <span class="ui">×</span>).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BLEND</span></td>
+          <td><span data-i18n="fr">Mode de fusion : <span class="ui">NORMAL</span>, <span class="ui">INVERT</span>, <span class="ui">SCREEN</span>, <span class="ui">MULTIPLY</span>.</span><span data-i18n="en">Blend mode: <span class="ui">NORMAL</span>, <span class="ui">INVERT</span>, <span class="ui">SCREEN</span>, <span class="ui">MULTIPLY</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ANIM</span></td>
+          <td><span data-i18n="fr">5 animations nettes : <span class="ui">STATIC</span>, <span class="ui">PULSE</span>, <span class="ui">FLASH</span>, <span class="ui">GLITCH</span>, <span class="ui">ROTATE</span>.</span><span data-i18n="en">5 crisp animations: <span class="ui">STATIC</span>, <span class="ui">PULSE</span>, <span class="ui">FLASH</span>, <span class="ui">GLITCH</span>, <span class="ui">ROTATE</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BEAT</span></td>
+          <td><span data-i18n="fr">Réaction beat secondaire : <span class="ui">OFF</span>, <span class="ui">PULSE</span>, <span class="ui">DRIFT</span>, <span class="ui">GLITCH</span>, <span class="ui">STROBE</span>.</span><span data-i18n="en">Secondary beat reaction: <span class="ui">OFF</span>, <span class="ui">PULSE</span>, <span class="ui">DRIFT</span>, <span class="ui">GLITCH</span>, <span class="ui">STROBE</span>.</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- TAB 5: CYBER -->
+    <h3 id="tab-cyber"><span>5. CYBER</span><span><span class="key">T</span> <span class="key">5</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui">4B</span> <span class="ui">8B</span> <span class="ui">16B</span> <span class="ui">32B</span> <span class="ui">64B</span></td>
+          <td><span data-i18n="fr">Cadence de base en beats de l'Autopilot pour le calque <span class="ui">CYBER</span>.</span><span data-i18n="en">Base Autopilot beat interval for the <span class="ui">CYBER</span> layer.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SWITCH</span> / <span class="ui">COLOR</span> / <span class="ui">ANIM</span> / <span class="ui">BLEND</span></td>
+          <td><span data-i18n="fr">Toggles autorisant l'Autopilot à faire varier le visuel, la couleur, l'animation et le mode de fusion.</span><span data-i18n="en">Toggles allowing Autopilot to vary visual asset, color, animation, and blend mode.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ALL</span> / <span class="ui">NONE</span> + VIGNETTES + <span class="ui">▶</span></td>
+          <td><span data-i18n="fr">Pool unifié <code>assets/cyber/</code> + <code>assets/graff/</code> (rendus plein cadre débordant). <span class="ui">ALL</span> / <span class="ui">NONE</span> pour cocher/décocher, <span class="ui">▶</span> pour forcer en direct.</span><span data-i18n="en">Unified <code>assets/cyber/</code> + <code>assets/graff/</code> pool (full-bleed overscan). <span class="ui">ALL</span> / <span class="ui">NONE</span> check/uncheck all; <span class="ui">▶</span> triggers immediately.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SCALE</span> / <span class="ui">ROTATION</span> (sliders)</td>
+          <td><span data-i18n="fr"><span class="ui">SCALE</span> ajuste l'overscan de <code>1.15</code> à <code>2.60</code> ; <span class="ui">ROTATION</span> incline le visuel de <code>-45°</code> à <code>+45°</code>.</span><span data-i18n="en"><span class="ui">SCALE</span> sets overscan from <code>1.15</code> to <code>2.60</code>; <span class="ui">ROTATION</span> tilts from <code>-45°</code> to <code>+45°</code>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">COLOR</span> + <span class="ui pink">+</span> / <span class="ui">×</span></td>
+          <td><span data-i18n="fr">Pool de teinte (<span class="ui">AUTO</span>, <span class="ui">PINK</span>, <span class="ui">WHITE</span>, <span class="ui">BLACK</span> + couleurs personnalisées via <span class="ui pink">+</span>, supprimables via <span class="ui">×</span>).</span><span data-i18n="en">Tint color pool (<span class="ui">AUTO</span>, <span class="ui">PINK</span>, <span class="ui">WHITE</span>, <span class="ui">BLACK</span> + custom colors via <span class="ui pink">+</span>, removable via <span class="ui">×</span>).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BLEND</span></td>
+          <td><span data-i18n="fr">Mode de fusion : <span class="ui">NORMAL</span>, <span class="ui">INVERT</span>, <span class="ui">SCREEN</span>.</span><span data-i18n="en">Blend mode: <span class="ui">NORMAL</span>, <span class="ui">INVERT</span>, <span class="ui">SCREEN</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ANIM</span></td>
+          <td><span data-i18n="fr">7 animations : <span class="ui">STATIC</span>, <span class="ui">DRIFT</span>, <span class="ui">ZOOM</span>, <span class="ui">PULSE</span>, <span class="ui">FLASH</span>, <span class="ui">GLITCH</span>, <span class="ui">ROTATE</span>.</span><span data-i18n="en">7 animations: <span class="ui">STATIC</span>, <span class="ui">DRIFT</span>, <span class="ui">ZOOM</span>, <span class="ui">PULSE</span>, <span class="ui">FLASH</span>, <span class="ui">GLITCH</span>, <span class="ui">ROTATE</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BEAT</span></td>
+          <td><span data-i18n="fr">Réaction beat secondaire : <span class="ui">OFF</span>, <span class="ui">PULSE</span>, <span class="ui">DRIFT</span>, <span class="ui">GLITCH</span>, <span class="ui">STROBE</span>.</span><span data-i18n="en">Secondary beat reaction: <span class="ui">OFF</span>, <span class="ui">PULSE</span>, <span class="ui">DRIFT</span>, <span class="ui">GLITCH</span>, <span class="ui">STROBE</span>.</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- TAB 6: BG -->
+    <h3 id="tab-bg"><span>6. BG (BACKGROUND)</span><span><span class="key">Y</span> <span class="key">6</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui">4B</span> <span class="ui">8B</span> <span class="ui">16B</span> <span class="ui">32B</span> <span class="ui">64B</span></td>
+          <td><span data-i18n="fr">Cadence en beats entre deux cuts secs (<code>0 ms</code>) vers un autre fond du pool.</span><span data-i18n="en">Beat interval between instant (<code>0 ms</code>) cuts to another checked background.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">DROP CUT</span></td>
+          <td><span data-i18n="fr">Déclenche un cut de fond immédiat dès qu'un gros drop audio est détecté.</span><span data-i18n="en">Triggers an instant background cut whenever a strong audio drop is detected.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ALL</span> / <span class="ui">GRUNGE</span></td>
+          <td><span data-i18n="fr"><span class="ui">ALL</span> coche tous les fonds (Grunge + Caméra + Vidéos) ; <span class="ui">GRUNGE</span> ne coche que les 8 fonds Grunge.</span><span data-i18n="en"><span class="ui">ALL</span> checks every background (Grunge + Camera + Videos); <span class="ui">GRUNGE</span> checks only the 8 Grunge colors.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">8 GRUNGE</span> + <span class="ui pink">+ ADD COLOR</span> / <span class="ui">×</span> + <span class="ui">CAMERA</span> + <span class="ui">SUBWAY</span> + <span class="ui">SLIME</span></td>
+          <td><span data-i18n="fr">Cartes de fonds : 8 couleurs Grunge de base + bouton <span class="ui pink">+ ADD COLOR</span> ouvrant le sélecteur HSV / <code>#HEX</code> pour ajouter vos propres fonds Grunge <code>overlay</code> (chacun cochable dans le pool Autopilot / touche <span class="key">6</span>, avec bouton <span class="ui">▶</span> et bouton <span class="ui">×</span> de suppression), plus flux <code>CAMERA</code> persistant et 2 vidéos <code>MP4</code> préchargées. Décocher <code>CAMERA</code> libère proprement la webcam.</span><span data-i18n="en">Background cards: 8 base Grunge colors + <span class="ui pink">+ ADD COLOR</span> button opening the HSV / <code>#HEX</code> picker to add custom Grunge <code>overlay</code> backgrounds (each checkable in the Autopilot / <span class="key">6</span> pool, with <span class="ui">▶</span> trigger and <span class="ui">×</span> delete button), plus persistent <code>CAMERA</code> feed and 2 preloaded <code>MP4</code> videos. Unchecking <code>CAMERA</code> cleanly releases the webcam.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">CAMERA SELECT</span></td>
+          <td><span data-i18n="fr">Menu matériel choisissant la webcam (<span class="ui">DEFAULT CAM</span> ou périphérique précis, ex. OBS Virtual Camera). Changer de périphérique relance proprement sur la nouvelle caméra.</span><span data-i18n="en">Hardware camera selector (<span class="ui">DEFAULT CAM</span> or specific device such as OBS Virtual Camera). Switching devices cleanly restarts on the selected camera.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BADGE STATUT</span> + <span class="ui">ALLOW</span> / <span class="ui">RETRY</span></td>
+          <td><span data-i18n="fr">Badge indiquant l'état caméra (<code>IDLE</code>, <code>STARTING</code>, <span class="ui pink">LIVE</span>, <code>CAM ON LIVE</code>, <code>CAM BUSY</code>, <code>CAM DENIED</code>, <code>NO CAMERA</code>). Le bouton <span class="ui">ALLOW</span> (ou <span class="ui">RETRY</span> en cas d'erreur) demande l'autorisation sans jamais relancer un flux déjà actif.</span><span data-i18n="en">Status badge showing camera state (<code>IDLE</code>, <code>STARTING</code>, <span class="ui pink">LIVE</span>, <code>CAM ON LIVE</code>, <code>CAM BUSY</code>, <code>CAM DENIED</code>, <code>NO CAMERA</code>). <span class="ui">ALLOW</span> (or <span class="ui">RETRY</span> on error) requests permission without ever restarting an already-live stream.</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- 4. COLUMN 3 : AUTOPILOT, PRESETS, ENERGY & LIVE FX                  -->
+  <!-- =================================================================== -->
+  <section class="doc-sec" id="sec-col3">
+    <span class="sec-num">04</span>
+    <h2><span data-i18n="fr">COLONNE 3 · AUTOPILOT, PRESETS, MASTER ENERGY &amp; LIVE FX</span><span data-i18n="en">COLUMN 3 · AUTOPILOT, PRESETS, MASTER ENERGY &amp; LIVE FX</span></h2>
+
+    <h3 id="col3-presets"><span>AUTOPILOT &amp; PRESETS</span><span><span class="key">ENTER</span> <span class="key">NUM 0–9</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui pink">AUTOPILOT ON</span> / <span class="ui">OFF</span> <span class="key">ENTER</span></td>
+          <td><span data-i18n="fr">Interrupteur maître basculant toute la console entre mode <strong>Pool / Autopilot</strong> (<code>ON</code>) et mode <strong>Live Manuel</strong> (<code>OFF</code>, changements auto gelés).</span><span data-i18n="en">Master switch toggling the console between <strong>Pool / Autopilot</strong> (<code>ON</code>) and <strong>Live Manual</strong> mode (<code>OFF</code>, automatic switches frozen).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">AUTO PRESET</span> <span class="key">NUM 0</span></td>
+          <td><span data-i18n="fr">Bascule automatiquement <strong>uniquement entre CHILL, MEDIUM et NRV</strong> selon l'intensité audio lissée (~2–3 s) avec hystérésis, cooldown anti-clignotement et saut immédiat en <code>NRV</code> sur drop. Cliquer manuellement un preset le passe à <code>OFF</code>.</span><span data-i18n="en">Automatically switches <strong>strictly among CHILL, MEDIUM, and NRV</strong> based on smoothed audio intensity (~2–3s) with hysteresis, anti-flicker cooldown, and immediate <code>NRV</code> jump on drops. Manually clicking any preset turns it <code>OFF</code>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui pink">BADGE PRESET ACTIF</span></td>
+          <td><span data-i18n="fr">Affiche le nom du preset actuellement chargé (ex. <code>CHILL</code>, <code>MEDIUM</code>, <code>NRV</code> ou nom custom).</span><span data-i18n="en">Displays the currently active preset name (e.g. <code>CHILL</code>, <code>MEDIUM</code>, <code>NRV</code>, or custom name).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">PRESET NAME…</span> + <span class="ui pink">SAVE</span></td>
+          <td><span data-i18n="fr">Enregistre l'état complet de la console (tous les calques, pools, couleurs custom, énergie, motion, drops) dans un nouveau preset personnalisé.</span><span data-i18n="en">Saves the full console snapshot (all layers, pools, custom colors, energy, motion, drops) as a new custom preset.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">1 CHILL</span> / <span class="ui">2 MEDIUM</span> / <span class="ui">3 NRV</span> / <span class="ui">4–9</span></td>
+          <td><span data-i18n="fr">Cliquez (ou appuyez sur <span class="key">NUM 1</span>–<span class="key">NUM 9</span>) pour charger instantanément un preset. Affiche son énergie et son multiplicateur (<code>% · X</code>).</span><span data-i18n="en">Click (or press <span class="key">NUM 1</span>–<span class="key">NUM 9</span>) to load a preset instantly. Shows saved energy &amp; multiplier (<code>% · X</code>).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">DISQUETTE</span> / <span class="ui">POUBELLE</span></td>
+          <td><span data-i18n="fr">L'icône <strong>disquette</strong> écrase le preset avec les réglages courants (flash rose de confirmation) ; l'icône <strong>poubelle</strong> supprime le preset.</span><span data-i18n="en">The <strong>floppy icon</strong> overwrites that preset with current settings (pink flash confirmation); the <strong>trash icon</strong> deletes it.</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 id="col3-master"><span>MASTER CONTROLS &amp; MASTER ENERGY</span><span><span class="key">SPACE</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui">SKIP NOW</span> <span class="key">SPACE</span></td>
+          <td><span data-i18n="fr">Force un tirage global immédiat sur tous les calques actifs (fond, symboles, cyber, textures, texte, filtre + burst Auto-FX) et remet les compteurs de beats à zéro. Aussi déclenchable via la barre espace (<span class="key">SPACE</span>).</span><span data-i18n="en">Forces an immediate global roll across all enabled layers (BG, symbols, cyber, textures, text, filter + Auto-FX burst) and resets beat counters. Also triggered via <span class="key">SPACE</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">IDLE CLOCK</span></td>
+          <td><span data-i18n="fr">Maintient l'horloge interne au BPM affiché lorsqu'aucun signal audio n'entre, afin que l'Autopilot continue de vivre pendant un silence.</span><span data-i18n="en">Runs an internal beat clock at the current BPM during silence so Autopilot stays alive without audio input.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">MOTION</span> (slider)</td>
+          <td><span data-i18n="fr">Amplitude globale des animations (<code>0%</code> = statique, <code>100%</code> = nominal, <code>150%</code> = exagéré).</span><span data-i18n="en">Global animation amplitude (<code>0%</code> = still, <code>100%</code> = nominal, <code>150%</code> = amplified).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">DROPS</span> (slider)</td>
+          <td><span data-i18n="fr">Sensibilité de détection des drops audio (<code>0%</code> = rare, <code>100%</code> = très sensible) pour <span class="ui">DROP CUT</span>, Auto-FX et <span class="ui">AUTO PRESET</span>.</span><span data-i18n="en">Audio drop detection sensitivity (<code>0%</code> = strict, <code>100%</code> = very sensitive) for <span class="ui">DROP CUT</span>, Auto-FX, and <span class="ui">AUTO PRESET</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">MASTER ENERGY</span> (slider + %)</td>
+          <td><span data-i18n="fr">Pilote la vitesse globale de l'Autopilot (<code>0%</code> = très lent ×3, <code>50%</code> = nominal ×1, <code>100%</code> = 2× plus rapide) et influence le choix d'animations calmes vs nerveuses. Le bouger manuellement passe <span class="ui">AUTO</span> à <span class="ui">MANUAL</span>.</span><span data-i18n="en">Scales overall Autopilot cadence (<code>0%</code> = slow 3×, <code>50%</code> = nominal 1×, <code>100%</code> = 2× faster) and biases calm vs energetic animations. Dragging manually switches <span class="ui">AUTO</span> to <span class="ui">MANUAL</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui pink">AUTO</span> / <span class="ui">MANUAL</span> + Jauge</td>
+          <td><span data-i18n="fr">En <span class="ui pink">AUTO</span>, <span class="ui">MASTER ENERGY</span> suit en continu la jauge de détection de kicks/énergie affichée juste à droite.</span><span data-i18n="en">When <span class="ui pink">AUTO</span> is active, <span class="ui">MASTER ENERGY</span> continuously tracks the live kick/energy meter displayed on the right.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">AUTO MULT</span> (slider)</td>
+          <td><span data-i18n="fr">Multiplicateur temps réel appliqué au niveau calculé en mode <span class="ui">AUTO ENERGY</span> (<code>0.25X</code> à <code>2.50X</code>). Double-clic = reset <code>1.00X</code>.</span><span data-i18n="en">Live multiplier applied to <span class="ui">AUTO ENERGY</span> tracking (<code>0.25X</code> to <code>2.50X</code>). Double-click resets to <code>1.00X</code>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui pink">PULSE CORRECTION</span> + LED KICK</td>
+          <td><span data-i18n="fr">Placé entre <span class="ui">MASTER ENERGY</span> et <span class="ui">LIVE FX</span>. Quand <span class="ui pink">ON</span> (défaut), verrouille l'effet <code>PULSE</code> sur <strong>tous les calques</strong> (<code>SYMBOLS</code>, <code>CYBER</code>, <code>TEXT</code>, <code>TEXTURES</code>, <code>FILTERS</code>, zoom Grunge) afin qu'il ne se déclenche <strong>que sur un vrai kick basses fréquences détecté</strong> par le détecteur DSP (Spectral Flux sub <code>40–130 Hz</code> + attaque <code>130–250 Hz</code> + ratio de dominance grave + seuil adaptatif). Zéro pulse pendant les breaks mélodiques, voix ou silences ; la LED carrée juste à droite flashe en rose à chaque kick réel détecté. Quand <code>OFF</code>, rétablit le pulse libre sur tous les beats.</span><span data-i18n="en">Placed between <span class="ui">MASTER ENERGY</span> and <span class="ui">LIVE FX</span>. When <span class="ui pink">ON</span> (default), gates the <code>PULSE</code> animation across <strong>all layers</strong> (<code>SYMBOLS</code>, <code>CYBER</code>, <code>TEXT</code>, <code>TEXTURES</code>, <code>FILTERS</code>, Grunge pulse) so it fires <strong>only when a real low-frequency kick is detected</strong> by the DSP Kick Detector (<code>40–130 Hz</code> sub Spectral Flux + <code>130–250 Hz</code> attack + bass dominance ratio + adaptive threshold). Zero pulsing during melodic breaks, vocals, or silence; the square LED next to it flashes pink on each real kick. When <code>OFF</code>, restores free beat-clock pulsing.</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 id="col3-livefx"><span>LIVE FX (MAINTIEN STRICT / STRICT HOLD)</span><span><span class="key">◀</span> <span class="key">▶</span> <span class="key">▲</span> <span class="key">▼</span></span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">PAD / TOUCHE</span><span data-i18n="en">PAD / KEY</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="key">◀</span> <span class="ui">PINK FLASH</span></td>
+          <td><span data-i18n="fr">Maintenir à la souris ou avec <code>Flèche Gauche</code> : flash rose <code>#FF1AAC</code> en calque <code>overlay</code>.</span><span data-i18n="en">Hold with mouse or <code>ArrowLeft</code>: fullscreen pink <code>#FF1AAC</code> <code>overlay</code> flash.</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">▶</span> <span class="ui">WHITE FLASH</span></td>
+          <td><span data-i18n="fr">Maintenir à la souris ou avec <code>Flèche Droite</code> : flash blanc <code>#FFFFFF</code> en calque <code>overlay</code>.</span><span data-i18n="en">Hold with mouse or <code>ArrowRight</code>: fullscreen white <code>#FFFFFF</code> <code>overlay</code> flash.</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">▲</span> <span class="ui">GLITCH</span></td>
+          <td><span data-i18n="fr">Maintenir à la souris ou avec <code>Flèche Haut</code> : cisaillement horizontal net en 8 tranches.</span><span data-i18n="en">Hold with mouse or <code>ArrowUp</code>: crisp 8-slice horizontal shear glitch.</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">▼</span> <span class="ui">INVERT</span></td>
+          <td><span data-i18n="fr">Maintenir à la souris ou avec <code>Flèche Bas</code> : négatif instantané plein cadre (<code>difference</code>).</span><span data-i18n="en">Hold with mouse or <code>ArrowDown</code>: instant fullscreen negative (<code>difference</code>).</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- 5. COLUMN 4 : LIVE PREVIEW & AUDIO / BPM                            -->
+  <!-- =================================================================== -->
+  <section class="doc-sec" id="sec-col4">
+    <span class="sec-num">05</span>
+    <h2><span data-i18n="fr">COLONNE 4 · LIVE PREVIEW &amp; AUDIO / BPM</span><span data-i18n="en">COLUMN 4 · LIVE PREVIEW &amp; AUDIO / BPM</span></h2>
+
+    <h3 id="col4-preview"><span>LIVE PREVIEW</span><span>16:9</span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">CONTRÔLE</span><span data-i18n="en">CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="ui">CANVAS 16:9</span></td>
+          <td><span data-i18n="fr">Moniteur temps réel permanent affichant le rendu exact de la sortie live (tous les calques, filtres, mosaïque mono-calque, FX). Si <code>live.html</code> utilise la webcam, affiche <code>CAM ON LIVE</code> pour éviter tout conflit Windows.</span><span data-i18n="en">Always-on real-time monitor mirroring the exact live output (all layers, filters, per-layer mosaic, FX). Displays <code>CAM ON LIVE</code> when <code>live.html</code> holds the webcam to prevent Windows conflicts.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">ICÔNE POP-OUT ↗</span></td>
+          <td><span data-i18n="fr">Bouton carré en haut à droite de l'aperçu : ouvre ou met au premier plan la fenêtre plein écran <code>live.html</code>. Passe en <span class="ui pink">ROSE</span> tant que <code>live.html</code> est connectée et synchronisée.</span><span data-i18n="en">Square icon in the top-right corner of the preview: opens or focuses the fullscreen <code>live.html</code> window. Turns <span class="ui pink">PINK</span> while <code>live.html</code> is connected and synced.</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 id="col4-audio"><span>AUDIO &amp; BPM</span><span>48 KHZ · PLL</span></h3>
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">BOUTON / CONTRÔLE</span><span data-i18n="en">BUTTON / CONTROL</span></th>
+          <th><span data-i18n="fr">DESCRIPTION</span><span data-i18n="en">DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="group-row"><td colspan="2"><span data-i18n="fr">SOURCES AUDIO (4 MODES)</span><span data-i18n="en">AUDIO SOURCES (4 MODES)</span></td></tr>
+        <tr>
+          <td><span class="ui">MP3</span></td>
+          <td><span data-i18n="fr">Sélectionne le lecteur de fichier audio local. Affiche : <span class="ui">LOAD</span> (choisir un fichier MP3/WAV), <span class="ui">PLAY</span>/<span class="ui">PAUSE</span> et <span class="ui">LOOP</span> (lecture en boucle).</span><span data-i18n="en">Selects the local audio file player. Shows: <span class="ui">LOAD</span> (pick MP3/WAV file), <span class="ui">PLAY</span>/<span class="ui">PAUSE</span>, and <span class="ui">LOOP</span> (continuous loop).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">SOUND CARD</span></td>
+          <td><span data-i18n="fr">Sélectionne une entrée ligne / carte son USB (ex. sortie REC table de mixage 48 kHz sans traitement voix). Affiche le sélecteur d'entrée (<span class="ui">AUTO (USB)</span> privilégie les interfaces externes) et le bouton <span class="ui">START</span>/<span class="ui">STOP</span>.</span><span data-i18n="en">Selects a line input / USB audio interface (e.g. mixer REC out at 48 kHz with voice processing disabled). Shows the input dropdown (<span class="ui">AUTO (USB)</span> prioritizes external interfaces) and <span class="ui">START</span>/<span class="ui">STOP</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">PC MIC</span></td>
+          <td><span data-i18n="fr">Capte directement le <strong>microphone du PC</strong> (micro intégré ou micro d'ambiance sélectionné) via le pipeline DSP complet (VU-mètres, BPM, <code>AUTO ENERGY</code>, <code>AUTO PRESET</code> et <code>PULSE CORRECTION</code>). Traitement voix navigateur désactivé (<code>echoCancellation</code> / <code>noiseSuppression</code> / <code>autoGainControl</code> = <code>false</code>) pour ne jamais étouffer la musique/les kicks, et <strong>zéro larsen absolu</strong> (jamais routé vers les haut-parleurs). Affiche <span class="ui">AUTO (PC MIC)</span> + <span class="ui">START</span>/<span class="ui">STOP</span>.</span><span data-i18n="en">Captures directly from the <strong>PC microphone</strong> (built-in or selected room mic) through the full DSP pipeline (VU meters, BPM, <code>AUTO ENERGY</code>, <code>AUTO PRESET</code>, and <code>PULSE CORRECTION</code>). Browser voice filters are disabled (<code>echoCancellation</code> / <code>noiseSuppression</code> / <code>autoGainControl</code> = <code>false</code>) so music/kicks are never suppressed, with <strong>zero audio feedback</strong> (never routed to speakers). Shows <span class="ui">AUTO (PC MIC)</span> + <span class="ui">START</span>/<span class="ui">STOP</span>.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">PC AUDIO</span></td>
+          <td><span data-i18n="fr">Capture directe de l'audio système Windows (Rekordbox, Spotify, navigateur…). Cliquez sur <span class="ui">START</span>/<span class="ui">STOP</span> puis cochez <em>Partager l'audio du système</em>. Nécessite de lancer la console via <code>START-GOTHAM.bat</code>.</span><span data-i18n="en">Direct Windows system audio loopback (Rekordbox, Spotify, browser…). Click <span class="ui">START</span>/<span class="ui">STOP</span> and check <em>Share system audio</em>. Requires launching via <code>START-GOTHAM.bat</code>.</span></td>
+        </tr>
+
+        <tr class="group-row"><td colspan="2"><span data-i18n="fr">ANALYSE &amp; VU-MÈTRES</span><span data-i18n="en">METERING &amp; GAIN</span></td></tr>
+        <tr>
+          <td><span class="ui">BARRE RMS</span> &amp; <span class="ui">&lt;250</span> / <span class="ui">250-4K</span> / <span class="ui">&gt;4K</span></td>
+          <td><span data-i18n="fr">Niveau global RMS et 3 bandes FFT 1024 en temps réel : graves/kicks (<code>&lt;250 Hz</code>), médiums (<code>250 Hz–4 kHz</code>), aigus (<code>&gt;4 kHz</code>).</span><span data-i18n="en">Global RMS level bar plus real-time 3-band 1024-FFT meters: lows/kicks (<code>&lt;250 Hz</code>), mids (<code>250 Hz–4 kHz</code>), highs (<code>&gt;4 kHz</code>).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">AUTOMATIC GAIN CONTROL</span></td>
+          <td><span data-i18n="fr">Normalisation lente du volume d'entrée (AGC) pour rester calibré même si le DJ baisse ou monte le master, sans écraser la dynamique des kicks et des drops.</span><span data-i18n="en">Slow input gain normalization (AGC) keeping visuals calibrated when DJ levels shift, without compressing kick or drop dynamics.</span></td>
+        </tr>
+
+        <tr class="group-row"><td colspan="2"><span data-i18n="fr">MOTEUR BPM &amp; COMPTEUR DE BEATS</span><span data-i18n="en">BPM ENGINE &amp; BEAT COUNTER</span></td></tr>
+        <tr>
+          <td><span class="ui">LED + BPM + 3 POINTS</span></td>
+          <td><span data-i18n="fr">LED rose clignotant sur chaque beat PLL, tempo détecté (<code>90–180 BPM</code> par flux spectral multi-bandes + autocorrélation + inertie dans les breaks), libellé <code>BPM</code>/<code>TAP</code> et 3 points de confiance de verrouillage.</span><span data-i18n="en">Pink LED flashing on each PLL beat, tracked tempo (<code>90–180 BPM</code> via multi-band spectral flux + comb autocorrelation + break flywheel), <code>BPM</code>/<code>TAP</code> mode label, and 3 lock-confidence dots.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">BEAT 01–64</span> (cliquable)</td>
+          <td><span data-i18n="fr">Compteur de phrase musicale de <code>01</code> à <code>64</code>, 100 % synchrone avec l'Autopilot. Flash en rose sur les débuts de phrases (<code>01</code>, <code>17</code>, <code>33</code>, <code>49</code>). <strong>Cliquer dessus</strong> recale instantanément sur <code>01</code> et réaligne les compteurs.</span><span data-i18n="en">64-beat phrase counter (<code>01</code> to <code>64</code>) locked to Autopilot. Flashes pink on phrase starts (<code>01</code>, <code>17</code>, <code>33</code>, <code>49</code>). <strong>Click</strong> to snap immediately back to <code>01</code> and realign counters.</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">÷2</span> / <span class="ui">×2</span></td>
+          <td><span data-i18n="fr">Divise ou multiplie immédiatement le tempo courant par 2 (correction half-time / double-time).</span><span data-i18n="en">Immediately halves or doubles the current tempo (half-time / double-time correction).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">TAP</span></td>
+          <td><span data-i18n="fr">Tap Tempo manuel : cliquez en rythme pour verrouiller le BPM et la phase (le 1er tap d'une série recale le compteur sur <code>01</code>).</span><span data-i18n="en">Manual Tap Tempo: click on the beat to lock BPM and phase (the first tap of a new sequence resets the counter to <code>01</code>).</span></td>
+        </tr>
+        <tr>
+          <td><span class="ui">AUTO</span> (BPM)</td>
+          <td><span data-i18n="fr">Rétablit la détection automatique du BPM après un passage en mode <span class="ui">TAP</span>.</span><span data-i18n="en">Restores automatic BPM detection after using manual <span class="ui">TAP</span> mode.</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- 6. COMPLETE KEYBOARD SHORTCUTS                                      -->
+  <!-- =================================================================== -->
+  <section class="doc-sec" id="sec-keys">
+    <span class="sec-num">06</span>
+    <h2><span data-i18n="fr">RÉCAPITULATIF COMPLET DES RACCOURCIS CLAVIER</span><span data-i18n="en">COMPLETE KEYBOARD SHORTCUTS</span></h2>
+
+    <p data-i18n="fr">Tous les raccourcis sont automatiquement désactivés lorsque le curseur est dans un champ texte (<code>TEXT…</code>, <code>PRESET NAME…</code>, <code>#HEX</code>) ou un menu déroulant, à l'exception de <span class="key">ESC</span> (fermer / quitter le champ) et <span class="key">ENTER</span> (valider la saisie).</p>
+    <p data-i18n="en">All shortcuts are automatically ignored while focused inside any text field (<code>TEXT…</code>, <code>PRESET NAME…</code>, <code>#HEX</code>) or dropdown, except <span class="key">ESC</span> (close / blur) and <span class="key">ENTER</span> (submit).</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th><span data-i18n="fr">TOUCHE</span><span data-i18n="en">KEY</span></th>
+          <th><span data-i18n="fr">ACTION</span><span data-i18n="en">ACTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><span class="key">A</span> <span class="key">Z</span> <span class="key">E</span> <span class="key">R</span> <span class="key">T</span> <span class="key">Y</span></td><td><span data-i18n="fr">Ouvrir l'onglet correspondant en Colonne 2 (<code>FILTERS</code>, <code>TEXTURES</code>, <code>TEXT</code>, <code>SYMBOLS</code>, <code>CYBER</code>, <code>BG</code> — fixe même après drag &amp; drop)</span><span data-i18n="en">Open the corresponding tab in Column 2 (<code>FILTERS</code>, <code>TEXTURES</code>, <code>TEXT</code>, <code>SYMBOLS</code>, <code>CYBER</code>, <code>BG</code> — stays bound after drag &amp; drop)</span></td></tr>
+        <tr><td><span class="key">1</span> <span class="key">2</span> <span class="key">3</span> <span class="key">4</span> <span class="key">5</span></td><td><span data-i18n="fr">Activer / couper (<code>ON / OFF</code>) les 5 calques mobiles (rangée chiffres AZERTY avec ou sans Shift — fixe par calque)</span><span data-i18n="en">Toggle <code>ON / OFF</code> for the 5 movable layers (top digit row, works on AZERTY with or without Shift — fixed per layer)</span></td></tr>
+        <tr><td><span class="key">6</span></td><td><span data-i18n="fr">Changement instantané de fond (<code>BG</code>, cut sec vers un autre fond coché du pool)</span><span data-i18n="en">Instant background cut (<code>BG</code>, hard cut to another checked pool background)</span></td></tr>
+        <tr><td><span class="key">SPACE</span></td><td><span data-i18n="fr">Déclencher <code>SKIP NOW</code> (tirage global immédiat sur tous les calques actifs + reset compteurs)</span><span data-i18n="en">Trigger <code>SKIP NOW</code> (immediate global roll across all active layers + counter reset)</span></td></tr>
+        <tr><td><span class="key">ENTER</span></td><td><span data-i18n="fr">Basculer <code>AUTOPILOT ON / OFF</code> (Pool vs Live Manuel)</span><span data-i18n="en">Toggle master <code>AUTOPILOT ON / OFF</code> (Pool vs Live Manual)</span></td></tr>
+        <tr><td><span class="key">NUM 1</span> <span class="key">NUM 2</span> <span class="key">NUM 3</span></td><td><span data-i18n="fr">Charger les 3 presets de base : <code>CHILL</code>, <code>MEDIUM</code>, <code>NRV</code></span><span data-i18n="en">Load the 3 base presets: <code>CHILL</code>, <code>MEDIUM</code>, <code>NRV</code></span></td></tr>
+        <tr><td><span class="key">NUM 4</span> … <span class="key">NUM 9</span></td><td><span data-i18n="fr">Charger dans l'ordre vos presets personnalisés enregistrés</span><span data-i18n="en">Load your saved custom user presets in order</span></td></tr>
+        <tr><td><span class="key">NUM 0</span></td><td><span data-i18n="fr">Activer / couper <code>AUTO PRESET</code> (<code>CHILL / MEDIUM / NRV</code> uniquement)</span><span data-i18n="en">Toggle <code>AUTO PRESET</code> (<code>CHILL / MEDIUM / NRV</code> only)</span></td></tr>
+        <tr><td><span class="key">◀</span> <span class="key">▶</span> <span class="key">▲</span> <span class="key">▼</span></td><td><span data-i18n="fr">Maintenir pour les 4 <code>LIVE FX</code> manuels : <code>PINK FLASH</code> (◀), <code>WHITE FLASH</code> (▶), <code>GLITCH</code> (▲), <code>INVERT</code> (▼)</span><span data-i18n="en">Hold for the 4 manual <code>LIVE FX</code>: <code>PINK FLASH</code> (◀), <code>WHITE FLASH</code> (▶), <code>GLITCH</code> (▲), <code>INVERT</code> (▼)</span></td></tr>
+        <tr><td><span class="key">ESC</span></td><td><span data-i18n="fr">Fermer le sélecteur de couleur ou quitter un champ de saisie actif</span><span data-i18n="en">Close the color picker popover or blur the active text input</span></td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const KEY = 'gotham-vj-doc-lang';
+  const btnFr = document.getElementById('btn-fr');
+  const btnEn = document.getElementById('btn-en');
+
+  function setLang(lang) {
+    const clean = lang === 'en' ? 'en' : 'fr';
+    document.body.setAttribute('data-lang', clean);
+    document.documentElement.lang = clean;
+    btnFr.classList.toggle('active', clean === 'fr');
+    btnEn.classList.toggle('active', clean === 'en');
+    try { localStorage.setItem(KEY, clean); } catch (e) {}
+  }
+
+  btnFr.addEventListener('click', function () { setLang('fr'); });
+  btnEn.addEventListener('click', function () { setLang('en'); });
+
+  let saved = 'fr';
+  try { saved = localStorage.getItem(KEY) || 'fr'; } catch (e) {}
+  setLang(saved);
+})();
+</script>
+</body>
+</html>

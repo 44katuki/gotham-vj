@@ -35,13 +35,23 @@
     );
   }
 
+  function isBuiltinMicLabel(label) {
+    if (!label) return false;
+    if (isExternalAudioLabel(label)) return false;
+    return /\b(microphone|mic|internal|integrated|array|realtek|built-?in|intel|amd|high\s*definition)\b/i.test(
+      label,
+    );
+  }
+
   class MicModule extends GVJ.Audio.AudioModule {
-    /** @param {{bpmEngine?: any}} [options] */
+    /** @param {{bpmEngine?: any, preferBuiltinMic?: boolean}} [options] */
     constructor(options) {
       super();
       this.bpmEngine = (options && options.bpmEngine) || new GVJ.Audio.BpmEngine();
+      this.preferBuiltinMic = Boolean(options && options.preferBuiltinMic);
       this.agc = new GVJ.Audio.DynamicAGC();
       this.drumDetector = new GVJ.Audio.DrumDetector();
+      this.kickDetector = new GVJ.Audio.KickDetector();
       this.agcEnabled = true;
 
       /** @type {AudioContext|null} */
@@ -77,13 +87,16 @@
         beat: false,
         clockBeat: false,
         beatE: 0,
+        kick: false,
+        kickStrength: 0,
+        lastKickAt: -1e9,
         bpm: 125,
         beatPhase: 0,
         bpmMode: 'auto',
         bpmConfidence: 0,
         t: 0,
       };
-      this.sourceLabel = 'ENTRÉE AUDIO ARRÊTÉE';
+      this.sourceLabel = 'STOPPED';
       this.lastComputedAt = 0;
     }
 
@@ -100,7 +113,7 @@
      */
     start(deviceId, deviceLabel) {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        this.errorLabel = 'ENTRÉE AUDIO INDISPONIBLE';
+        this.errorLabel = 'AUDIO API UNAVAILABLE';
         this.sourceLabel = this.errorLabel;
         return Promise.reject(new Error(this.errorLabel));
       }
@@ -123,6 +136,15 @@
                 if (this.deviceId) {
                   const byId = inputs.find((d) => d.deviceId === this.deviceId);
                   if (byId && byId.deviceId) return byId.deviceId;
+                }
+                if (this.preferBuiltinMic) {
+                  const builtin = inputs.find((d) => isBuiltinMicLabel(d.label));
+                  if (builtin && builtin.deviceId) return builtin.deviceId;
+                  const def = inputs.find((d) => d.deviceId === 'default' && !isExternalAudioLabel(d.label));
+                  if (def && def.deviceId) return def.deviceId;
+                  const nonExt = inputs.find((d) => !isExternalAudioLabel(d.label));
+                  if (nonExt && nonExt.deviceId) return nonExt.deviceId;
+                  return this.deviceId || null;
                 }
                 const usb = inputs.find((d) => isExternalAudioLabel(d.label));
                 if (usb && usb.deviceId) return usb.deviceId;
@@ -170,18 +192,20 @@
             const track = stream.getAudioTracks()[0];
             this.deviceLabel = (track && track.label) || this.deviceLabel;
             const rateK = Math.round((this.context.sampleRate || TARGET_SAMPLE_RATE) / 1000);
-            this.sourceLabel = ((track && track.label) || 'CARTE SON / TABLE').toUpperCase() + ' · ' + rateK + ' KHZ';
+            const fallbackName = this.preferBuiltinMic ? 'PC MIC' : 'SOUND CARD';
+            this.sourceLabel = ((track && track.label) || fallbackName).toUpperCase() + ' · ' + rateK + ' KHZ';
             this.active = true;
             this.agc.reset();
             this.drumDetector.reset();
+            this.kickDetector.reset();
             this.bpmEngine.reset();
           })
           .catch((error) => {
             this.active = false;
             this.errorLabel =
               error && error.name === 'NotAllowedError'
-                ? 'ACCÈS AUDIO REFUSÉ'
-                : 'AUCUNE ENTRÉE AUDIO DÉTECTÉE';
+                ? 'AUDIO DENIED'
+                : 'NO AUDIO INPUT';
             this.sourceLabel = this.errorLabel;
             throw error;
           });
@@ -193,7 +217,13 @@
       const now = performance.now();
       frame.t = now;
 
-      if (this.lastComputedAt && now - this.lastComputedAt < 10) return frame;
+      if (this.lastComputedAt && now - this.lastComputedAt < 10) {
+        frame.beat = false;
+        frame.clockBeat = false;
+        frame.kick = false;
+        frame.kickStrength = 0;
+        return frame;
+      }
       const dt = this.lastComputedAt ? Math.min(0.1, (now - this.lastComputedAt) / 1000) : 1 / 60;
       this.lastComputedAt = now;
 
@@ -204,12 +234,16 @@
         frame.level = this.smoothLevel.push(0, dt);
         frame.energy = frame.energy + (0 - frame.energy) * Math.min(1, dt * 4);
         const bpmOut = this.bpmEngine.update(null, 0, 0, now, false);
+        const kickOut = this.kickDetector.update(null, 0, 0, now, false);
         const drumOut = this.drumDetector.update(frame, dt, now, false);
         frame.drumScore = drumOut.drumScore;
         frame.vibe = drumOut.vibe;
         frame.beat = bpmOut.beat;
         frame.clockBeat = bpmOut.clockBeat;
         frame.beatE = bpmOut.beatE;
+        frame.kick = kickOut.kick;
+        frame.kickStrength = kickOut.kickStrength;
+        frame.lastKickAt = kickOut.lastKickAt;
         frame.bpm = bpmOut.bpm;
         frame.beatPhase = bpmOut.beatPhase;
         frame.bpmMode = bpmOut.bpmMode;
@@ -233,6 +267,14 @@
         now,
         true,
       );
+      const kickOut = this.kickDetector.update(
+        this.freqData,
+        this.analyser.context.sampleRate,
+        this.analyser.fftSize,
+        now,
+        true,
+        this.agcEnabled ? this.agc.gain : 1,
+      );
       const drumOut = this.drumDetector.update(
         {
           bass: frame.bass,
@@ -251,6 +293,9 @@
       frame.beat = bpmOut.beat;
       frame.clockBeat = bpmOut.clockBeat;
       frame.beatE = bpmOut.beatE;
+      frame.kick = kickOut.kick;
+      frame.kickStrength = kickOut.kickStrength;
+      frame.lastKickAt = kickOut.lastKickAt;
       frame.bpm = bpmOut.bpm;
       frame.beatPhase = bpmOut.beatPhase;
       frame.bpmMode = bpmOut.bpmMode;
@@ -275,10 +320,11 @@
         this.stream = null;
       }
       this.analyser = null;
-      this.sourceLabel = 'ENTRÉE AUDIO ARRÊTÉE';
+      this.sourceLabel = 'STOPPED';
     }
   }
 
   GVJ.Audio.isExternalAudioLabel = isExternalAudioLabel;
+  GVJ.Audio.isBuiltinMicLabel = isBuiltinMicLabel;
   GVJ.Audio.MicModule = MicModule;
 })(window.GVJ = window.GVJ || {});

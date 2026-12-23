@@ -1,15 +1,12 @@
 /**
- * GOTHAM VJ — module audio système (`AUDIO PC`, V2.0).
+ * GOTHAM VJ — PC AUDIO system loopback module (100% offline, Chromium/Edge hardened).
  *
- * Capture l'audio actuellement joué sur le périphérique de sortie actif de Windows
- * (casque, enceintes, etc.) via `navigator.mediaDevices.getDisplayMedia`.
- *
- * - Branche UNIQUEMENT la piste audio sur `AnalyserNode(fftSize = 1024)`
- *   (JAMAIS sur `context.destination` : zéro écho / zéro larsen).
- * - Alimente le même pipeline exact : Graves < 250 Hz, Médiums 250 Hz–4 kHz,
- *   Aigus > 4 kHz, RMS global Float32 0..1, AGC, BPM et DrumDetector.
- * - Gère proprement l'arrêt (`track.onended`) et signale en MAJUSCULES si la
- *   case audio système n'a pas été cochée.
+ * Key Chromium/Edge safeguards:
+ *  - Creates & resumes AudioContext inside the user gesture before awaiting getDisplayMedia.
+ *  - NEVER stops the video track while capturing audio (stopping the video track kills system
+ *    audio immediately in Chromium); all tracks are stopped together only inside `stop()`.
+ *  - Connects ONLY the audio track to `AnalyserNode(fftSize = 1024)` (never `destination`).
+ *  - On `file://` restriction, guides the operator clearly to `START-GOTHAM.BAT`.
  */
 (function (GVJ) {
   'use strict';
@@ -29,6 +26,10 @@
     }
   }
 
+  function isFileProtocol() {
+    return typeof window !== 'undefined' && window.location && window.location.protocol === 'file:';
+  }
+
   class SystemModule extends GVJ.Audio.AudioModule {
     /** @param {{bpmEngine?: any, onEnded?: () => void}} [options] */
     constructor(options) {
@@ -37,6 +38,7 @@
       this.onEnded = (options && options.onEnded) || null;
       this.agc = new GVJ.Audio.DynamicAGC();
       this.drumDetector = new GVJ.Audio.DrumDetector();
+      this.kickDetector = new GVJ.Audio.KickDetector();
       this.agcEnabled = true;
 
       /** @type {AudioContext|null} */
@@ -70,24 +72,45 @@
         beat: false,
         clockBeat: false,
         beatE: 0,
+        kick: false,
+        kickStrength: 0,
+        lastKickAt: -1e9,
         bpm: 125,
         beatPhase: 0,
         bpmMode: 'auto',
         bpmConfidence: 0,
         t: 0,
       };
-      this.sourceLabel = 'AUDIO PC ARRÊTÉ';
+      this.sourceLabel = 'STOPPED';
       this.lastComputedAt = 0;
     }
 
-    /** @returns {boolean} */
     get playing() {
       return this.active && Boolean(this.stream);
     }
 
+    _requestDisplayStream() {
+      const preferred = {
+        video: { displaySurface: 'monitor' },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+        systemAudio: 'include',
+        selfBrowserSurface: 'exclude',
+      };
+      return navigator.mediaDevices.getDisplayMedia(preferred).catch((err) => {
+        if (err && (err.name === 'TypeError' || err.name === 'OverconstrainedError')) {
+          return navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        }
+        throw err;
+      });
+    }
+
     start() {
       if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-        this.errorLabel = 'CAPTURE AUDIO PC INDISPONIBLE';
+        this.errorLabel = isFileProtocol() ? 'USE START-GOTHAM.BAT FOR PC AUDIO' : 'PC AUDIO UNAVAILABLE';
         this.sourceLabel = this.errorLabel;
         return Promise.reject(new Error(this.errorLabel));
       }
@@ -95,29 +118,31 @@
       this.stop();
       this.errorLabel = '';
 
-      return navigator.mediaDevices
-        .getDisplayMedia({
-          video: true,
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false,
-          },
-          systemAudio: 'include',
-        })
+      // Create & resume AudioContext synchronously inside user gesture
+      try {
+        if (!this.context) this.context = createAudioContext48k();
+        if (this.context && this.context.state === 'suspended') {
+          this.context.resume().catch(() => {});
+        }
+      } catch (err) {}
+
+      return this._requestDisplayStream()
         .then((stream) => {
           const audioTracks = stream.getAudioTracks();
-          if (!audioTracks.length) {
+          const liveAudioTracks = audioTracks.filter((t) => !t.readyState || t.readyState === 'live');
+          if (!liveAudioTracks.length) {
             for (const track of stream.getTracks()) track.stop();
-            this.errorLabel = 'COCHER "PARTAGER L\'AUDIO DU SYSTÈME"';
+            this.errorLabel = isFileProtocol()
+              ? 'USE START-GOTHAM.BAT FOR PC AUDIO'
+              : 'CHECK "SHARE SYSTEM AUDIO"';
             this.sourceLabel = this.errorLabel;
             throw new Error(this.errorLabel);
           }
 
+          // Keep the full stream (including video track!) alive until stop()
           this.stream = stream;
-          if (!this.context) {
-            this.context = createAudioContext48k();
-          } else if (this.context.state === 'suspended') {
+          if (!this.context) this.context = createAudioContext48k();
+          if (this.context.state === 'suspended') {
             this.context.resume().catch(() => {});
           }
 
@@ -131,8 +156,8 @@
           this.timeData = new Uint8Array(this.analyser.fftSize);
           this.floatTimeData = new Float32Array(this.analyser.fftSize);
 
-          // Brancher UNIQUEMENT la piste audio sur l'analyseur, JAMAIS sur context.destination (zéro écho).
-          const audioOnly = new MediaStream(audioTracks);
+          // Route ONLY audio tracks into AnalyserNode (never to context.destination)
+          const audioOnly = new MediaStream(liveAudioTracks);
           this.sourceNode = this.context.createMediaStreamSource(audioOnly);
           this.sourceNode.connect(this.analyser);
 
@@ -145,21 +170,29 @@
             t.onended = handleEnd;
           }
 
-          const trackLabel = audioTracks[0] && audioTracks[0].label ? audioTracks[0].label.toUpperCase() : 'AUDIO PC ACTIF';
+          const trackLabel =
+            liveAudioTracks[0] && liveAudioTracks[0].label
+              ? liveAudioTracks[0].label.toUpperCase()
+              : 'PC AUDIO';
           const rateK = Math.round((this.context.sampleRate || TARGET_SAMPLE_RATE) / 1000);
           this.sourceLabel = trackLabel + ' · ' + rateK + ' KHZ';
           this.active = true;
           this.agc.reset();
           this.drumDetector.reset();
+          this.kickDetector.reset();
           this.bpmEngine.reset();
         })
         .catch((error) => {
           this.active = false;
           if (!this.errorLabel) {
-            this.errorLabel =
-              error && error.name === 'NotAllowedError'
-                ? 'CAPTURE AUDIO PC ANNULÉE'
-                : 'COCHER "PARTAGER L\'AUDIO DU SYSTÈME"';
+            if (isFileProtocol() && error && error.name !== 'NotAllowedError') {
+              this.errorLabel = 'USE START-GOTHAM.BAT FOR PC AUDIO';
+            } else {
+              this.errorLabel =
+                error && error.name === 'NotAllowedError'
+                  ? 'PC AUDIO CANCELED'
+                  : 'CHECK "SHARE SYSTEM AUDIO"';
+            }
             this.sourceLabel = this.errorLabel;
           }
           throw error;
@@ -171,7 +204,13 @@
       const now = performance.now();
       frame.t = now;
 
-      if (this.lastComputedAt && now - this.lastComputedAt < 10) return frame;
+      if (this.lastComputedAt && now - this.lastComputedAt < 10) {
+        frame.beat = false;
+        frame.clockBeat = false;
+        frame.kick = false;
+        frame.kickStrength = 0;
+        return frame;
+      }
       const dt = this.lastComputedAt ? Math.min(0.1, (now - this.lastComputedAt) / 1000) : 1 / 60;
       this.lastComputedAt = now;
 
@@ -182,12 +221,16 @@
         frame.level = this.smoothLevel.push(0, dt);
         frame.energy = frame.energy + (0 - frame.energy) * Math.min(1, dt * 4);
         const bpmOut = this.bpmEngine.update(null, 0, 0, now, false);
+        const kickOut = this.kickDetector.update(null, 0, 0, now, false);
         const drumOut = this.drumDetector.update(frame, dt, now, false);
         frame.drumScore = drumOut.drumScore;
         frame.vibe = drumOut.vibe;
         frame.beat = bpmOut.beat;
         frame.clockBeat = bpmOut.clockBeat;
         frame.beatE = bpmOut.beatE;
+        frame.kick = kickOut.kick;
+        frame.kickStrength = kickOut.kickStrength;
+        frame.lastKickAt = kickOut.lastKickAt;
         frame.bpm = bpmOut.bpm;
         frame.beatPhase = bpmOut.beatPhase;
         frame.bpmMode = bpmOut.bpmMode;
@@ -211,6 +254,14 @@
         now,
         true,
       );
+      const kickOut = this.kickDetector.update(
+        this.freqData,
+        this.analyser.context.sampleRate,
+        this.analyser.fftSize,
+        now,
+        true,
+        this.agcEnabled ? this.agc.gain : 1,
+      );
       const drumOut = this.drumDetector.update(
         {
           bass: frame.bass,
@@ -229,6 +280,9 @@
       frame.beat = bpmOut.beat;
       frame.clockBeat = bpmOut.clockBeat;
       frame.beatE = bpmOut.beatE;
+      frame.kick = kickOut.kick;
+      frame.kickStrength = kickOut.kickStrength;
+      frame.lastKickAt = kickOut.lastKickAt;
       frame.bpm = bpmOut.bpm;
       frame.beatPhase = bpmOut.beatPhase;
       frame.bpmMode = bpmOut.bpmMode;
@@ -253,7 +307,7 @@
       }
       this.analyser = null;
       if (!this.errorLabel) {
-        this.sourceLabel = 'AUDIO PC ARRÊTÉ';
+        this.sourceLabel = 'STOPPED';
       }
     }
   }

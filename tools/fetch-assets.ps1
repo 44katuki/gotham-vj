@@ -10,7 +10,7 @@
 
     Options :
       -MaxSeconds <n>  Coupe les vidéos de fond à n secondes (0 = durée d'origine).
-                       Les fichiers d'origine sont archivés dans assets/videos/_originaux/.
+                       Replaced in place once validated (no `_originaux` folder left behind).
       -Offline         Interdit tout téléchargement (scan local uniquement).
 
     Catégories scannées récursivement en local (ordre numérique naturel) :
@@ -306,14 +306,6 @@ function Optimize-Video1080p {
     $elapsed = [int]((Get-Date) - $start).TotalSeconds
 
     if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tmp -PathType Leaf) -and ((Get-Item -LiteralPath $tmp).Length -gt 0)) {
-        if ($trim) {
-            $archiveDir = Join-Path $VideosDir '_originaux'
-            New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null
-            $archivePath = Join-Path $archiveDir $fi.Name
-            if (-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
-                Copy-Item -LiteralPath $Path -Destination $archivePath -Force
-            }
-        }
         $before = $fi.Length
         Move-Item -LiteralPath $tmp -Destination $Path -Force
         $after = (Get-Item -LiteralPath $Path).Length
@@ -430,7 +422,7 @@ if ($script:FFmpegExe) {
     Write-Host '  ffmpeg : absent, vidéos indexées telles quelles (lancer sans -Offline pour l''installer).' -ForegroundColor DarkYellow
 }
 if ($MaxSeconds -gt 0) {
-    Write-Host ('  vidéos : coupées à ' + $MaxSeconds + ' s (originaux dans assets/videos/_originaux/)') -ForegroundColor DarkGray
+    Write-Host ('  videos : max ' + $MaxSeconds + ' s (replaced in place)') -ForegroundColor DarkGray
 }
 Write-Host ''
 

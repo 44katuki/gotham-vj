@@ -95,14 +95,18 @@
      */
     send(msg) {
       if (this.closed) return;
+      this.seq += 1;
+      const envelope = {
+        __gvj: 1,
+        instanceId: this.instanceId,
+        seq: this.seq,
+        from: this.role,
+        at: Date.now(),
+        msg: msg,
+      };
       if (this.channel) {
         try {
-          this.channel.postMessage({
-            __gvj: 1,
-            instanceId: this.instanceId,
-            from: this.role,
-            msg: msg,
-          });
+          this.channel.postMessage(envelope);
         } catch (error) {
           this.channel = null;
           this._setMode('storage');
@@ -111,47 +115,59 @@
       if (msg.type === 'audio') {
         if (this.mode !== 'channel') {
           const now = performance.now();
-          if (now - this.lastAudioWrite >= AUDIO_STORAGE_MS) {
+          const f = msg.f;
+          const forceEvent = Boolean(f && (f.clockBeat || f.kick));
+          if (forceEvent || now - this.lastAudioWrite >= AUDIO_STORAGE_MS) {
             this.lastAudioWrite = now;
-            this._writeStorage(msg);
+            this._writeStorageEnvelope(envelope);
           }
         }
         return;
       }
-      this._writeStorage(msg);
+      // Once BroadcastChannel is confirmed alive, do not duplicate control messages into localStorage
+      if (this.answered && this.mode === 'channel' && this.channel) return;
+      this._writeStorageEnvelope(envelope);
     }
 
-    /** @param {any} msg */
-    _writeStorage(msg) {
-      this.seq += 1;
+    /** @param {any} envelope */
+    _writeStorageEnvelope(envelope) {
       try {
-        window.localStorage.setItem(
-          this.outboxKey,
-          JSON.stringify({
-            instanceId: this.instanceId,
-            seq: this.seq,
-            from: this.role,
-            at: Date.now(),
-            msg: msg,
-          }),
-        );
+        window.localStorage.setItem(this.outboxKey, JSON.stringify(envelope));
       } catch (error) {
         /* quota ou mode privé : le canal reste la seule voie */
       }
+    }
+
+    /** Shared deduplication across BroadcastChannel & localStorage */
+    _acceptEnvelope(envelope) {
+      if (!envelope || !envelope.msg) return false;
+      if (envelope.from === this.role) return false;
+      const senderKey = (envelope.from || '') + ':' + (envelope.instanceId || '0');
+      const seq = typeof envelope.seq === 'number' ? envelope.seq : 0;
+      if (seq > 0) {
+        const last = this.seen[senderKey] || 0;
+        if (seq <= last) return false;
+        this.seen[senderKey] = seq;
+      }
+      return true;
     }
 
     /** @param {MessageEvent} event */
     _onChannel(event) {
       const data = event.data;
       if (!data) return;
-      this.answered = true;
-      if (this.mode !== 'channel') this._setMode('channel');
       if (data.__gvj === 1 && data.msg) {
-        if (data.from === this.role && data.instanceId === this.instanceId) return;
+        if (data.from === this.role) return;
+        this.answered = true;
+        if (this.mode !== 'channel') this._setMode('channel');
+        if (!this._acceptEnvelope(data)) return;
         this._deliver(data.msg, { instanceId: data.instanceId || '', from: data.from || '' });
         return;
       }
-      this._deliver(data, { instanceId: '', from: '' });
+      if (data.from === this.role) return;
+      this.answered = true;
+      if (this.mode !== 'channel') this._setMode('channel');
+      this._deliver(data, { instanceId: '', from: data.from || '' });
     }
 
     /** @param {StorageEvent} event */
@@ -164,10 +180,7 @@
         return;
       }
       if (!envelope || envelope.from === this.role) return;
-      const senderKey = envelope.from + ':' + (envelope.instanceId || '0');
-      const last = this.seen[senderKey] || 0;
-      if (envelope.seq <= last) return;
-      this.seen[senderKey] = envelope.seq;
+      if (!this._acceptEnvelope(envelope)) return;
       this.answered = true;
       this._deliver(envelope.msg, {
         instanceId: envelope.instanceId || '',

@@ -24,6 +24,7 @@
       this.bpmEngine = (!isEl && options && options.bpmEngine) || new GVJ.Audio.BpmEngine();
       this.agc = new GVJ.Audio.DynamicAGC();
       this.drumDetector = new GVJ.Audio.DrumDetector();
+      this.kickDetector = new GVJ.Audio.KickDetector();
       this.agcEnabled = false;
 
       /** @type {HTMLAudioElement|null} */
@@ -54,13 +55,16 @@
         beat: false,
         clockBeat: false,
         beatE: 0,
+        kick: false,
+        kickStrength: 0,
+        lastKickAt: -1e9,
         bpm: 125,
         beatPhase: 0,
         bpmMode: 'auto',
         bpmConfidence: 0,
         t: 0,
       };
-      this.sourceLabel = 'aucun fichier';
+      this.sourceLabel = 'NO FILE';
       this.lastComputedAt = 0;
       this.beatCount = 0;
     }
@@ -113,6 +117,7 @@
         this.sourceLabel = file.name;
         this.agc.reset();
         this.drumDetector.reset();
+        this.kickDetector.reset();
         this.bpmEngine.reset();
         if (this.context.state === 'suspended') this.context.resume();
         return this.audio.play().catch(() => {
@@ -152,7 +157,13 @@
       const now = performance.now();
       frame.t = now;
 
-      if (this.lastComputedAt && now - this.lastComputedAt < 10) return frame;
+      if (this.lastComputedAt && now - this.lastComputedAt < 10) {
+        frame.beat = false;
+        frame.clockBeat = false;
+        frame.kick = false;
+        frame.kickStrength = 0;
+        return frame;
+      }
       const dt = this.lastComputedAt ? Math.min(0.1, (now - this.lastComputedAt) / 1000) : 1 / 60;
       this.lastComputedAt = now;
 
@@ -164,12 +175,16 @@
         frame.level = this.smoothLevel.push(0, dt);
         frame.energy = frame.energy + (0 - frame.energy) * Math.min(1, dt * 4);
         const bpmOut = this.bpmEngine.update(null, 0, 0, now, false);
+        const kickOut = this.kickDetector.update(null, 0, 0, now, false);
         const drumOut = this.drumDetector.update(frame, dt, now, false);
         frame.drumScore = drumOut.drumScore;
         frame.vibe = drumOut.vibe;
         frame.beat = bpmOut.beat;
         frame.clockBeat = bpmOut.clockBeat;
         frame.beatE = bpmOut.beatE;
+        frame.kick = kickOut.kick;
+        frame.kickStrength = kickOut.kickStrength;
+        frame.lastKickAt = kickOut.lastKickAt;
         frame.bpm = bpmOut.bpm;
         frame.beatPhase = bpmOut.beatPhase;
         frame.bpmMode = bpmOut.bpmMode;
@@ -193,6 +208,14 @@
         now,
         true,
       );
+      const kickOut = this.kickDetector.update(
+        this.freqData,
+        this.analyser.context.sampleRate,
+        this.analyser.fftSize,
+        now,
+        true,
+        this.agcEnabled ? this.agc.gain : 1,
+      );
       const drumOut = this.drumDetector.update(
         {
           bass: frame.bass,
@@ -211,6 +234,9 @@
       frame.beat = bpmOut.beat;
       frame.clockBeat = bpmOut.clockBeat;
       frame.beatE = bpmOut.beatE;
+      frame.kick = kickOut.kick;
+      frame.kickStrength = kickOut.kickStrength;
+      frame.lastKickAt = kickOut.lastKickAt;
       frame.bpm = bpmOut.bpm;
       frame.beatPhase = bpmOut.beatPhase;
       frame.bpmMode = bpmOut.bpmMode;

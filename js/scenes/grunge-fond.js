@@ -51,7 +51,12 @@
       update(dt, audio, state, time) {
         t = time;
         const a = GVJ.Scenes.audioFor(audio, time);
-        if (a.beat) beatKick = 1;
+        const pulseCorr = !(state && state.general && state.general.pulseCorrection === false);
+        if (pulseCorr) {
+          if (audio && !audio.synthetic && audio.kick) beatKick = 1;
+        } else if (a.beat) {
+          beatKick = 1;
+        }
         beatKick *= Math.exp(-dt * 7);
       },
       draw(ctx, state) {

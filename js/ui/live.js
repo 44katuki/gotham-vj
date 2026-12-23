@@ -13,16 +13,21 @@
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d', { alpha: false });
   const camBtn = document.getElementById('live-cam-btn');
-  const AUDIO_TIMEOUT_MS = 650;
+  const AUDIO_TIMEOUT_MS = 1200;
   const HEARTBEAT_MS = 2000;
+  const CONTROLLER_FAILOVER_MS = 2500;
 
   let state = GVJ.loadPersisted() || GVJ.defaultState();
   let lastVersion = state.v;
-  let lastControllerId = '';
+  let activeControllerId = '';
+  let activeControllerAt = 0;
   let width = 0;
   let height = 0;
   let dpr = 1;
   let pendingBeat = false;
+  let pendingKick = false;
+  let pendingKickStrength = 0;
+  let lastKickAt = -1e9;
   let failureAt = 0;
   let wakeLock = null;
 
@@ -58,6 +63,9 @@
     beat: false,
     clockBeat: false,
     beatE: 0,
+    kick: false,
+    kickStrength: 0,
+    lastKickAt: -1e9,
     bpm: 125,
     beatPhase: 0,
     t: 0,
@@ -67,7 +75,9 @@
 
   if (GVJ.VideoFond) {
     GVJ.VideoFond.onEnded((fondId) => {
-      bus.send({ type: 'video-ended', id: fondId });
+      if (state.layers && state.layers.fond && state.layers.fond.active === fondId) {
+        bus.send({ type: 'video-ended', id: fondId });
+      }
     });
   }
 
@@ -118,6 +128,8 @@
   function nextAudio(dt, now) {
     if (now - received.at > AUDIO_TIMEOUT_MS) {
       pendingBeat = false;
+      pendingKick = false;
+      pendingKickStrength = 0;
       return null;
     }
     const k = Math.min(1, 1 - Math.exp((-dt * 1000) / 14));
@@ -131,19 +143,43 @@
     liveAudio.beat = pendingBeat;
     liveAudio.clockBeat = pendingBeat;
     liveAudio.beatE = received.beatE;
+    liveAudio.kick = pendingKick;
+    liveAudio.kickStrength = pendingKick ? pendingKickStrength : 0;
+    liveAudio.lastKickAt = lastKickAt;
     liveAudio.bpm = received.bpm;
     liveAudio.beatPhase = received.beatPhase;
     liveAudio.t = received.t;
     pendingBeat = false;
+    pendingKick = false;
+    pendingKickStrength = 0;
     return liveAudio;
   }
 
   function handleMessage(msg, meta) {
+    if (meta && meta.from && meta.from !== 'controller') return;
     const senderId = (meta && meta.instanceId) || '';
+    const now = performance.now();
+
     if (msg.type === 'probe' || msg.type === 'hello') {
-      bus.send({ type: 'hello' });
+      if (meta && meta.from === 'controller') {
+        bus.send({ type: 'hello' });
+      }
       return;
     }
+
+    // Lock to a single active controller to prevent ping-pong if two controller tabs are open
+    if (senderId) {
+      if (activeControllerId && senderId !== activeControllerId) {
+        if (now - activeControllerAt <= CONTROLLER_FAILOVER_MS) return;
+        activeControllerId = senderId;
+        activeControllerAt = now;
+        lastVersion = 0;
+      } else {
+        activeControllerId = senderId;
+        activeControllerAt = now;
+      }
+    }
+
     if (msg.type === 'reload-assets') {
       assets.reload().then(() => {
         renderer.clearCaches();
@@ -153,9 +189,7 @@
     }
     if (msg.type === 'patch') {
       const version = typeof msg.v === 'number' ? msg.v : 0;
-      const newController = Boolean(senderId && lastControllerId && senderId !== lastControllerId);
-      if (!newController && version <= lastVersion) return;
-      if (senderId) lastControllerId = senderId;
+      if (version <= lastVersion) return;
       lastVersion = version;
       state.v = version;
       GVJ.applyPatch(state, msg.patch);
@@ -163,9 +197,7 @@
     }
     if (msg.type === 'snapshot') {
       const snapshot = GVJ.sanitize(msg.state);
-      const newController = Boolean(senderId && lastControllerId && senderId !== lastControllerId);
-      if (!newController && snapshot.v < lastVersion) return;
-      if (senderId) lastControllerId = senderId;
+      if (snapshot.v <= lastVersion) return;
       state = snapshot;
       lastVersion = state.v;
       return;
@@ -184,8 +216,13 @@
       received.bpm = frame.bpm || 125;
       received.beatPhase = frame.beatPhase || 0;
       received.t = frame.t || 0;
-      received.at = performance.now();
-      if (frame.beat || frame.clockBeat) pendingBeat = true;
+      received.at = now;
+      if (frame.clockBeat) pendingBeat = true;
+      if (frame.kick) {
+        pendingKick = true;
+        pendingKickStrength = typeof frame.kickStrength === 'number' ? frame.kickStrength : 0.7;
+        lastKickAt = now;
+      }
     }
   }
 
@@ -209,7 +246,7 @@
 
     const slam = renderer.getZoomSlamTransform();
     const zoom = 1 + slam.zoom;
-    const rad = (slam.angleDeg * Math.PI) / 180;
+    const activeFond = state.layers && state.layers.fond ? state.layers.fond.active : null;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
@@ -219,14 +256,15 @@
     ctx.fillRect(0, 0, width, height);
 
     ctx.save();
-    if (zoom !== 1 || rad !== 0) {
+    if (zoom !== 1) {
       ctx.translate(width / 2, height / 2);
-      if (rad !== 0) ctx.rotate(rad);
       ctx.scale(zoom, zoom);
       ctx.translate(-width / 2, -height / 2);
     }
 
-    manager.draw(ctx, state);
+    if (activeFond) {
+      renderer.drawBackground(ctx, state, width, height, (bgCtx) => manager.draw(bgCtx, state));
+    }
     renderer.drawOrderedLayers(ctx, canvas, state, width, height, now, energyFactor);
     ctx.restore();
 
@@ -238,9 +276,11 @@
   function frame(dt, now) {
     try {
       const audio = nextAudio(dt, now);
-      const activeFond = (state.layers && state.layers.fond && state.layers.fond.active) || 'grunge:rose';
-      manager.setScene(activeFond);
-      manager.update(dt, audio, state, now / 1000);
+      const activeFond = state.layers && state.layers.fond ? state.layers.fond.active : null;
+      if (activeFond) {
+        manager.setScene(activeFond);
+        manager.update(dt, audio, state, now / 1000);
+      }
       syncCameraPermissionButton();
       renderer.updateReactions(state, audio, dt, now);
       flash.update(now);
@@ -260,6 +300,9 @@
   });
 
   window.addEventListener('resize', resize);
+  window.addEventListener('beforeunload', () => {
+    if (GVJ.CameraPool) GVJ.CameraPool.release('unload');
+  });
   resize();
 
   manager.setScene((state.layers && state.layers.fond && state.layers.fond.active) || 'grunge:rose');

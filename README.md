@@ -1,65 +1,40 @@
-# GOTHAM VJ — V2.0 (100 % AUTOPILOT)
+# GOTHAM VJ — V3.0
 
-LOGICIEL DE VJ **100 % AUTOPILOT** POUR LES SOIRÉES GOTHAM : ARCHITECTURE 3 COLONNES FIXES (`100VH`), ZÉRO GLOW, 100 % MAJUSCULES, CAPTURE AUDIO CARTE SON USB / TABLE DE MIXAGE **PCM STÉRÉO 48 KHZ · FFT 1024**, ET SORTIE LIVE PLEIN ÉCRAN 60 FPS DANS `live.html`.
+100% local, offline, autopilot VJ console built for GOTHAM nights. Connect an audio source, send the fullscreen live output to your projector or second screen, and let the autopilot drive audio-reactive visuals automatically.
 
-**100 % LOCAL, STATIQUE, HORS-LIGNE ET GRATUIT (0 €)** : ZÉRO BUILD, ZÉRO SERVEUR, ZÉRO MODULE ES, ZÉRO `fetch()` LOCAL, ZÉRO DÉPENDANCE EXTERNE. FONCTIONNE EN DOUBLE-CLIQUANT **`index.html`** DANS CHROME OU EDGE SOUS WINDOWS (`file://`).
+## Quick Start
 
-*(La V1.0.0 est archivée intacte sur la branche Git `archive/v1.0.0`. `controller.html` redirige automatiquement vers `index.html`.)*
+1. Double-click **`START-GOTHAM.bat`** to launch the console in your browser (or open **`index.html`** directly).
+2. Click the pop-out button in the top-right corner of **Live Preview** to open the fullscreen output window (`live.html`), move it to your second screen (`Win + Shift + →`), and press **`F11`**.
+3. In **Audio & BPM** (right column), pick your audio source (**`MP3`**, **`SOUND CARD`**, **`PC MIC`**, or **`PC AUDIO`**) and press **`START`** (or **`PLAY`**).
+4. Choose a preset (**`CHILL`**, **`MEDIUM`**, **`NRV`**, **`SUBWAY`**) or enable **`AUTO PRESET`** and **`AUTO`** energy, and let the autopilot run the show.
 
----
+> For a complete button-by-button reference (EN / FR), open **`DOCUMENTATION.html`**.
 
-## 1. DÉMARRAGE RAPIDE
+## Interface Overview
 
-1. DOUBLE-CLIQUER **`index.html`**.
-2. CLIQUER LE BOUTON POP-OUT **`LIVE OFF`** SUR LE COIN SUPÉRIEUR DROIT DE LA PRÉVISUALISATION (OU TOUCHE **`L`**) POUR OUVRIR `live.html`, PUIS **WINDOWS + MAJ + →** ET **F11** SUR L'ÉCRAN 2.
-3. DANS LA COLONNE DROITE (BLOC **AUDIO & BPM**) :
-   - CHOISIR VOTRE **CARTE SON USB / TABLE** (PCM 48 KHZ STÉRÉO, ZÉRO LARSEN) ET CLIQUER **ACTIVER**, OU PASSER EN MODE **FICHIER** (MP3 / WAV) POUR TESTER.
-4. PILOTER LA SOIRÉE AVEC :
-   - LE **SLIDER MAÎTRE ÉNERGIE** (`0 % CALME ↔ 100 % ÉNERGIQUE`) + **`AUTO ÉNERGIE : ON / OFF`** (`CHILL / GROOVE / KICKS`) ;
-   - LES **PRESETS D'AUTOPILOTAGE** (`WARM UP`, `CLUB`, `PEAK TIME` + VOS PRESETS COMPLETS) DANS LA VUE GÉNÉRALE ;
-   - LES **6 CALQUES FIXES** À GAUCHE (CLIC = OUVRIR LES OPTIONS + POOL COCHABLE, `×` = REVENIR AUX PRESETS, DRAG & DROP = RÉORDONNER).
+The console is organized into 4 columns:
 
----
+- **Column 1 — Layers:** The 6 visual layers stacked from top to bottom (**`FILTERS`**, **`TEXTURES`**, **`TEXT`**, **`SYMBOLS`**, **`CYBER`**, **`BG`**). Click a layer to edit its pool, toggle it on/off, or drag and drop layers to change their order.
+- **Column 2 — Layer Options:** Configure the selected layer's autopilot rhythm, colors, animations, layouts, and selectable media pools (plus saved DJ/event names in **`TEXT`**).
+- **Column 3 — Autopilot, Presets & Live FX:** Load or save full autopilot presets, toggle **`AUTO PRESET`**, adjust **`MASTER ENERGY`** (or let **`AUTO`** track the track intensity), enable **`PULSE CORRECTION`** so pulses trigger only on real kicks, hit **`SKIP NOW`** to refresh all layers immediately, or hold **`LIVE FX`** buttons for instant accents.
+- **Column 4 — Live Preview, Audio & BPM:** Real-time preview and pop-out trigger for `live.html`, 4 audio inputs (`MP3`, `SOUND CARD`, `PC MIC`, `PC AUDIO`), automatic gain control (**`AGC`**), live level meters, and automatic/tap **`BPM`** with beat counter.
 
-## 2. ARCHITECTURE 3 COLONNES (`100VH`, ZÉRO SCROLL GLOBAL)
+## Keyboard Shortcuts
 
-- **COLONNE GAUCHE (`230 PX`) — 6 CALQUES FIXES DU HAUT VERS LE BAS** :
-  1. **`FILTRES`** (`A`) : Rack 9 FX Pads (Numpad `1–9`, flashs en `overlay` Photoshop) + Pool filtres cochables incluant **`MOSAÏQUE 1 / 2 / 3`** (pixelisation carrée 100 % brute sans anticrénelage, `imageSmoothingEnabled = false`).
-  2. **`TEXTURES`** (`Z`) : 8 textures grunge `assets/overlay/` optimisées 2K max (`cover × 1.18`, défaut `20 %` `SUPERPOS.`, `FIXE / PULSE / FLIP BEAT / DÉRIVE / GLITCH`).
-  3. **`TEXTE`** (`E`) : style `PLEIN`, étirement `1.8×` fixe, centré en vue `1`, grilles **`1 / 4 / 6 / 9`**, liste sauvegardée de DJs/Textes (`Entrée` ajoute & affiche, poubelle supprime), zéro rotation, zéro opacité.
-  4. **`SYMBOLES`** (`R`) : pool cochable, grilles **`1 / 4 / 6 / 9`** (centré en vue `1`), échelle `0.70 → 1.30`, rotation animable, fusion `NORMAL / INVERT / SUPERPOS. / PRODUIT`.
-  5. **`CYBER`** (`T`) : Cyber + Graff réunis, toujours seul et débordant (`1.15 → 2.60`), fusion `NORMAL / INVERT / SUPERPOS.`.
-  6. **`FOND`** *(verrouillé tout en bas, toujours `CUT 0 MS`)* : grille unifiée des **8 couleurs GRUNGE** (base noire + `overlay`), **`CAMÉRA`** (anti-conflit Windows, label matching, zéro cadre rose) et **2 VIDÉOS PRÉCHARGÉES** (`SUBWAY` = `assets/videos/subway_surfers.mp4`, `SLIME` = `assets/videos/slime.mp4`, figées en fin de vidéo + switch immédiat au prochain beat).
-- **COLONNE DU MILIEU (`1FR`)** :
-  - **VUE GÉNÉRALE AUTOPILOT & PRESETS** (par défaut ou clic `×`) : enregistrement/chargement/`MÀJ`/suppression de presets complets (incluant slider Énergie & `AUTO ÉNERGIE`), `SKIP MAINTENANT`, `AMPLITUDE ANIMATIONS`, `SENSIBILITÉ AUX DROPS`, `HORLOGE AUTONOME SI SILENCE`, `APERÇU CAM DOUBLE FLUX`.
-  - **VUE CALQUE** : encadré dédié `AUTOPILOT DU CALQUE` en haut + options strictes et pool cochable en dessous.
-- **COLONNE DROITE (`340 PX`)** :
-  1. **APERÇU LIVE 16:9** + bouton pop-out **`LIVE ON / OFF [L]`** + `APERÇU ON / OFF`.
-  2. **SLIDER MAÎTRE ÉNERGIE (`0 % CALME ↔ 100 % ÉNERGIQUE`)** + **`AUTO ÉNERGIE`** + `CHILL / GROOVE / KICKS` + barre `DRUMS`.
-  3. **AUDIO & BPM** : `CARTE SON / TABLE` (PCM stéréo 48 kHz · FFT 1024 · `< 250 HZ` / `250–4 KHZ` / `> 4 KHZ` + RMS global) / `FICHIER`, `GAIN AUTO (AGC)`, BPM (`÷2`, `×2`, `TAP [M]`, `AUTO`).
-
----
-
-## 3. RACCOURCIS CLAVIER (AZERTY + PAVÉ NUMÉRIQUE)
-
-| TOUCHE | ACTION |
+| Key | Action |
 | --- | --- |
-| `L` | OUVRIR / RAMENER LA FENÊTRE **LIVE** (`live.html`) |
-| `NUM 1` … `NUM 9` (MAINTENIR) | 9 FX PADS EN DIRECT (FLASHS ROSE / BLANC / NOIR EN `OVERLAY`) |
-| `A Z E R T` | ACTIVER / COUPER LES 5 CALQUES MOBILES (DE HAUT EN BAS) |
-| `ESPACE` | PLAY / PAUSE (MODE FICHIER) |
-| `M` | TAP TEMPO |
-| `ÉCHAP` | QUITTER UN CHAMP OU FERMER L'ONGLET CENTRAL (`×`) |
+| `A Z E R T Y` | Open layer tab in Column 2 (`FILTERS` / `TEXTURES` / `TEXT` / `SYMBOLS` / `CYBER` / `BG`) |
+| `1 2 3 4 5` | Toggle `FILTERS` / `TEXTURES` / `TEXT` / `SYMBOLS` / `CYBER` on or off |
+| `6` | Instant background cut (next background in pool) |
+| `Space` | `SKIP NOW` (refresh all active layers immediately) |
+| `Numpad 1–3` | Load `CHILL` / `MEDIUM` / `NRV` |
+| `Numpad 4–9` | Load custom presets (`SUBWAY` and saved presets) |
+| `Numpad 0` | Toggle `AUTO PRESET` |
+| `◀ ▶ ▲ ▼` (hold) | Hold `LIVE FX`: `PINK FLASH` / `WHITE FLASH` / `GLITCH` / `INVERT` |
+| `Esc` | Close color picker or exit text input |
 
----
+## Adding Media Assets
 
-## 4. INDEXER & OPTIMISER LES ASSETS (`tools/fetch-assets.ps1`)
-
-1. DÉPOSER VOS FICHIERS DANS `assets/symboles/`, `assets/cyber/`, `assets/graff/`, `assets/overlay/`, `assets/textures/`, `assets/videos/` (`subway_surfers.mp4`, `slime.mp4`) ET `assets/polices/`.
-2. CLIC DROIT SUR **`tools/fetch-assets.ps1` → « EXÉCUTER AVEC POWERSHELL »** :
-   - REDIMENSIONNE AUTOMATIQUEMENT LES OVERLAYS `assets/overlay/` EN **2K MAX (`2048 PX`)** ;
-   - CHERCHE `ffmpeg` (PATH, `tools/bin/ffmpeg`, SCOOP / CHOCOLATEY / WINGET) ET TÉLÉCHARGE UN BUILD PORTABLE DANS `tools/bin/ffmpeg` S'IL EST ABSENT, SANS DROIT ADMIN ;
-   - COMPRESSE `assets/videos/` EN **1080P H.264** (`CRF 30`, SANS PISTE AUDIO, `+FASTSTART`), LES FICHIERS DÉJÀ TRAITÉS SONT RECONNUS ET IGNORÉS ;
-   - RÉGÉNÈRE `assets/manifest.json`, `assets/manifest.js` ET `assets/masks.js`.
-
-   OPTION **`-MaxSeconds 120`** : COUPE LES FONDS À 2 MINUTES (ORIGINAUX ARCHIVÉS DANS `assets/videos/_originaux/`). OPTION **`-Offline`** : AUCUN TÉLÉCHARGEMENT.
+1. Drop your files into the matching folders inside `assets/` (`symboles`, `cyber`, `graff`, `overlay`, `textures`, `videos`, `polices`).
+2. Right-click **`tools/fetch-assets.ps1`** → **Run with PowerShell** to optimize and index your library automatically.

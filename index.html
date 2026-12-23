@@ -1,13 +1,19 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GOTHAM VJ · V2.0</title>
+<title>GOTHAM VJ</title>
 <style>
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Light.otf') format('opentype'); font-weight: 300; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Book.otf') format('opentype'); font-weight: 400; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Medium.otf') format('opentype'); font-weight: 500; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Bold.otf') format('opentype'); font-weight: 700; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Gotham'; src: url('assets/polices/Gotham-Black.otf') format('opentype'); font-weight: 900; font-style: normal; font-display: swap; }
   :root {
     --bg: #141414;
     --panel: #1B1B1B;
+    --center-panel: #2A2A2A;
     --ctrl: #242424;
     --hover: #2F2F2F;
     --line: #2E2E2E;
@@ -28,56 +34,58 @@
     flex-direction: column;
   }
 
-  /* Barre haute minimale (sans DJ EN COURS, sans Maîtres, sans Autopilote ON/OFF) */
-  header {
+  /* Compact brand header inside Column 1 */
+  .brand-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 7px 12px;
+    gap: 8px;
+    padding: 8px 10px;
     border-bottom: 1px solid var(--line);
-    background: var(--panel);
+    background: var(--bg);
     flex: 0 0 auto;
   }
-  .brand-row { display: flex; align-items: center; gap: 8px; }
-  .mark { font-size: 15px; font-weight: 900; letter-spacing: 0.2em; white-space: nowrap; }
+  .brand-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .brand-logo {
+    height: 21px;
+    width: auto;
+    object-fit: contain;
+    filter: invert(1);
+    display: block;
+    flex: 0 0 auto;
+  }
+  .mark { font-size: 13px; font-weight: 900; letter-spacing: 0.18em; white-space: nowrap; }
   .mark span { color: var(--pink); }
   .ver-badge {
     font-size: 9px;
     font-weight: 800;
     letter-spacing: 0.14em;
-    padding: 3px 7px;
+    padding: 3px 6px;
     background: var(--pink);
     color: var(--bg);
+    flex: 0 0 auto;
   }
-  .mode-pill {
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    padding: 3px 7px;
-    background: var(--ctrl);
-    border: 1px solid var(--line);
-    color: var(--muted);
-  }
-  .sync-pill {
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    padding: 4px 8px;
-    background: var(--ctrl);
-    border: 1px solid var(--line);
-    color: var(--muted);
-  }
-  .sync-pill.ok { background: var(--pink); border-color: var(--pink); color: var(--bg); }
 
-  /* Architecture 3 colonnes fixes (100vh, zéro scroll global) */
+  /* Subtle dark scrollbar fallback for ultra-short viewports */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--line); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  /* 4 fixed columns (100vh, zero global scroll; Col 2 right edge at exact 50vw) */
   main {
     flex: 1 1 auto;
+    height: 100vh;
     min-height: 0;
     display: grid;
-    grid-template-columns: 230px minmax(0, 1fr) 340px;
-    gap: 8px;
-    padding: 8px;
+    grid-template-columns: 240px calc(50% - 249px) minmax(0, 1fr) 346px;
+    gap: 6px;
+    padding: 6px;
     overflow: hidden;
   }
   .col {
@@ -89,6 +97,9 @@
     flex-direction: column;
     overflow: hidden;
   }
+  .col.center {
+    background: var(--center-panel);
+  }
 
   /* Contrôles plats universels */
   button {
@@ -99,7 +110,7 @@
     color: var(--text);
     background: var(--ctrl);
     border: 1px solid var(--line);
-    padding: 6px 9px;
+    padding: 5px 8px;
     cursor: pointer;
     line-height: 1.1;
   }
@@ -110,15 +121,28 @@
   button.btn-pink:hover { background: var(--text); border-color: var(--text); color: var(--bg); }
   button.btn-wide-pink {
     width: 100%;
-    padding: 9px 10px;
+    padding: 7px 9px;
     background: var(--ctrl);
     border: 1px solid var(--pink);
     color: var(--text);
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.12em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
   }
   button.btn-wide-pink:hover { background: var(--pink); color: var(--bg); }
+  .skip-kbd {
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    padding: 1px 5px;
+    border: 1px solid currentColor;
+    opacity: 0.78;
+    line-height: 1.2;
+  }
 
   select {
     font: inherit;
@@ -149,7 +173,7 @@
   .text-input:focus { outline: none; border-color: var(--pink); }
 
   /* Sliders plats */
-  .slider { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; }
+  .slider { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 0; }
   .slider-head {
     display: flex;
     justify-content: space-between;
@@ -163,7 +187,7 @@
     -webkit-appearance: none;
     appearance: none;
     width: 100%;
-    height: 6px;
+    height: 5px;
     background: var(--bg);
     border: 1px solid var(--line);
     margin: 0;
@@ -171,42 +195,46 @@
   }
   input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 10px;
-    height: 16px;
+    width: 9px;
+    height: 14px;
     background: var(--pink);
     border: 1px solid var(--text);
     cursor: pointer;
   }
 
   /* Utilitaires grilles & lignes */
-  .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
-  .row.tight { gap: 4px; }
+  .row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .row.tight { gap: 3px; }
   .row.nowrap { flex-wrap: nowrap; }
-  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
-  .btn-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-  .btn-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-  .btn-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  .btn-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .btn-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+  .btn-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+  .btn-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+  .btn-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; }
+  .btn-grid-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
   .field-label {
-    font-size: 9px;
+    font-size: 8px;
     font-weight: 800;
     letter-spacing: 0.12em;
     color: var(--muted);
-    margin: 9px 0 4px;
+    margin: 5px 0 3px;
   }
   .hint { color: var(--muted); font-size: 9px; line-height: 1.45; margin: 7px 0 0; }
   .empty { color: var(--muted); font-size: 10px; margin: 4px 0; }
   .hidden { display: none !important; }
 
-  /* 1. COLONNE GAUCHE : 6 CALQUES FIXES (230 px, toute la hauteur) */
+  /* 1. COLUMN 1: 6 FIXED LAYERS WITH BLURRED VISUAL BACKGROUNDS */
   .left-rail {
+    flex: 1 1 auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    height: 100%;
     padding: 6px;
     gap: 6px;
   }
   .rail-tab {
+    position: relative;
+    overflow: hidden;
     flex: 1 1 0;
     min-height: 0;
     display: flex;
@@ -218,24 +246,80 @@
     cursor: pointer;
     user-select: none;
   }
-  .rail-tab:hover { background: var(--ctrl); border-color: var(--muted); }
-  .rail-tab.open { background: var(--ctrl); border-color: var(--pink); border-left: 4px solid var(--pink); }
-  .rail-tab.off { opacity: 0.5; }
+  .rail-tab:hover { border-color: var(--muted); }
+  .rail-tab.open { border: 2px solid var(--pink); padding: 7px; }
+  .rail-tab.off { opacity: 0.52; }
   .rail-tab.locked-bottom { border-top: 2px solid var(--pink); }
+  .rail-tab.open.locked-bottom { border: 2px solid var(--pink); }
   .rail-tab.dragging { opacity: 0.35; }
   .rail-tab.drag-over { border-top: 3px solid var(--pink); }
-  .rail-top { display: flex; align-items: center; gap: 5px; }
+
+  .layer-card-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .layer-card-bg img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+  .layer-card-bg.bg-filtres svg { width: 100%; height: 100%; display: block; opacity: 0.42; pointer-events: none; }
+  .layer-card-bg.bg-textures img { filter: blur(2.5px); opacity: 0.30; }
+  .layer-card-bg.bg-symboles img { width: auto; height: 115%; object-fit: contain; filter: invert(1); opacity: 0.28; }
+  .layer-card-bg.bg-cyber img { transform: scale(1.35); filter: invert(1) blur(2px); opacity: 0.25; }
+  .layer-card-bg.bg-fond img { filter: grayscale(1) contrast(120%) blur(2px); opacity: 0.34; }
+  .layer-card-bg-text {
+    font-family: "Gotham", "Helvetica Neue", Arial, sans-serif;
+    font-size: 38px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--text);
+    transform: scaleY(1.8);
+    filter: blur(2px);
+    opacity: 0.22;
+    pointer-events: none;
+  }
+  .layer-card-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: rgba(20, 20, 20, 0.58);
+    pointer-events: none;
+  }
+
+  .rail-top {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
   .rail-key {
     font-size: 9px;
-    font-weight: 800;
+    font-weight: 900;
     padding: 2px 5px;
-    background: var(--panel);
+    background: var(--bg);
     border: 1px solid var(--line);
-    color: var(--muted);
+    color: var(--text);
     flex: 0 0 auto;
   }
-  .rail-tab.open .rail-key { background: var(--pink); border-color: var(--pink); color: var(--bg); }
-  .rail-key.locked { font-size: 8px; color: var(--pink); border-color: var(--pink); }
+  .rail-key-digit {
+    color: var(--muted);
+    background: var(--panel);
+  }
+  .rail-tab.open .rail-key:not(.rail-key-digit) { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .rail-key.locked { color: var(--pink); border-color: var(--pink); }
+  .rail-tab.open .rail-key.locked { background: var(--pink); border-color: var(--pink); color: var(--bg); }
   .rail-name {
     font-size: 11px;
     font-weight: 900;
@@ -246,20 +330,15 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .rail-arrows { display: flex; gap: 2px; flex: 0 0 auto; }
-  .mini-arrow {
-    padding: 2px 4px;
-    font-size: 9px;
-    line-height: 1;
-    background: var(--panel);
-  }
   .rail-toggle {
-    padding: 3px 6px;
+    padding: 3px 7px;
     font-size: 9px;
     font-weight: 800;
     flex: 0 0 auto;
   }
   .rail-sub {
+    position: relative;
+    z-index: 2;
     font-size: 9px;
     color: var(--muted);
     overflow: hidden;
@@ -268,20 +347,20 @@
     letter-spacing: 0.06em;
   }
 
-  /* 2. COLONNE DU MILIEU (1fr, en-tête fixe + scroll interne) */
+  /* 2. COLUMN 2 & 3 SHARED HEADERS & COMPACT INTERNAL SCROLL */
   .center-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 9px 12px;
+    padding: 7px 10px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
     flex: 0 0 auto;
   }
   .center-head h2 {
     margin: 0;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 900;
     letter-spacing: 0.16em;
     color: var(--text);
@@ -290,48 +369,116 @@
     font-size: 9px;
     font-weight: 800;
     letter-spacing: 0.12em;
-    padding: 4px 8px;
+    padding: 3px 7px;
     background: var(--pink);
     color: var(--bg);
   }
-  .close-btn {
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-color: var(--pink);
+  .manual-badge {
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    padding: 2px 6px;
+    background: var(--text);
+    color: var(--bg);
   }
-  .close-btn svg { width: 13px; height: 13px; }
-  .close-btn:hover { background: var(--pink); color: var(--bg); }
+  .autopilot-master-bar {
+    padding: 6px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    flex: 0 0 auto;
+  }
+  .autopilot-master-btn {
+    width: 100%;
+    padding: 7px 10px;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.16em;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    color: var(--text);
+  }
+  .autopilot-master-btn.active {
+    background: var(--pink);
+    border-color: var(--pink);
+    color: var(--bg);
+  }
+
+  /* Dual Logic styling for Column 2 buttons (AUTOPILOT ON = Pool | OFF = Live Manual) */
+  button.pool-opt { opacity: 0.42; border-color: var(--line); }
+  button.pool-opt.checked { opacity: 1; border-color: var(--text); }
+  button.pool-opt.current { opacity: 1; background: var(--pink); border-color: var(--pink); color: var(--bg); font-weight: 800; }
+  button.manual-opt { opacity: 1; }
+  .col.center.manual-mode .chip,
+  .col.center.manual-mode .pool-pill,
+  .col.center.manual-mode .fond-card { opacity: 1; border-color: var(--line); }
+  .col.center.manual-mode .chip.current,
+  .col.center.manual-mode .pool-pill.current,
+  .col.center.manual-mode .fond-card.current { border-color: var(--pink); }
+
+  .preset-name-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .preset-num {
+    font-style: normal;
+    font-size: 8px;
+    font-weight: 900;
+    padding: 1px 4px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    flex: 0 0 auto;
+  }
+  .preset-card.active .preset-num { background: var(--bg); border-color: var(--bg); color: var(--pink); }
+
+  .saved-text-pick {
+    flex: 1 1 auto;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    padding: 5px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .saved-text-pick strong { font-size: 10px; font-weight: 800; }
+  .saved-text-pick span { font-size: 8px; opacity: 0.72; white-space: nowrap; }
 
   .center-scroll {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding: 10px;
+    padding: 6px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
+  }
+  #autopilot-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .auto-box {
-    padding: 10px;
+    padding: 6px 8px;
     background: var(--bg);
     border: 1px solid var(--line);
     border-top: 2px solid var(--pink);
   }
   .auto-box-title {
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 900;
     letter-spacing: 0.14em;
     color: var(--pink);
-    margin-bottom: 7px;
+    margin-bottom: 4px;
+  }
+  .auto-inline {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
 
   .panel-card {
-    padding: 10px;
+    padding: 7px 8px;
     background: var(--bg);
     border: 1px solid var(--line);
   }
@@ -341,34 +488,34 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: 6px;
+    margin-bottom: 5px;
   }
   .sec-head h3 {
     margin: 0;
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 800;
     letter-spacing: 0.14em;
     color: var(--pink);
   }
 
-  .beat-strip { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px; }
-  .beat-strip button { padding: 4px 8px; font-size: 9px; font-weight: 800; }
-  .toggle-btn { padding: 5px 8px; font-size: 9px; font-weight: 700; }
+  .beat-strip { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 0; }
+  .beat-strip button { padding: 3px 6px; font-size: 9px; font-weight: 800; }
+  .toggle-btn { padding: 4px 7px; font-size: 9px; font-weight: 700; }
 
-  /* Icônes SVG façon Illustrator */
+  /* Flat SVG icons */
   .icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    padding: 5px 8px;
+    gap: 4px;
+    padding: 4px 6px;
     font-size: 9px;
     font-weight: 800;
   }
-  .icon-btn svg { width: 16px; height: 16px; flex: 0 0 16px; }
-  .icon-btn.mini { padding: 5px 7px; }
-  .icon-btn.mini svg { width: 13px; height: 13px; flex: 0 0 13px; }
+  .icon-btn svg { width: 14px; height: 14px; flex: 0 0 14px; }
+  .icon-btn.mini { padding: 4px 6px; }
+  .icon-btn.mini svg { width: 12px; height: 12px; flex: 0 0 12px; }
   .icon-square-btn {
     width: 32px;
     height: 32px;
@@ -383,11 +530,11 @@
   }
   .icon-square-btn svg { width: 14px; height: 14px; }
 
-  /* Presets d'autopilotage */
+  /* Autopilot Presets (Column 3) */
   .preset-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
   .preset-card {
     display: flex;
@@ -401,49 +548,57 @@
     text-align: left;
     border: 0;
     background: transparent;
-    padding: 8px 9px;
+    padding: 5px 8px;
     display: flex;
-    flex-direction: column;
-    gap: 3px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
   }
   .preset-card.active .preset-load { background: var(--pink); color: var(--bg); }
-  .preset-load strong { font-size: 11px; font-weight: 900; letter-spacing: 0.12em; }
-  .preset-load span { font-size: 8px; opacity: 0.78; }
+  .preset-load strong { font-size: 10px; font-weight: 900; letter-spacing: 0.12em; }
+  .preset-load span { font-size: 8px; opacity: 0.78; font-variant-numeric: tabular-nums; }
   .preset-upd {
     border: 0;
     border-left: 1px solid var(--line);
-    padding: 0 8px;
-    font-size: 8px;
-    color: var(--muted);
-  }
-  .preset-del {
-    border: 0;
-    border-left: 1px solid var(--line);
-    width: 30px;
+    width: 28px;
     padding: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     color: var(--muted);
-    flex: 0 0 30px;
+    flex: 0 0 28px;
+  }
+  .preset-upd:hover { background: var(--hover); color: var(--text); }
+  .preset-upd.saved-flash { background: var(--pink); color: var(--bg); }
+  .preset-upd svg { width: 12px; height: 12px; display: block; }
+  .preset-del {
+    border: 0;
+    border-left: 1px solid var(--line);
+    width: 28px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    flex: 0 0 28px;
   }
   .preset-del:hover { background: var(--red); color: var(--text); }
-  .preset-del svg { width: 13px; height: 13px; }
+  .preset-del svg { width: 12px; height: 12px; display: block; }
 
-  /* Grilles de pools assets / filtres / fonds */
+  /* Compact asset pool grids (middle-ground sizing, zero scroll at 1536x864) */
   .chip-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-    gap: 5px;
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    gap: 4px;
   }
   .chip-wrap { position: relative; }
   .chip {
     width: 100%;
-    padding: 5px 4px;
+    padding: 4px 3px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     background: var(--panel);
     border: 1px solid var(--line);
     opacity: 0.42;
@@ -452,23 +607,23 @@
   .chip.current { opacity: 1; background: var(--pink); border-color: var(--pink); color: var(--bg); }
   .chip.dark img { filter: invert(1); }
   .chip.current.dark img { filter: none; }
-  .chip img { width: 42px; height: 42px; object-fit: contain; display: block; }
-  .chip.overlay-chip img { width: 100%; height: 42px; object-fit: cover; }
+  .chip img { width: 34px; height: 34px; object-fit: contain; display: block; }
+  .chip.overlay-chip img { width: 100%; height: 34px; object-fit: cover; }
   .chip-label {
-    font-size: 8px;
+    font-size: 7px;
     font-weight: 800;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .chip-missing { font-size: 16px; font-weight: 800; color: var(--muted); height: 42px; line-height: 42px; }
+  .chip-missing { font-size: 12px; font-weight: 800; color: var(--muted); height: 34px; line-height: 34px; }
   .chip-now {
     position: absolute;
     top: 0;
     right: 0;
-    padding: 2px 4px;
-    font-size: 8px;
+    padding: 1px 3px;
+    font-size: 7px;
     line-height: 1;
     background: var(--bg);
     border: 1px solid var(--line);
@@ -476,11 +631,11 @@
   }
   .chip-now:hover { background: var(--pink); border-color: var(--pink); color: var(--bg); }
 
-  /* Pool filtres & Rack FX */
+  /* Compact Filter pool & FX Rack */
   .filter-pool-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 3px;
   }
   .pool-pill {
     display: flex;
@@ -496,40 +651,39 @@
     border: 0;
     background: transparent;
     text-align: left;
-    font-size: 9px;
-    padding: 6px 7px;
+    font-size: 8px;
+    padding: 4px 6px;
   }
   .pool-now {
-    flex: 0 0 24px;
+    flex: 0 0 22px;
     border: 0;
     border-left: 1px solid var(--line);
     padding: 0;
-    font-size: 9px;
+    font-size: 8px;
     color: var(--muted);
   }
   .pool-now:hover { background: var(--pink); color: var(--bg); }
 
-  .fx-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .fx-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
   .fx-pad-wrap { position: relative; }
   .fx-pad {
     width: 100%;
-    padding: 9px 7px;
+    padding: 6px 7px;
     text-align: left;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     background: var(--panel);
     border: 1px solid var(--line);
   }
   .fx-pad.held, .fx-pad.auto-active { background: var(--pink); border-color: var(--pink); color: var(--bg); }
-  .fx-pad-num { font-size: 8px; opacity: 0.72; }
-  .fx-pad-lbl { font-size: 10px; font-weight: 900; }
+  .fx-pad-lbl { font-size: 9px; font-weight: 900; }
   .fx-auto-flag {
     position: absolute;
-    top: 3px;
-    right: 3px;
-    width: 18px;
-    height: 18px;
+    top: 2px;
+    right: 2px;
+    width: 16px;
+    height: 16px;
     padding: 0;
     font-size: 8px;
     font-weight: 900;
@@ -539,8 +693,8 @@
   }
   .fx-auto-flag.on { background: var(--pink); border-color: var(--pink); color: var(--bg); }
 
-  /* Liste textes sauvegardés */
-  .saved-text-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+  /* Saved texts list */
+  .saved-text-list { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; max-height: 120px; overflow-y: auto; }
   .saved-text-row { display: flex; border: 1px solid var(--line); background: var(--panel); }
   .saved-text-row.active { border-color: var(--pink); }
   .saved-text-pick {
@@ -548,14 +702,14 @@
     border: 0;
     background: transparent;
     text-align: left;
-    padding: 7px 9px;
-    font-size: 11px;
+    padding: 5px 8px;
+    font-size: 10px;
     font-weight: 800;
   }
   .saved-text-row.active .saved-text-pick { background: var(--pink); color: var(--bg); }
 
-  /* Grille fonds (8 Grunge + Caméra + 2 Vidéos) */
-  .fond-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 5px; }
+  /* BG pool grid */
+  .fond-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 4px; }
   .fond-card {
     display: flex;
     border: 1px solid var(--line);
@@ -571,70 +725,137 @@
     background: transparent;
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 7px 8px;
+    gap: 6px;
+    padding: 5px 7px;
     font-size: 9px;
     font-weight: 800;
     text-align: left;
   }
-  .swatch-dot { width: 14px; height: 14px; border: 1px solid var(--text); flex: 0 0 14px; }
+  .swatch-dot { width: 12px; height: 12px; border: 1px solid var(--text); flex: 0 0 12px; }
   .fond-tag {
-    font-size: 8px;
+    font-size: 7px;
     font-weight: 900;
     padding: 2px 4px;
     background: var(--bg);
     border: 1px solid var(--line);
     color: var(--pink);
   }
+  .fond-del {
+    flex: 0 0 20px;
+    border: 0;
+    border-left: 1px solid var(--line);
+    padding: 0;
+    font-size: 10px;
+    font-weight: 900;
+    color: var(--muted);
+    background: transparent;
+  }
+  .fond-del:hover { background: var(--red); color: var(--text); }
+  .fond-add-btn {
+    border: 1px solid var(--pink);
+    background: var(--bg);
+    color: var(--pink);
+    font-size: 11px;
+    font-weight: 900;
+    padding: 5px 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .fond-add-btn:hover { background: var(--pink); color: var(--bg); }
 
-  /* 3. COLONNE DROITE (340 px, 3 blocs uniquement) */
-  .col.right { overflow-y: auto; padding: 8px; gap: 8px; }
+  /* Pulse Correction compact block (Col 3 between MASTER ENERGY and LIVE FX) */
+  .pulse-corr-block { padding: 6px 8px; }
+  .pulse-corr-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pulse-corr-row button {
+    flex: 1 1 auto;
+    padding: 6px 8px;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+  }
+  .kick-led {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    display: inline-block;
+  }
+  .kick-led.hit {
+    background: var(--pink);
+    border-color: var(--pink);
+  }
+
+  /* 4. COLUMN 4: PREVIEW, AUDIO & BPM, SKULL WATERMARK */
+  .col.right {
+    position: relative;
+    overflow: hidden;
+    padding: 6px;
+    gap: 6px;
+  }
+  .right-scroll {
+    position: relative;
+    z-index: 2;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .right-watermark {
+    position: absolute;
+    right: -115px;
+    bottom: -125px;
+    width: 500px;
+    height: auto;
+    transform: rotate(-14deg);
+    filter: invert(1) grayscale(1);
+    opacity: 0.12;
+    pointer-events: none;
+    user-select: none;
+    z-index: 0;
+  }
   .right-block {
-    padding: 9px;
+    padding: 7px 8px;
     background: var(--bg);
     border: 1px solid var(--line);
     flex: 0 0 auto;
   }
   .right-block h3 {
-    margin: 0 0 7px;
-    font-size: 10px;
+    margin: 0 0 5px;
+    font-size: 9px;
     font-weight: 800;
     letter-spacing: 0.14em;
     color: var(--pink);
   }
-  .preview-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 6px;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.12em;
-    color: var(--muted);
-  }
-  .preview-head button { padding: 3px 7px; font-size: 9px; }
   .preview-stage { position: relative; width: 100%; background: var(--bg); border: 1px solid var(--line); }
-  .preview-stage.preview-off #preview-canvas { display: none; }
-  .preview-stage.preview-off { min-height: 30px; }
   #preview-canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--bg); }
   .live-pop-btn {
     position: absolute;
     top: 0;
     right: 0;
     z-index: 4;
+    width: 26px;
+    height: 26px;
+    padding: 0;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 5px 8px;
-    background: var(--panel);
+    justify-content: center;
+    background: var(--ctrl);
     color: var(--text);
-    border: 1px solid var(--pink);
-    font-size: 9px;
-    font-weight: 900;
-    letter-spacing: 0.1em;
+    border: 1px solid var(--line);
   }
+  .live-pop-btn:hover { background: var(--hover); border-color: var(--muted); }
   .live-pop-btn.live-on { background: var(--pink); border-color: var(--pink); color: var(--bg); }
-  .live-pop-btn svg { width: 12px; height: 12px; }
+  .live-pop-btn.live-on:hover { background: var(--pink); border-color: var(--text); color: var(--bg); }
+  .live-pop-btn svg { width: 13px; height: 13px; display: block; }
 
   /* Bloc FX LIVE (MANUEL) : grille 2×2 flèches directionnelles HOLD strict */
   .fx-live-grid {
@@ -671,42 +892,52 @@
     display: block;
   }
 
-  /* Bloc 2 : Slider Maître Énergie */
+  /* Energy block */
   .energy-block { border-top: 2px solid var(--pink); }
-  .energy-scale-labels {
+  .energy-head {
     display: flex;
+    align-items: center;
     justify-content: space-between;
-    font-size: 8px;
-    font-weight: 800;
-    color: var(--muted);
-    margin: 4px 0 8px;
+    margin-bottom: 6px;
   }
-  .energy-slider { height: 10px !important; }
+  .energy-head h3 { margin: 0; }
+  .energy-head output {
+    font-size: 11px;
+    font-weight: 900;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .energy-slider { height: 10px !important; margin-bottom: 8px !important; }
   .energy-slider::-webkit-slider-thumb { width: 14px !important; height: 22px !important; }
-  .vibe-bar {
+  .energy-auto-row {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-top: 7px;
-    padding: 5px 6px;
-    background: var(--panel);
-    border: 1px solid var(--line);
   }
-  .vibe-badge {
-    font-size: 9px;
-    font-weight: 900;
-    padding: 3px 6px;
-    background: var(--ctrl);
-    border: 1px solid var(--line);
-    color: var(--muted);
-    min-width: 56px;
-    text-align: center;
-  }
-  .vibe-badge.groove { border-color: var(--text); color: var(--text); }
-  .vibe-badge.peak { background: var(--pink); border-color: var(--pink); color: var(--bg); }
-  .drum-meter { flex: 1 1 auto; height: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+  .energy-auto-row button { flex: 0 0 auto; padding: 5px 10px; }
+  .drum-meter { flex: 1 1 auto; height: 10px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
   .drum-meter i { display: block; width: 100%; height: 100%; background: var(--pink); transform-origin: left center; transform: scaleX(0); }
-  .drum-label { font-size: 8px; font-weight: 800; color: var(--muted); min-width: 60px; text-align: right; }
+  .auto-mult-wrap {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .auto-mult-wrap.dimmed { opacity: 0.45; }
+  .auto-mult-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .auto-mult-head output { color: var(--text); font-variant-numeric: tabular-nums; }
 
   /* Bloc 3 : Audio & BPM */
   .audio-name {
@@ -728,172 +959,365 @@
   .bpm-box {
     display: flex;
     align-items: center;
-    gap: 7px;
-    margin-top: 7px;
-    padding: 6px;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 5px 6px;
     background: var(--panel);
     border: 1px solid var(--line);
   }
-  .bpm-led { width: 10px; height: 10px; background: var(--ctrl); border: 1px solid var(--line); flex: 0 0 10px; }
+  .bpm-led { width: 9px; height: 9px; background: var(--ctrl); border: 1px solid var(--line); flex: 0 0 9px; }
   .bpm-led.beat { background: var(--pink); border-color: var(--pink); }
-  .bpm-readout { display: flex; flex-direction: column; min-width: 52px; }
-  .bpm-readout strong { font-size: 16px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
-  .bpm-sub { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
-  .bpm-sub small { font-size: 8px; color: var(--muted); }
+  .bpm-readout { display: flex; flex-direction: column; min-width: 44px; }
+  .bpm-readout strong { font-size: 15px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+  .bpm-sub { display: flex; align-items: center; gap: 3px; margin-top: 2px; }
+  .bpm-sub small { font-size: 7px; color: var(--muted); }
   .bpm-conf { display: inline-flex; gap: 2px; }
-  .bpm-conf i { width: 5px; height: 5px; background: var(--ctrl); border: 1px solid var(--line); display: block; }
+  .bpm-conf i { width: 4px; height: 4px; background: var(--ctrl); border: 1px solid var(--line); display: block; }
   .bpm-conf i.on { background: var(--pink); border-color: var(--pink); }
-  .bpm-actions { display: flex; gap: 3px; margin-left: auto; }
-  .bpm-actions button { padding: 4px 6px; font-size: 9px; }
+  .beat-counter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 50px;
+    padding: 3px 6px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    flex: 0 0 auto;
+  }
+  .beat-counter small { font-size: 7px; font-weight: 800; letter-spacing: 0.12em; color: var(--muted); line-height: 1; }
+  .beat-counter strong {
+    font-size: 12px;
+    font-weight: 900;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+  }
+  .beat-counter.phrase-flash { background: var(--pink); border-color: var(--pink); color: var(--bg); }
+  .beat-counter.phrase-flash small { color: var(--bg); }
+  .bpm-actions { display: flex; gap: 2px; margin-left: auto; }
+  .bpm-actions button { padding: 4px 5px; font-size: 9px; }
 
-  @media (max-width: 1120px) {
-    main { grid-template-columns: 205px minmax(0, 1fr) 300px; }
+  /* Custom color pool & minimalist Photoshop HSV popover */
+  .color-pool-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    align-items: stretch;
+  }
+  .color-pool-grid > button,
+  .color-chip-wrap {
+    flex: 0 0 auto;
+  }
+  .color-chip-wrap {
+    position: relative;
+    display: inline-flex;
+  }
+  .color-custom-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 16px 4px 5px !important;
+    min-width: 58px;
+  }
+  .color-swatch-box {
+    width: 10px;
+    height: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    flex: 0 0 10px;
+    display: inline-block;
+  }
+  .color-del-btn {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    width: 13px;
+    height: 13px;
+    padding: 0 !important;
+    border: 0 !important;
+    background: rgba(20, 20, 20, 0.85) !important;
+    color: var(--muted) !important;
+    font-size: 9px !important;
+    font-weight: 900 !important;
+    line-height: 13px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.72;
+  }
+  .color-chip-wrap:hover .color-del-btn { opacity: 1; }
+  .color-del-btn:hover { background: var(--red) !important; color: var(--text) !important; }
+  .color-add-btn {
+    min-width: 26px;
+    padding: 4px 7px !important;
+    font-size: 12px !important;
+    font-weight: 900 !important;
+    border-color: var(--pink) !important;
+    color: var(--pink) !important;
+    background: var(--bg) !important;
+  }
+  .color-add-btn:hover { background: var(--pink) !important; color: var(--bg) !important; }
+
+  .cp-popover {
+    position: fixed;
+    z-index: 9999;
+    width: 222px;
+    background: var(--bg);
+    border: 1px solid var(--pink);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .cp-sv-wrap {
+    position: relative;
+    width: 204px;
+    height: 128px;
+    border: 1px solid var(--line);
+    cursor: crosshair;
+    user-select: none;
+    touch-action: none;
+  }
+  .cp-sv-canvas { display: block; width: 204px; height: 128px; }
+  .cp-sv-cursor {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border: 2px solid var(--text);
+    outline: 1px solid var(--bg);
+    pointer-events: none;
+  }
+  .cp-hue-wrap {
+    position: relative;
+    width: 204px;
+    height: 16px;
+    border: 1px solid var(--line);
+    cursor: ew-resize;
+    user-select: none;
+    touch-action: none;
+  }
+  .cp-hue-canvas { display: block; width: 204px; height: 16px; }
+  .cp-hue-cursor {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    width: 4px;
+    margin-left: -2px;
+    background: var(--text);
+    border: 1px solid var(--bg);
+    pointer-events: none;
+  }
+  .cp-foot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .cp-preview {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--line);
+    flex: 0 0 24px;
+  }
+  .cp-hex {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 24px;
+    padding: 2px 6px;
+    background: var(--ctrl);
+    border: 1px solid var(--line);
+    color: var(--text);
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+  }
+  .cp-hex:focus { outline: none; border-color: var(--pink); }
+  .cp-foot button { height: 24px; padding: 0 8px; flex: 0 0 auto; }
+  .cp-close { width: 24px; padding: 0 !important; color: var(--muted); }
+
+  @media (max-width: 1360px) {
+    main { grid-template-columns: 215px calc(50% - 224px) minmax(0, 1fr) 310px; }
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand-row">
-    <div class="mark">GOTHAM <span>VJ</span></div>
-    <span class="ver-badge">V2.0</span>
-    <span class="mode-pill">100 % AUTOPILOT</span>
-  </div>
-  <span class="sync-pill" id="sync-pill">SYNC INIT</span>
-</header>
-
 <main>
-  <!-- 1. COLONNE GAUCHE (230 px) : LES 6 CALQUES FIXES DU HAUT VERS LE BAS -->
+  <!-- 1. COLUMN 1: BRAND + 6 FIXED LAYERS -->
   <section class="col left">
+    <div class="brand-head">
+      <div class="brand-left">
+        <img src="assets/symboles/GTHM_LOGO%20NO_TEXT.png" alt="" class="brand-logo" draggable="false">
+        <div class="mark">GOTHAM <span>VJ</span></div>
+      </div>
+      <span class="ver-badge">V3.0</span>
+    </div>
     <div class="left-rail" id="left-rail"></div>
   </section>
 
-  <!-- 2. COLONNE DU MILIEU (1fr) : VUE GÉNÉRALE AUTOPILOT & PRESETS OU VUE CALQUE + BOUTON × -->
+  <!-- 2. COLUMN 2: SELECTED LAYER OPTIONS -->
   <section class="col center" id="center-pane"></section>
 
-  <!-- 3. COLONNE DROITE (340 px) : 3 BLOCS UNIQUEMENT -->
+  <!-- 3. COLUMN 3: MASTER AUTOPILOT, PRESETS, MASTER ENERGY & LIVE FX -->
+  <section class="col autopilot">
+    <div class="autopilot-master-bar">
+      <button type="button" id="autopilot-master-btn" class="autopilot-master-btn active" title="TOGGLE AUTOPILOT [ENTER]">AUTOPILOT ON</button>
+    </div>
+    <div class="center-head">
+      <h2>PRESETS</h2>
+      <div class="row tight">
+        <button type="button" id="auto-preset-btn" class="toggle-btn" title="AUTO PRESET [NUMPAD 0]">AUTO PRESET</button>
+        <span class="active-preset-pill" id="active-preset-pill">MEDIUM</span>
+      </div>
+    </div>
+    <div class="center-scroll">
+      <div id="autopilot-pane"></div>
+
+      <div class="right-block energy-block">
+        <div class="energy-head">
+          <h3>MASTER ENERGY</h3>
+          <output id="energy-out">55%</output>
+        </div>
+        <input id="energy-slider" class="energy-slider" type="range" min="0" max="100" step="1" value="55">
+        <div class="energy-auto-row">
+          <button type="button" id="auto-energy-btn">AUTO</button>
+          <div class="drum-meter"><i id="drum-fill"></i></div>
+        </div>
+        <div class="auto-mult-wrap" id="auto-mult-wrap">
+          <div class="auto-mult-head" id="auto-mult-head" title="DOUBLE-CLICK TO RESET 1.00X">
+            <span>AUTO MULT</span>
+            <output id="auto-mult-out">1.00X</output>
+          </div>
+          <input id="auto-mult-slider" type="range" min="0.25" max="2.50" step="0.05" value="1.00" title="DOUBLE-CLICK TO RESET 1.00X">
+        </div>
+      </div>
+
+      <div class="right-block pulse-corr-block">
+        <div class="pulse-corr-row">
+          <button type="button" id="pulse-correction-btn" class="active" title="REQUIRE DETECTED KICK FOR PULSE">PULSE CORRECTION</button>
+          <span class="kick-led" id="kick-led" title="KICK DETECTED"></span>
+        </div>
+      </div>
+
+      <div class="right-block">
+        <h3>LIVE FX</h3>
+        <div class="fx-live-grid" id="fx-live-grid">
+          <button type="button" class="fx-live-btn" data-manual-fx="flash" title="LEFT ARROW">
+            <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="10,1 1,6 10,11"></polygon></svg>
+            <span>PINK FLASH</span>
+          </button>
+          <button type="button" class="fx-live-btn" data-manual-fx="flashWhite" title="RIGHT ARROW">
+            <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="2,1 11,6 2,11"></polygon></svg>
+            <span>WHITE FLASH</span>
+          </button>
+          <button type="button" class="fx-live-btn" data-manual-fx="glitchCut" title="UP ARROW">
+            <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="6,1 11,10 1,10"></polygon></svg>
+            <span>GLITCH</span>
+          </button>
+          <button type="button" class="fx-live-btn" data-manual-fx="invert" title="DOWN ARROW">
+            <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="1,2 11,2 6,11"></polygon></svg>
+            <span>INVERT</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. COLUMN 4: LIVE PREVIEW, AUDIO & BPM + GOTHAM WATERMARK -->
   <section class="col right">
-    <!-- BLOC 1 : APERÇU LIVE 16:9 + POP-OUT FENÊTRE LIVE [L] -->
-    <div class="right-block">
-      <div class="preview-head">
-        <span>APERÇU LIVE</span>
-        <button type="button" id="preview-toggle">APERÇU ON</button>
-      </div>
-      <div class="preview-stage" id="preview-stage">
-        <canvas id="preview-canvas" width="256" height="144"></canvas>
-        <button type="button" id="open-live-btn" class="live-pop-btn" title="OUVRIR FENÊTRE LIVE PLEIN ÉCRAN [L]">
-          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6">
-            <polyline points="8,1 13,1 13,6"></polyline>
-            <line x1="13" y1="1" x2="6" y2="8"></line>
-            <polyline points="11,8 11,13 1,13 1,3 6,3"></polyline>
-          </svg>
-          <span class="live-pop-label">LIVE OFF</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- BLOC 2 : FX LIVE (MANUEL · FLÈCHES DIRECTIONNELLES · HOLD STRICT) -->
-    <div class="right-block">
-      <h3>FX LIVE (MANUEL)</h3>
-      <div class="fx-live-grid" id="fx-live-grid">
-        <button type="button" class="fx-live-btn" data-manual-fx="flash" title="MAINTENIR FLÈCHE HAUT [▲]">
-          <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="6,1 11,10 1,10"></polygon></svg>
-          <span>FLASH ROSE</span>
-        </button>
-        <button type="button" class="fx-live-btn" data-manual-fx="flashWhite" title="MAINTENIR FLÈCHE DROITE [▶]">
-          <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="2,1 11,6 2,11"></polygon></svg>
-          <span>FLASH BLANC</span>
-        </button>
-        <button type="button" class="fx-live-btn" data-manual-fx="glitchCut" title="MAINTENIR FLÈCHE BAS [▼]">
-          <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="1,2 11,2 6,11"></polygon></svg>
-          <span>GLITCH</span>
-        </button>
-        <button type="button" class="fx-live-btn" data-manual-fx="invert" title="MAINTENIR FLÈCHE GAUCHE [◀]">
-          <svg viewBox="0 0 12 12" fill="currentColor"><polygon points="10,1 1,6 10,11"></polygon></svg>
-          <span>INVERT</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- BLOC 3 : SLIDER MAÎTRE D'ÉNERGIE + AUTO ÉNERGIE + CHILL/GROOVE/KICKS -->
-    <div class="right-block energy-block">
-      <h3>ÉNERGIE MAÎTRE</h3>
-      <label class="slider" style="margin-top:0;">
-        <span class="slider-head">
-          <span>NIVEAU GLOBAL</span>
-          <output id="energy-out">50 % · CROISIÈRE</output>
-        </span>
-        <input id="energy-slider" class="energy-slider" type="range" min="0" max="100" step="1" value="50">
-      </label>
-      <div class="energy-scale-labels">
-        <span>0 % CALME</span>
-        <span>50 % CROISIÈRE</span>
-        <span>100 % ÉNERGIQUE</span>
-      </div>
-      <button type="button" id="auto-energy-btn" style="width:100%;">AUTO ÉNERGIE : ON</button>
-      <div class="vibe-bar">
-        <span class="vibe-badge" id="vibe-badge">CHILL</span>
-        <div class="drum-meter"><i id="drum-fill"></i></div>
-        <span class="drum-label" id="drum-pct">DRUMS 0 %</span>
-      </div>
-    </div>
-
-    <!-- BLOC 4 : AUDIO (MP3 / CARTE SON / AUDIO PC) & BPM -->
-    <div class="right-block">
-      <h3>AUDIO &amp; BPM</h3>
-      <div class="btn-grid-3" style="margin-bottom:6px;">
-        <button type="button" id="audio-mode-file">MP3</button>
-        <button type="button" id="audio-mode-mic" class="active">CARTE SON</button>
-        <button type="button" id="audio-mode-system">AUDIO PC</button>
-      </div>
-
-      <div id="audio-file-controls" class="hidden">
-        <div class="row nowrap">
-          <button type="button" id="load-audio" style="flex:1;">CHARGER</button>
-          <button type="button" id="play" style="flex:1;" title="PLAY / PAUSE [ESPACE]">PLAY</button>
-          <button type="button" id="loop" style="flex:1;">BOUCLE</button>
-        </div>
-        <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac,audio/*" hidden>
-      </div>
-
-      <div id="audio-mic-controls">
-        <div class="row nowrap">
-          <select id="audio-device-select"></select>
-          <button type="button" id="mic-toggle" style="flex:0 0 auto;">ACTIVER</button>
+    <div class="right-scroll">
+      <div class="right-block">
+        <h3>LIVE PREVIEW</h3>
+        <div class="preview-stage" id="preview-stage">
+          <canvas id="preview-canvas" width="256" height="144"></canvas>
+          <button type="button" id="open-live-btn" class="live-pop-btn" title="OPEN LIVE" aria-label="OPEN LIVE">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6">
+              <polyline points="8,1 13,1 13,6"></polyline>
+              <line x1="13" y1="1" x2="6" y2="8"></line>
+              <polyline points="11,8 11,13 1,13 1,3 6,3"></polyline>
+            </svg>
+          </button>
         </div>
       </div>
 
-      <div id="audio-system-controls" class="hidden">
-        <button type="button" id="system-toggle" style="width:100%;">ACTIVER AUDIO PC</button>
-      </div>
+      <div class="right-block">
+        <h3>AUDIO &amp; BPM</h3>
+        <div class="btn-grid-2" style="margin-bottom:5px;">
+          <button type="button" id="audio-mode-file">MP3</button>
+          <button type="button" id="audio-mode-mic" class="active">SOUND CARD</button>
+          <button type="button" id="audio-mode-pcmic">PC MIC</button>
+          <button type="button" id="audio-mode-system">PC AUDIO</button>
+        </div>
 
-      <p class="audio-name" id="audio-name">ENTRÉE AUDIO ARRÊTÉE</p>
+        <div id="audio-file-controls" class="hidden">
+          <div class="row nowrap">
+            <button type="button" id="load-audio" style="flex:1;">LOAD</button>
+            <button type="button" id="play" style="flex:1;">PLAY</button>
+            <button type="button" id="loop" style="flex:1;">LOOP</button>
+          </div>
+          <input id="file-input" type="file" accept=".mp3,.wav,.m4a,.ogg,.flac,audio/*" hidden>
+        </div>
 
-      <div class="meter" title="RMS GLOBAL (FFT 1024 · 48 KHZ)"><i id="level-bar"></i></div>
-      <div class="gauges">
-        <div class="gauge"><div class="track"><i id="gauge-bass"></i></div><span>&lt; 250 HZ</span></div>
-        <div class="gauge"><div class="track"><i id="gauge-mid"></i></div><span>250–4 KHZ</span></div>
-        <div class="gauge"><div class="track"><i id="gauge-high"></i></div><span>&gt; 4 KHZ</span></div>
-      </div>
-
-      <button type="button" id="audio-agc" style="width:100%;">GAIN AUTO (AGC)</button>
-
-      <div class="bpm-box">
-        <div class="bpm-led" id="bpm-led"></div>
-        <div class="bpm-readout">
-          <strong id="bpm-value">125</strong>
-          <div class="bpm-sub">
-            <small id="bpm-mode-label">AUTO</small>
-            <span class="bpm-conf" id="bpm-conf" title="CONFIANCE BPM"><i></i><i></i><i></i></span>
+        <div id="audio-mic-controls">
+          <div class="row nowrap">
+            <select id="audio-device-select"></select>
+            <button type="button" id="mic-toggle" style="flex:0 0 auto;">START</button>
           </div>
         </div>
-        <div class="bpm-actions">
-          <button type="button" id="bpm-half" title="DEMI-TEMPO">÷2</button>
-          <button type="button" id="bpm-double" title="DOUBLE-TEMPO">×2</button>
-          <button type="button" id="bpm-tap">TAP [M]</button>
-          <button type="button" id="bpm-auto" class="active">AUTO</button>
+
+        <div id="audio-pcmic-controls" class="hidden">
+          <div class="row nowrap">
+            <select id="pcmic-device-select"></select>
+            <button type="button" id="pcmic-toggle" style="flex:0 0 auto;">START</button>
+          </div>
+        </div>
+
+        <div id="audio-system-controls" class="hidden">
+          <button type="button" id="system-toggle" style="width:100%;">START</button>
+        </div>
+
+        <p class="audio-name" id="audio-name">STOPPED</p>
+
+        <div class="meter" title="RMS"><i id="level-bar"></i></div>
+        <div class="gauges">
+          <div class="gauge"><div class="track"><i id="gauge-bass"></i></div><span>&lt;250</span></div>
+          <div class="gauge"><div class="track"><i id="gauge-mid"></i></div><span>250-4K</span></div>
+          <div class="gauge"><div class="track"><i id="gauge-high"></i></div><span>&gt;4K</span></div>
+        </div>
+
+        <button type="button" id="audio-agc" style="width:100%;">AUTOMATIC GAIN CONTROL</button>
+
+        <div class="bpm-box">
+          <div class="bpm-led" id="bpm-led"></div>
+          <div class="bpm-readout">
+            <strong id="bpm-value">125</strong>
+            <div class="bpm-sub">
+              <small id="bpm-mode-label">BPM</small>
+              <span class="bpm-conf" id="bpm-conf" title="BPM"><i></i><i></i><i></i></span>
+            </div>
+          </div>
+          <button type="button" class="beat-counter" id="beat-counter-btn" title="CLICK TO RESET 01">
+            <small>BEAT</small>
+            <strong id="beat-counter-val">01</strong>
+          </button>
+          <div class="bpm-actions">
+            <button type="button" id="bpm-half" title="HALF">÷2</button>
+            <button type="button" id="bpm-double" title="DOUBLE">×2</button>
+            <button type="button" id="bpm-tap">TAP</button>
+            <button type="button" id="bpm-auto" class="active">AUTO</button>
+          </div>
         </div>
       </div>
     </div>
+
+    <img
+      src="assets/symboles/GTHM_LOGO%20NO_TEXT.png"
+      alt=""
+      class="right-watermark"
+      aria-hidden="true"
+      draggable="false"
+    >
   </section>
 </main>
 
